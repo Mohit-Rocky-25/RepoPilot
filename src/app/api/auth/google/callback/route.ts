@@ -4,6 +4,7 @@ import {
   resolveGoogleRedirectUri,
   getRequestOrigin,
   encodeSignedSession,
+  sanitizeReturnUrl,
   GOOGLE_OAUTH_CONFIG,
   GoogleUser,
   GoogleSessionData
@@ -81,7 +82,10 @@ export async function GET(req: NextRequest) {
   }
 
   const [expectedState, codeVerifier, encodedReturnUrl] = stateCookie.split(":");
-  const returnUrl = encodedReturnUrl ? decodeURIComponent(encodedReturnUrl) : "/login";
+  const returnUrl = sanitizeReturnUrl(
+    encodedReturnUrl ? decodeURIComponent(encodedReturnUrl) : "/login",
+    "/login"
+  );
 
   if (state !== expectedState) {
     return new NextResponse(

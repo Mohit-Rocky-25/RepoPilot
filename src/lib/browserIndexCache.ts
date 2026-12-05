@@ -7,6 +7,7 @@ export interface BrowserCachedIndex {
   commitSha: string;
   repository: RepositoryReference;
   tree: RepositoryFile[];
+  treeTruncated?: boolean;
   skippedReport?: any;
   timestamp: number;
 }
@@ -60,6 +61,7 @@ export async function saveIndexToIndexedDB(
   data: {
     repository: RepositoryReference;
     tree: RepositoryFile[];
+    treeTruncated?: boolean;
     skippedReport?: any;
   }
 ): Promise<boolean> {
@@ -81,6 +83,7 @@ export async function saveIndexToIndexedDB(
         commitSha: commitSha.toLowerCase().trim(),
         repository: data.repository,
         tree: data.tree,
+        treeTruncated: Boolean(data.treeTruncated),
         skippedReport: data.skippedReport,
         timestamp: Date.now()
       };

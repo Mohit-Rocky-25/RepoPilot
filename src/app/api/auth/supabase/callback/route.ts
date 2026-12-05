@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseClient, getSupabaseConfig } from "@/lib/supabaseClient";
 import {
   encodeSignedSession,
+  sanitizeReturnUrl,
   GOOGLE_OAUTH_CONFIG,
   GoogleUser,
   GoogleSessionData
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
-  const returnUrl = req.nextUrl.searchParams.get("returnUrl") || "/";
+  const returnUrl = sanitizeReturnUrl(req.nextUrl.searchParams.get("returnUrl"), "/");
   const supabaseConfig = getSupabaseConfig();
 
   // 1. Try server-side code exchange if code is present

@@ -439,7 +439,11 @@ export function isAllowedGitHubHost(hostOrUrl: string): boolean {
   let hostname = hostOrUrl.trim().toLowerCase();
   try {
     if (hostname.includes("://")) {
-      hostname = new URL(hostname).hostname.toLowerCase();
+      const parsed = new URL(hostname);
+      if (parsed.protocol !== "https:") {
+        return false;
+      }
+      hostname = parsed.hostname.toLowerCase();
     }
   } catch {
     return false;

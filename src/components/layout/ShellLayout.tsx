@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 import { useRepository } from "@/context/RepositoryContext";
 import { usePathname } from "next/navigation";
+import { AlertTriangle } from "lucide-react";
 
 export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
@@ -24,7 +25,8 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsImportModalOpen,
     rateLimit,
     aiConfig,
-    authStatus
+    authStatus,
+    treeTruncated
   } = useRepository();
 
   if (isLandingPage || isLoginPage) {
@@ -102,7 +104,20 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
           {/* Dynamic Page Content */}
           <main className="flex-1 overflow-y-auto bg-theme-bg p-3 sm:p-4 md:p-6 lg:p-8 pb-20 md:pb-8">
-            <div className="max-w-[1340px] mx-auto">{children}</div>
+            <div className="max-w-[1340px] mx-auto">
+              {treeTruncated && (
+                <div
+                  role="alert"
+                  className="mb-4 p-3 rounded-lg bg-theme-warning-surface border border-theme-warning/40 text-theme-warning-text text-xs font-mono flex items-center gap-2.5 shadow-xs"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>
+                    <strong>Repository Tree Truncated:</strong> This repository exceeded GitHub&apos;s recursive tree API limit (<code>treeResponse.truncated === true</code>). Some deeply nested files may be omitted from the index.
+                  </span>
+                </div>
+              )}
+              {children}
+            </div>
           </main>
         </div>
       </div>

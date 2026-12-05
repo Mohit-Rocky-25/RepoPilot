@@ -15,25 +15,42 @@ We are committed to providing a welcoming, inclusive, and harassment-free enviro
 ## 2. Development Setup
 
 ### Prerequisites
-- **Node.js**: v20.x or later
+- **Python**: v3.11+ (for `python-engine/`)
+- **Node.js**: v20.x or later (for the Next.js Web UI)
 - **npm**: v10.x or later
 - **Git**
 
-### Getting Started
+### Python Engine Setup & Verification (`python-engine/`)
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/Mohit-Rocky-25/RepoPilot.git
-cd RepoPilot
+cd python-engine
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
 
-# 2. Install dependencies cleanly
+# Run quality gates
+ruff check src tests
+mypy src tests
+pytest --cov=repopilot --cov-report=term-missing --cov-fail-under=90
+```
+
+### Web UI Setup & Verification (Root)
+
+```bash
+# 1. Install dependencies cleanly
 npm ci
+
+# 2. Run lint, typecheck, unit tests, and production build
+npm run lint
+npm run typecheck
+npm test
+npm run build
 
 # 3. Start local development server
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000) in your browser (or run `docker compose up --build` to start both `python-engine` on `:8000` and `web` on `:3000`).
 
 ---
 

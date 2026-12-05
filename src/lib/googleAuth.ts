@@ -65,6 +65,19 @@ export function getRequestOrigin(req: { headers: { get: (name: string) => string
 }
 
 /**
+ * Sanitizes a returnUrl to prevent open-redirect vulnerabilities.
+ * Only relative paths starting with a single "/" (not "//" or "/\") are allowed.
+ */
+export function sanitizeReturnUrl(raw: string | null | undefined, fallback = "/"): string {
+  if (!raw || typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+/**
  * Generates cryptographic PKCE code verifier and challenge (RFC 7636).
  */
 export function generatePKCE() {

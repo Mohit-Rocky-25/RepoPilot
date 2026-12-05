@@ -5,6 +5,7 @@ import {
   resolveGoogleRedirectUri,
   getRequestOrigin,
   generatePKCE,
+  sanitizeReturnUrl,
   GOOGLE_OAUTH_CONFIG
 } from "@/lib/googleAuth";
 import { getSupabaseConfig } from "@/lib/supabaseClient";
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   const origin = getRequestOrigin(req);
-  const returnUrl = req.nextUrl.searchParams.get("returnUrl") || "/";
+  const returnUrl = sanitizeReturnUrl(req.nextUrl.searchParams.get("returnUrl"), "/");
   const redirectUri = resolveGoogleRedirectUri(origin);
 
   // 1. Check if Supabase Google OAuth is configured

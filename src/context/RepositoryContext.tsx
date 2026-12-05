@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { RepositoryReference, RepositoryFile, AIProviderConfiguration } from "@repopilot/core";
 import { clientFetch } from "@/lib/api";
+import { getIndexFromIndexedDB, saveIndexToIndexedDB } from "@/lib/browserIndexCache";
 
 export interface ActiveInvestigation {
   id: string;
@@ -35,6 +36,8 @@ interface RepositoryContextType {
   setCurrentRepo: (repo: RepositoryReference | null) => void;
   files: RepositoryFile[];
   setFiles: (files: RepositoryFile[]) => void;
+  treeTruncated: boolean;
+  setTreeTruncated: (truncated: boolean) => void;
   recentRepos: RepositoryReference[];
   saveRecentRepo: (repo: RepositoryReference) => void;
   activeInvestigation: ActiveInvestigation | null;
@@ -54,6 +57,7 @@ const RepositoryContext = createContext<RepositoryContextType | undefined>(undef
 export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentRepo, setCurrentRepo] = useState<RepositoryReference | null>(null);
   const [files, setFiles] = useState<RepositoryFile[]>([]);
+  const [treeTruncated, setTreeTruncated] = useState<boolean>(false);
   const [recentRepos, setRecentRepos] = useState<RepositoryReference[]>([]);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [rateLimit, setRateLimit] = useState<{ remaining: number; limit: number }>({
@@ -136,6 +140,38 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     refreshRateLimit();
   }, [refreshRateLimit]);
 
+  // Hydrate file tree from IndexedDB whenever currentRepo is active and files are empty
+  useEffect(() => {
+    if (!currentRepo || files.length > 0) return;
+    const sha = currentRepo.selectedRevision || currentRepo.defaultBranch;
+    if (!sha) return;
+
+    let cancelled = false;
+    getIndexFromIndexedDB(currentRepo.owner, currentRepo.repo, sha).then((cached) => {
+      if (!cancelled && cached && Array.isArray(cached.tree) && cached.tree.length > 0) {
+        setFiles(cached.tree);
+        setTreeTruncated(Boolean(cached.treeTruncated));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentRepo, files.length]);
+
+  // Persist active file tree and pinned commit SHA to IndexedDB
+  useEffect(() => {
+    if (!currentRepo || files.length === 0) return;
+    const sha = currentRepo.selectedRevision || currentRepo.defaultBranch;
+    if (!sha) return;
+
+    saveIndexToIndexedDB(currentRepo.owner, currentRepo.repo, sha, {
+      repository: currentRepo,
+      tree: files,
+      treeTruncated
+    });
+  }, [currentRepo, files, treeTruncated]);
+
   const setActiveInvestigation = (inv: ActiveInvestigation | null) => {
     setActiveInvestigationState(inv);
     try {
@@ -151,6 +187,7 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Clear files and active investigation if switching to a different repo
     if (!currentRepo || currentRepo.fullName !== repo.fullName) {
       setFiles([]);
+      setTreeTruncated(false);
       setActiveInvestigation(null);
     }
     setCurrentRepo(repo);
@@ -183,6 +220,8 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setCurrentRepo,
         files,
         setFiles,
+        treeTruncated,
+        setTreeTruncated,
         recentRepos,
         saveRecentRepo,
         activeInvestigation,

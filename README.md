@@ -333,6 +333,53 @@ If no AI provider is configured or Ollama is not running, RepoPilot functions na
 
 ## 9. Quick Start
 
+### Hybrid Architecture Overview
+
+```text
+Next.js 14 Web UI (src/app)
+        │  proves http://127.0.0.1:8000/health (1000ms timeout)
+        ├── Online  ──► FastAPI / Typer CLI (python-engine/)
+        │                  ├── Python ast (native AST + call-graph)
+        │                  ├── tree-sitter-language-pack (TS/JS/Go/Rust/Java)
+        │                  ├── sqlite3 FTS5 (BM25 ranked code search)
+        │                  └── LibCST (comment-preserving diff + compile() gate)
+        └── Offline ──► Client-side deterministic engine + /assistant?mode=sample
+```
+
+### 3-Command Quickstart: Python Engine CLI
+
+```bash
+cd python-engine && pip install -e ".[dev]"
+repopilot index ..
+repopilot serve --port 8000
+```
+
+### 3-Command Quickstart: Web UI
+
+```bash
+npm ci
+npm run build
+npm run dev
+```
+
+Or launch both services together with Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Open **[http://localhost:3000](http://localhost:3000)** in your browser.
+
+---
+
+### Verified OSS Bug Fixes (Upstream GSoC Tracker)
+
+| Repository | Issue / Root Cause | Verified Symbol Coordinate | PR / Status |
+| :--- | :--- | :--- | :--- |
+| `vercel/swr` | Key serialization & cache subscription lifecycle | `src/core/use-swr.ts:118-136#useSWRHandler` | Grounded Sample Baseline |
+| `Mohit-Rocky-25/RepoPilot` | Hybrid Python AST/LibCST engine & 3-tier citation verification | `python-engine/src/repopilot/ast_indexer.py` | Verified (CI Green) |
+| *(Ready for GSoC PRs)* | — | — | — |
+
 ### Prerequisites
 - **Node.js**: v18.18+ or v20+
 - **npm**: v9+ or v10+

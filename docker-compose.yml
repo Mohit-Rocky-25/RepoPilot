@@ -1,0 +1,23 @@
+services:
+  python-engine:
+    build:
+      context: ./python-engine
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_PYTHON_ENGINE_URL=http://127.0.0.1:8000
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+    depends_on:
+      - python-engine
+    restart: unless-stopped

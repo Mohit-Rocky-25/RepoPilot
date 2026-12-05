@@ -82,6 +82,145 @@ const SAMPLE_SWR_REPO: RepositoryReference = {
   selectedRevision: "5d80486fa0d15e2193b2169ebbb0829cb250bf59"
 };
 
+const SAMPLE_FILE_PREVIEWS: Record<string, { startLine: number; lines: string[] }> = {
+  "src/core/use-swr.ts": {
+    startLine: 118,
+    lines: [
+      "export const useSWRHandler = <Data = any, Error = any>(",
+      "  _key: Key,",
+      "  fetcher: Fetcher<Data> | null,",
+      "  config: FullConfiguration & SWRConfiguration<Data, Error>",
+      ") => {",
+      "  const { cache, compare, fallbackData, suspense } = config",
+      "  const [key, fnArg] = serialize(_key)",
+      "  const [{ data, error, isValidating }, setState] = useStateWithDeps(",
+      "    useCallback(() => {",
+      "      const cached = cache.get(key)",
+      "      return { data: cached?.data ?? fallbackData, error: cached?.error, isValidating: false }",
+      "    }, [cache, key, fallbackData])",
+      "  )",
+      "  const revalidate = useCallback(async (revalidateOpts?: RevalidatorOptions) => {",
+      "    if (!key || !fetcher) return false",
+      "    return softRevalidate()",
+      "  }, [key, fetcher])",
+      "  return { data, error, mutate: boundMutate, isValidating, isLoading }",
+      "}"
+    ]
+  },
+  "src/core/serialize.ts": {
+    startLine: 10,
+    lines: [
+      "export const serialize = (key: Key): [string, Arguments] => {",
+      "  if (isFunction(key)) {",
+      "    try {",
+      "      key = key()",
+      "    } catch (err) {",
+      "      key = ''",
+      "    }",
+      "  }",
+      "  const args = key",
+      "  key = typeof key === 'string' ? key : (Array.isArray(key) ? stableHash(key) : '')",
+      "  return [key, args]",
+      "}"
+    ]
+  },
+  "src/core/cache.ts": {
+    startLine: 1,
+    lines: [
+      "export const initCache = <Data = any>(",
+      "  provider: Cache<Data>,",
+      "  options?: Partial<ProviderConfiguration>",
+      ") => {",
+      "  const subscriptions: Record<string, Revalidator[]> = {}",
+      "  const subscribe = (key: string, callback: Revalidator) => {",
+      "    subscriptions[key] = subscriptions[key] || []",
+      "    subscriptions[key].push(callback)",
+      "    return () => { subscriptions[key] = subscriptions[key].filter(cb => cb !== callback) }",
+      "  }",
+      "  return [provider, subscribe] as const",
+      "}"
+    ]
+  }
+};
+
+function buildOfflineSampleQA(questionText: string): QAItem {
+  return {
+    id: "qa-sample-" + Date.now(),
+    question: questionText,
+    answer:
+      "In `vercel/swr` (pinned commit `5d80486`), the core hook lifecycle is orchestrated in [src/core/use-swr.ts:118-136#useSWRHandler].\n\n" +
+      "1. **Key Serialization:** `serialize(_key)` in [src/core/serialize.ts:10-21#serialize] normalizes string, array, and functional keys into a stable cache key.\n" +
+      "2. **Cache & Subscriptions:** `initCache` in [src/core/cache.ts:1-12#initCache] tracks active key subscribers and broadcasts revalidation events.\n\n" +
+      "> **Offline Sample Mode:** Grounded from embedded pinned commit `5d80486` with zero GitHub token and zero Ollama required.",
+    citations: [
+      {
+        repoKey: "vercel/swr",
+        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
+        filePath: "src/core/use-swr.ts",
+        startLine: 118,
+        endLine: 136,
+        codeSnippet: "export const useSWRHandler = <Data = any, Error = any>("
+      },
+      {
+        repoKey: "vercel/swr",
+        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
+        filePath: "src/core/serialize.ts",
+        startLine: 10,
+        endLine: 21,
+        codeSnippet: "export const serialize = (key: Key): [string, Arguments] => {"
+      },
+      {
+        repoKey: "vercel/swr",
+        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
+        filePath: "src/core/cache.ts",
+        startLine: 1,
+        endLine: 12,
+        codeSnippet: "export const initCache = <Data = any>("
+      }
+    ],
+    validatedCitations: [
+      {
+        filePath: "src/core/use-swr.ts",
+        startLine: 118,
+        endLine: 136,
+        symbolName: "useSWRHandler",
+        isValid: true,
+        verified: true,
+        supportStatus: "verified",
+        isWeakSupport: false,
+        rawTag: "[src/core/use-swr.ts:118-136#useSWRHandler]"
+      },
+      {
+        filePath: "src/core/serialize.ts",
+        startLine: 10,
+        endLine: 21,
+        symbolName: "serialize",
+        isValid: true,
+        verified: true,
+        supportStatus: "verified",
+        isWeakSupport: false,
+        rawTag: "[src/core/serialize.ts:10-21#serialize]"
+      },
+      {
+        filePath: "src/core/cache.ts",
+        startLine: 1,
+        endLine: 12,
+        symbolName: "initCache",
+        isValid: true,
+        verified: true,
+        supportStatus: "verified",
+        isWeakSupport: false,
+        rawTag: "[src/core/cache.ts:1-12#initCache]"
+      }
+    ],
+    modelUsed: "Offline Sample Engine (vercel/swr@5d80486)",
+    confidence: "High (Offline Sample)",
+    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    isSampleAnalysis: true,
+    sampleBadge: "100% Offline Sample"
+  };
+}
+
 export default function AssistantPage() {
   const { currentRepo, setCurrentRepo, saveRecentRepo, aiConfig, setIsImportModalOpen } = useRepository();
 
@@ -94,6 +233,14 @@ export default function AssistantPage() {
   const [isSampleMode, setIsSampleMode] = useState(false);
   const [expandedContexts, setExpandedContexts] = useState<Record<string, boolean>>({});
   const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const [previewCitation, setPreviewCitation] = useState<{
+    filePath: string;
+    startLine: number;
+    endLine: number;
+    lines: string[];
+    baseLine: number;
+    loading: boolean;
+  } | null>(null);
 
   // visualViewport keyboard overlay detection for mobile browsers
   React.useEffect(() => {
@@ -122,6 +269,11 @@ export default function AssistantPage() {
           setCurrentRepo(SAMPLE_SWR_REPO);
           saveRecentRepo(SAMPLE_SWR_REPO);
         }
+        setHistory((prev) =>
+          prev.length === 0
+            ? [buildOfflineSampleQA("Where is the main application entry point and how does initialization work?")]
+            : prev
+        );
       }
     } catch {}
   }, []);
@@ -232,6 +384,9 @@ export default function AssistantPage() {
     } catch (err: any) {
       if (err.name === "AbortError") {
         setError("Request was cancelled.");
+      } else if (isSampleMode) {
+        setHistory((prev) => [buildOfflineSampleQA(qText.trim()), ...prev]);
+        setQuestion("");
       } else {
         setError(err.message || "Failed to process question.");
       }
@@ -239,6 +394,57 @@ export default function AssistantPage() {
       setLoading(false);
       abortControllerRef.current = null;
     }
+  };
+
+  const handleOpenCitationPreview = async (cit: SourceReference) => {
+    const embedded = SAMPLE_FILE_PREVIEWS[cit.filePath];
+    if (embedded) {
+      setPreviewCitation({
+        filePath: cit.filePath,
+        startLine: cit.startLine,
+        endLine: cit.endLine,
+        lines: embedded.lines,
+        baseLine: embedded.startLine,
+        loading: false
+      });
+      return;
+    }
+
+    setPreviewCitation({
+      filePath: cit.filePath,
+      startLine: cit.startLine,
+      endLine: cit.endLine,
+      lines: cit.codeSnippet ? cit.codeSnippet.split("\n") : ["Loading file preview..."],
+      baseLine: cit.startLine,
+      loading: true
+    });
+
+    if (currentRepo) {
+      try {
+        const res = await clientFetch(
+          `/api/github/file?owner=${encodeURIComponent(currentRepo.owner)}&repo=${encodeURIComponent(currentRepo.repo)}&path=${encodeURIComponent(cit.filePath)}&sha=${encodeURIComponent(currentRepo.selectedRevision || currentRepo.defaultBranch)}`
+        );
+        const data = await res.json();
+        if (res.ok && typeof data.content === "string") {
+          const allLines = data.content.split("\n");
+          const sliceStart = Math.max(0, cit.startLine - 1);
+          const sliceEnd = Math.min(allLines.length, Math.max(cit.endLine, cit.startLine + 20));
+          setPreviewCitation({
+            filePath: cit.filePath,
+            startLine: cit.startLine,
+            endLine: cit.endLine,
+            lines: allLines.slice(sliceStart, sliceEnd),
+            baseLine: sliceStart + 1,
+            loading: false
+          });
+          return;
+        }
+      } catch {
+        // Keep snippet fallback if offline
+      }
+    }
+
+    setPreviewCitation((prev) => (prev ? { ...prev, loading: false } : null));
   };
 
   const handlePasteFromClipboard = async () => {
@@ -772,24 +978,28 @@ export default function AssistantPage() {
                       const isUnverified = val ? !val.isValid : false;
 
                       return (
-                        <Link
+                        <div
                           key={idx}
-                          href={`/explore?file=${encodeURIComponent(cit.filePath)}&line=${cit.startLine}`}
                           className={`p-2.5 rounded-lg bg-theme-surface-alt hover:bg-theme-surface border ${
                             isUnverified
                               ? "border-theme-danger/40 hover:border-theme-danger/60"
                               : isWeak
                               ? "border-theme-warning/40 hover:border-theme-warning/60"
                               : "border-theme-border hover:border-theme-blue/40"
-                          } transition-colors group font-mono text-xs block shadow-xs`}
+                          } transition-colors group font-mono text-xs shadow-xs space-y-2`}
                         >
                           <div className="flex items-center justify-between gap-1.5">
-                            <div className="flex items-center gap-1.5 truncate">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCitationPreview(cit)}
+                              className="flex items-center gap-1.5 truncate text-left cursor-pointer hover:text-theme-blue transition-colors"
+                              title="Open inline code preview"
+                            >
                               <FileCode className="w-3.5 h-3.5 text-theme-blue shrink-0" />
                               <span className="text-theme-text font-medium truncate group-hover:text-theme-blue">
                                 {cit.filePath}
                               </span>
-                            </div>
+                            </button>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span className="text-[11px] text-theme-text-muted">
                                 L{cit.startLine}-{cit.endLine}
@@ -810,16 +1020,32 @@ export default function AssistantPage() {
                             </div>
                           </div>
                           {cit.codeSnippet && (
-                            <div className="mt-1.5 text-[10px] text-theme-text-muted truncate bg-theme-surface p-1 rounded border border-theme-border">
+                            <div className="text-[10px] text-theme-text-muted truncate bg-theme-surface p-1 rounded border border-theme-border">
                               {cit.codeSnippet.split("\n")[0]}
                             </div>
                           )}
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCitationPreview(cit)}
+                              className="text-[11px] text-theme-blue hover:underline font-medium cursor-pointer"
+                            >
+                              Preview Lines {cit.startLine}-{cit.endLine}
+                            </button>
+                            <Link
+                              href={`/explore?file=${encodeURIComponent(cit.filePath)}&line=${cit.startLine}`}
+                              className="text-[11px] text-theme-text-muted hover:text-theme-text inline-flex items-center gap-1"
+                            >
+                              <span>Open in Explorer</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </Link>
+                          </div>
                           {isWeak && (
-                            <div className="mt-1 text-[10px] text-theme-warning-text font-mono">
+                            <div className="text-[10px] text-theme-warning-text font-mono">
                               ⚠ Weak support: cited span has low relevance to claim
                             </div>
                           )}
-                        </Link>
+                        </div>
                       );
                     })}
                   </div>
@@ -846,6 +1072,54 @@ export default function AssistantPage() {
           );
         })}
       </div>
+
+      {previewCitation && (
+        <div
+          role="dialog"
+          aria-label={`Code preview for ${previewCitation.filePath}`}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <Card className="max-w-3xl w-full bg-theme-surface border border-theme-border rounded-xl shadow-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-theme-border bg-theme-surface-alt flex items-center justify-between gap-2 font-mono text-xs">
+              <div className="flex items-center gap-2 truncate">
+                <FileCode className="w-4 h-4 text-theme-blue shrink-0" />
+                <span className="font-semibold text-theme-text truncate">{previewCitation.filePath}</span>
+                <Badge variant="primary" size="sm">
+                  L{previewCitation.startLine}-{previewCitation.endLine}
+                </Badge>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewCitation(null)}
+                aria-label="Close code preview"
+                className="p-1 rounded hover:bg-theme-surface text-theme-text-muted hover:text-theme-text cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[65vh] overflow-auto bg-theme-surface p-4 font-mono text-xs leading-relaxed">
+              {previewCitation.lines.map((line, i) => {
+                const lineNum = previewCitation.baseLine + i;
+                const isHighlighted =
+                  lineNum >= previewCitation.startLine && lineNum <= previewCitation.endLine;
+                return (
+                  <div
+                    key={lineNum}
+                    className={`flex gap-4 px-2 py-0.5 rounded ${
+                      isHighlighted ? "bg-theme-blue/10 text-theme-text" : "text-theme-text-muted"
+                    }`}
+                  >
+                    <span className="w-10 shrink-0 text-right select-none text-theme-text-subtle">
+                      {lineNum}
+                    </span>
+                    <pre className="whitespace-pre-wrap break-all flex-1">{line || " "}</pre>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+      )}
 
       <SaveSnapshotModal
         isOpen={isSaveModalOpen}

@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
           repository: cached.repository,
           revision: cached.revision,
           tree: cached.tree,
+          treeTruncated: Boolean((cached as any).treeTruncated),
           skippedReport: cached.skippedReport,
           cached: true
         });
@@ -72,6 +73,7 @@ export async function POST(req: NextRequest) {
         repository: cachedBySha.repository,
         revision: cachedBySha.revision,
         tree: cachedBySha.tree,
+        treeTruncated: Boolean((cachedBySha as any).treeTruncated),
         skippedReport: cachedBySha.skippedReport,
         rateLimit: client.lastRateLimit,
         cached: true
@@ -112,6 +114,7 @@ export async function POST(req: NextRequest) {
       },
       revision,
       tree: filteredTree,
+      treeTruncated: client.lastTreeTruncated,
       skippedReport
     };
 

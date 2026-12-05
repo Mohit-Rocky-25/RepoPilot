@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import type { SearchResult } from "@repopilot/core";
 import { SearchEngine } from "@repopilot/search";
+import { probePythonEngineHealth, searchWithPythonEngine } from "@/lib/engineClient";
 
 function SearchContent() {
   const router = useRouter();
@@ -34,13 +35,37 @@ function SearchContent() {
     new Set(files.map((f) => f.language).filter(Boolean) as string[])
   ).sort();
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     if (!query.trim()) {
       setResults([]);
       return;
     }
 
     setIsSearching(true);
+
+    // Route to Python FTS5 Engine when online & local repo path is available
+    const pythonOnline = await probePythonEngineHealth(1000);
+    if (pythonOnline && currentRepo?.isLocal && currentRepo.url) {
+      const pyHits = await searchWithPythonEngine(currentRepo.url, query.trim(), {
+        language: selectedLanguage !== "all" ? selectedLanguage : undefined,
+        pathPrefix: pathPrefix.trim() || undefined,
+        limit: 50
+      });
+      if (pyHits && pyHits.length > 0) {
+        setResults(
+          pyHits.map((hit) => ({
+            filePath: hit.file_path,
+            lineNumber: hit.line_number,
+            matchType: "symbol" as const,
+            previewText: hit.snippet || hit.symbol_name,
+            score: hit.score,
+            symbolKind: "function"
+          }))
+        );
+        setIsSearching(false);
+        return;
+      }
+    }
 
     const engine = new SearchEngine({
       files,

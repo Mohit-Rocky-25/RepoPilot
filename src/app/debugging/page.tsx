@@ -26,6 +26,7 @@ import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
 import type { BugHypothesis, PatchProposal } from "@repopilot/core";
 import type { ParsedTrace, StackFrame } from "@repopilot/debugging";
 import { clientFetch } from "@/lib/api";
+import { probePythonEngineHealth, traceWithPythonEngine } from "@/lib/engineClient";
 
 export default function DebuggingPage() {
   const router = useRouter();
@@ -55,6 +56,11 @@ export default function DebuggingPage() {
     setError(null);
 
     try {
+      const pythonOnline = await probePythonEngineHealth(1000);
+      if (pythonOnline && currentRepo.isLocal && currentRepo.url) {
+        await traceWithPythonEngine(currentRepo.url, stackTrace);
+      }
+
       const res = await clientFetch("/api/debugging/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

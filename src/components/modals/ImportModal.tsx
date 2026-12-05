@@ -29,7 +29,8 @@ export const ImportModal: React.FC = () => {
     saveRecentRepo,
     setRateLimit,
     recentRepos,
-    setFiles
+    setFiles,
+    setTreeTruncated
   } = useRepository();
 
   const [activeTab, setActiveTab] = useState<"github" | "local">("github");
@@ -93,6 +94,7 @@ export const ImportModal: React.FC = () => {
       }
 
       saveRecentRepo(data.repository);
+      setTreeTruncated(Boolean(data.treeTruncated));
       if (data.tree) {
         setFiles(data.tree);
       }

@@ -30,6 +30,8 @@ export class GitHubClient {
     resetAt: new Date(Date.now() + 3600000).toISOString()
   };
 
+  public lastTreeTruncated: boolean = false;
+
   constructor(options?: GitHubClientOptions) {
     const rawToken = options?.token || process.env.GITHUB_TOKEN;
     this.token = rawToken ? rawToken.trim().replace(/^["']|["']$/g, "") : undefined;
@@ -309,12 +311,14 @@ export class GitHubClient {
     const repoCacheKey = `${owner}/${repo}@${treeOrCommitSha}`;
     const cachedRepo = globalRepoCache.get(repoCacheKey);
     if (cachedRepo) {
+      this.lastTreeTruncated = false;
       return cachedRepo.files;
     }
 
     // Try primary high-efficiency tarball stream first (1 API call for entire repo)
     try {
       const extracted = await this.downloadAndExtractTarball(owner, repo, treeOrCommitSha);
+      this.lastTreeTruncated = false;
       return extracted.files;
     } catch (tarballErr) {
       // If tarball fails (e.g. empty repository or codeload transient issue), fall back to trees API
@@ -335,6 +339,7 @@ export class GitHubClient {
     }
 
     const data = await res.json();
+    this.lastTreeTruncated = Boolean(data.truncated);
     const rawTree = Array.isArray(data.tree) ? data.tree : [];
 
     const IGNORED_PREFIXES = [

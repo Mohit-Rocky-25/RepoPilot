@@ -28,7 +28,11 @@ export const dynamic = "force-dynamic";
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const returnUrl = searchParams.get("returnUrl") || "/";
+  const rawReturnUrl = searchParams.get("returnUrl") || "/";
+  const returnUrl =
+    rawReturnUrl.startsWith("/") && !rawReturnUrl.startsWith("//") && !rawReturnUrl.startsWith("/\\")
+      ? rawReturnUrl
+      : "/";
   const authErrorParam = searchParams.get("auth_error");
 
   const {

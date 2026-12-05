@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as configureHandler, GET as configureStatusHandler } from "../../src/app/api/auth/configure/route";
 import { getSupabaseConfig, getSupabaseClient } from "../../src/lib/supabaseClient";
+import { sanitizeReturnUrl } from "../../src/lib/googleAuth";
 
 describe("Supabase & Authentication Configuration API", () => {
   const originalEnv = process.env;
@@ -64,6 +65,14 @@ describe("Supabase & Authentication Configuration API", () => {
     const data = await res.json();
     expect(data.google).toBeDefined();
     expect(data.supabase).toBeDefined();
+  });
+
+  it("sanitizes returnUrl to prevent open-redirect vulnerabilities", () => {
+    expect(sanitizeReturnUrl("/explore?file=src/app.ts")).toBe("/explore?file=src/app.ts");
+    expect(sanitizeReturnUrl("https://evil.com/phish")).toBe("/");
+    expect(sanitizeReturnUrl("//evil.com/phish")).toBe("/");
+    expect(sanitizeReturnUrl("/\\evil.com/phish")).toBe("/");
+    expect(sanitizeReturnUrl(undefined, "/login")).toBe("/login");
   });
 });
 

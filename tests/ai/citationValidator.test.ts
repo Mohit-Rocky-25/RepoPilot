@@ -227,5 +227,27 @@ describe("Citation Validator - Strict Verification", () => {
       expect(uncited.some((u) => u.mentionedEntities.includes("src/index.ts"))).toBe(true);
       expect(uncited[0].reason).toContain("without a citation");
     });
+
+    it("sets verified: true ONLY when all 3 deterministic checks pass", () => {
+      const claimMatched = "The calculateSum helper adds numbers in [src/utils.ts:10-12].";
+      const resMatched = CitationValidator.validate(
+        CitationValidator.extractCitations(claimMatched),
+        validFiles,
+        validSymbols,
+        mockFileContents,
+        claimMatched
+      );
+      expect(resMatched.validCitations[0].verified).toBe(true);
+
+      const claimUnmatched = "The oauthTokenRefresh logic runs in [src/utils.ts:14-16].";
+      const resUnmatched = CitationValidator.validate(
+        CitationValidator.extractCitations(claimUnmatched),
+        validFiles,
+        validSymbols,
+        mockFileContents,
+        claimUnmatched
+      );
+      expect(resUnmatched.validCitations[0].verified).toBe(false);
+    });
   });
 });

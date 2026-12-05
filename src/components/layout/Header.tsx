@@ -30,6 +30,7 @@ import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 import { FourDots } from "@/components/ui/signature/FourDots";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { GoogleUserNav } from "@/components/auth/GoogleUserNav";
+import { probePythonEngineHealth } from "@/lib/engineClient";
 
 interface HeaderProps {
   currentRepo?: {
@@ -124,8 +125,19 @@ export const Header: React.FC<HeaderProps> = ({
   const pathname = usePathname();
   const section = getSectionDetails(pathname);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pythonEngineConnected, setPythonEngineConnected] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    probePythonEngineHealth(1000).then((ok) => {
+      if (!cancelled) setPythonEngineConnected(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Close drawer on route change
   useEffect(() => {
@@ -310,6 +322,16 @@ export const Header: React.FC<HeaderProps> = ({
               {aiStatus === "ready" ? "Ollama Online" : "Deterministic"}
             </span>
           </div>
+
+          {pythonEngineConnected && (
+            <div
+              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-green-surface border border-theme-green/30 text-[11px] font-mono text-theme-green-text"
+              title="Local Python AST / Tree-sitter / SQLite FTS5 / LibCST backend is online"
+            >
+              <span className="w-2 h-2 rounded-full bg-theme-green" />
+              <span className="font-medium">Python AST/LibCST Engine: Connected</span>
+            </div>
+          )}
 
           {/* My Workplace & Drafts Link (Desktop/Tablet) */}
           <Link

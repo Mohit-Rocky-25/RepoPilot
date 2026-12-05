@@ -61,6 +61,12 @@ function GeneralSettingsContent() {
   const [clearedHistoryNotice, setClearedHistoryNotice] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [validationInfo, setValidationInfo] = useState<TokenValidationInfo | null>(null);
+  const [ollamaTesting, setOllamaTesting] = useState(false);
+  const [ollamaDiag, setOllamaDiag] = useState<{
+    status: "idle" | "connected" | "failed";
+    models?: string[];
+    error?: string;
+  }>({ status: "idle" });
   const [oauthEnabled] = useState(
     typeof process !== "undefined" &&
       process.env.NEXT_PUBLIC_ENABLE_GITHUB_APP_OAUTH === "true"
@@ -98,6 +104,43 @@ function GeneralSettingsContent() {
     setTimeout(() => setSavedTokenNotice(false), 2500);
 
     await handleVerifyToken(trimmed);
+  };
+
+  const handleTestOllama = async () => {
+    setOllamaTesting(true);
+    setOllamaDiag({ status: "idle" });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+
+    try {
+      const res = await fetch("http://localhost:11434/api/tags", {
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} from local Ollama daemon`);
+      }
+      const data = await res.json();
+      const models = Array.isArray(data?.models)
+        ? data.models.map((m: { name?: string }) => m.name).filter(Boolean)
+        : [];
+      setOllamaDiag({
+        status: "connected",
+        models
+      });
+    } catch (err: any) {
+      clearTimeout(timer);
+      const msg =
+        err?.name === "AbortError"
+          ? "Connection timed out after 2s (http://localhost:11434/api/tags unreachable)."
+          : err?.message || "Connection refused or blocked by browser CORS policy.";
+      setOllamaDiag({
+        status: "failed",
+        error: msg
+      });
+    } finally {
+      setOllamaTesting(false);
+    }
   };
 
   const handleClearToken = async () => {
@@ -554,6 +597,73 @@ function GeneralSettingsContent() {
 
       {/* Google Account & Single Sign-On */}
       <GoogleAuthCard />
+
+      {/* Local Ollama Diagnostics */}
+      <Card className="p-5 space-y-3 font-mono text-xs bg-theme-surface border-theme-border shadow-xs">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-theme-blue" />
+            <h2 className="text-sm font-semibold text-theme-text uppercase">
+              Local Ollama Diagnostics
+            </h2>
+          </div>
+          {ollamaDiag.status === "connected" && (
+            <Badge variant="success" size="sm">Connected (localhost:11434)</Badge>
+          )}
+          {ollamaDiag.status === "failed" && (
+            <Badge variant="danger" size="sm">Connection Failed / CORS</Badge>
+          )}
+        </div>
+
+        <p className="text-theme-text-muted leading-relaxed">
+          Verify whether your browser can reach a local Ollama runtime at <code>http://localhost:11434/api/tags</code> (2s timeout).
+        </p>
+
+        <div className="flex items-center gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleTestOllama}
+            disabled={ollamaTesting}
+            icon={<RefreshCw className={`w-3.5 h-3.5 ${ollamaTesting ? "animate-spin" : ""}`} />}
+          >
+            {ollamaTesting ? "Testing Ollama..." : "Test Local Ollama Connection"}
+          </Button>
+          <Link href="/settings/ai" className="text-theme-blue hover:underline text-[11px]">
+            Configure AI Models →
+          </Link>
+        </div>
+
+        {ollamaDiag.status === "connected" && (
+          <div className="p-3 rounded-lg bg-theme-green-surface border border-theme-green/30 text-theme-green text-[11px] space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <CheckCircle className="w-3.5 h-3.5" />
+              <span>Local Ollama is reachable!</span>
+            </div>
+            <p className="text-theme-text-muted">
+              Available models: {ollamaDiag.models && ollamaDiag.models.length > 0 ? ollamaDiag.models.join(", ") : "None pulled yet (run: ollama pull qwen2.5-coder:1.5b)"}
+            </p>
+          </div>
+        )}
+
+        {ollamaDiag.status === "failed" && (
+          <div
+            role="alert"
+            className="p-3.5 rounded-lg bg-theme-red-surface border border-theme-red/30 text-theme-red text-[11px] space-y-2"
+          >
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Could not connect to local Ollama ({ollamaDiag.error})</span>
+            </div>
+            <p className="text-theme-text-muted">
+              If Ollama is running locally and failing due to browser CORS or connection refused, restart the daemon with wildcard origins enabled:
+            </p>
+            <pre className="p-2.5 rounded bg-theme-surface border border-theme-border text-theme-text font-mono text-xs overflow-x-auto select-all">
+              OLLAMA_ORIGINS=&quot;*&quot; ollama serve
+            </pre>
+          </div>
+        )}
+      </Card>
 
       {/* Security & Execution Policy Card */}
       <Card className="p-5 space-y-3 font-mono text-xs bg-theme-surface border-theme-border shadow-xs">

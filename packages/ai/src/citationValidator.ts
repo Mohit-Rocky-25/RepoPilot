@@ -8,6 +8,7 @@ export interface ParsedCitation {
   endLine: number;
   symbolName?: string;
   isValid: boolean;
+  verified?: boolean;
   supportStatus?: CitationSupportStatus;
   isWeakSupport?: boolean;
   reason?: string;
@@ -192,6 +193,7 @@ export class CitationValidator {
         invalidCitations.push({
           ...cit,
           isValid: false,
+          verified: false,
           supportStatus: "unverified",
           rawTag,
           reason: `File "${cit.filePath}" does not exist in the pinned repository revision.`
@@ -206,6 +208,7 @@ export class CitationValidator {
         invalidCitations.push({
           ...cit,
           isValid: false,
+          verified: false,
           supportStatus: "unverified",
           rawTag,
           reason: `Invalid line range ${cit.startLine}-${cit.endLine}.`
@@ -223,6 +226,7 @@ export class CitationValidator {
         invalidCitations.push({
           ...cit,
           isValid: false,
+          verified: false,
           supportStatus: "unverified",
           rawTag,
           reason: `Line range ${cit.startLine}-${cit.endLine} exceeds file length (${maxLines} lines).`
@@ -239,6 +243,7 @@ export class CitationValidator {
           invalidCitations.push({
             ...cit,
             isValid: false,
+            verified: false,
             supportStatus: "unverified",
             rawTag,
             reason: `Line range ${cit.startLine}-${cit.endLine} contains only empty or whitespace lines.`
@@ -256,6 +261,7 @@ export class CitationValidator {
           invalidCitations.push({
             ...cit,
             isValid: false,
+            verified: false,
             supportStatus: "unverified",
             rawTag,
             reason: `Symbol "${cit.symbolName}" does not exist in file "${cit.filePath}".`
@@ -271,6 +277,7 @@ export class CitationValidator {
           invalidCitations.push({
             ...cit,
             isValid: false,
+            verified: false,
             supportStatus: "unverified",
             rawTag,
             reason: `Symbol "${cit.symbolName}" (lines ${matchingSymbol.startLine}-${matchingSymbol.endLine}) does not overlap with citation range ${cit.startLine}-${cit.endLine}.`
@@ -280,43 +287,51 @@ export class CitationValidator {
       }
 
       // ----------------------------------------------------
-      // PASS 3: Support Check (Relevance to claim sentence)
+      // PASS 3: Support Check (Relevance to claim sentence & symbol token presence)
       // ----------------------------------------------------
       let isWeak = false;
       let matchedTerms: string[] = [];
+      let hasTier3TokenMatch = false;
 
-      if (content && answerText) {
-        // Find claim sentence containing this citation
-        const claimSentence =
-          sentences.find(
-            (s) =>
-              s.includes(rawTag) ||
-              (s.includes(cit.filePath) && s.includes(String(cit.startLine)))
-          ) || "";
-
-        const cleanSentence = claimSentence
-          .replace(/\[[^\]]+\]/g, " ")
-          .replace(/[^\w\s]/g, " ");
-
-        const claimWords = cleanSentence
-          .toLowerCase()
-          .split(/\s+/)
-          .filter((w) => w.length > 2 && !STOP_WORDS.has(w));
-
+      if (content) {
         const fileLines = content.split("\n");
         const spanCode = fileLines
           .slice(cit.startLine - 1, cit.endLine)
           .join("\n")
           .toLowerCase();
 
-        matchedTerms = claimWords.filter((w) => spanCode.includes(w));
         const hasSymbolMatch = cit.symbolName
           ? spanCode.includes(cit.symbolName.toLowerCase())
           : false;
 
-        // If the claim sentence has substantive terms, the cited span must contain at least one
-        if (claimWords.length > 0 && matchedTerms.length === 0 && !hasSymbolMatch) {
-          isWeak = true;
+        if (answerText) {
+          // Find claim sentence containing this citation
+          const claimSentence =
+            sentences.find(
+              (s) =>
+                s.includes(rawTag) ||
+                (s.includes(cit.filePath) && s.includes(String(cit.startLine)))
+            ) || "";
+
+          const cleanSentence = claimSentence
+            .replace(/\[[^\]]+\]/g, " ")
+            .replace(/[^\w\s]/g, " ");
+
+          const claimWords = cleanSentence
+            .toLowerCase()
+            .split(/\s+/)
+            .filter((w) => w.length > 2 && !STOP_WORDS.has(w));
+
+          matchedTerms = claimWords.filter((w) => spanCode.includes(w));
+
+          // If the claim sentence has substantive terms, the cited span must contain at least one
+          if (claimWords.length > 0 && matchedTerms.length === 0 && !hasSymbolMatch) {
+            isWeak = true;
+          }
+
+          hasTier3TokenMatch = matchedTerms.length > 0 || hasSymbolMatch;
+        } else {
+          hasTier3TokenMatch = hasSymbolMatch;
         }
       }
 
@@ -324,6 +339,7 @@ export class CitationValidator {
         const weakCit: ParsedCitation = {
           ...cit,
           isValid: true,
+          verified: false,
           supportStatus: "weak",
           isWeakSupport: true,
           rawTag,
@@ -335,6 +351,7 @@ export class CitationValidator {
         validCitations.push({
           ...cit,
           isValid: true,
+          verified: Boolean(hasTier3TokenMatch),
           supportStatus: "verified",
           isWeakSupport: false,
           rawTag,

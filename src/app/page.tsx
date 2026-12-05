@@ -781,10 +781,12 @@ export default function HomePage() {
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            <Link href="/docs">
-              <Button variant="secondary" size="lg">
-                Read Documentation
-              </Button>
+            <Link
+              href="/docs"
+              aria-label="Read RepoPilot Documentation"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-sm font-semibold text-theme-text shadow-xs transition-all"
+            >
+              Read Documentation
             </Link>
 
             <a
@@ -798,7 +800,15 @@ export default function HomePage() {
             </a>
           </div>
 
-          <div className="pt-12 text-xs font-mono text-theme-text-muted flex flex-wrap items-center justify-center gap-6 border-t border-theme-border">
+          <footer className="pt-12 text-xs font-mono text-theme-text-muted flex flex-wrap items-center justify-center gap-6 border-t border-theme-border">
+            <Link
+              href="/docs"
+              aria-label="Read RepoPilot Documentation"
+              className="text-theme-blue hover:underline font-medium"
+            >
+              Documentation
+            </Link>
+            <span>·</span>
             <span>MIT License</span>
             <span>·</span>
             <span>Zero Mandatory Cloud AI</span>
@@ -811,7 +821,7 @@ export default function HomePage() {
             </div>
             <span>·</span>
             <span>Independent Open-Source · Not affiliated with GitHub, Inc.</span>
-          </div>
+          </footer>
         </div>
       </section>
     </div>

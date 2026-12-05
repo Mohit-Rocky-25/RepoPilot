@@ -25,9 +25,24 @@ Thumbs.db
 *.log
 
 # Environment Local Overrides
-.env*.local
 .env
+.env.local
+.env*.local
+.env.*.local
 
 # IDE Workspaces
 HEXON.code-workspace
+
+# Python Engine
+.venv/
+python-engine/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+*.egg-info/
+*.db
+*.sqlite
 
