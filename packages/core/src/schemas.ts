@@ -1,23 +1,87 @@
 import { z } from "zod";
 
+const GITHUB_SEGMENT_RE = /^[a-zA-Z0-9_.-]{1,100}$/;
+
 /**
- * Strict GitHub URL regex:
- * e.g., https://github.com/facebook/react or https://github.com/facebook/react.git
+ * Normalizes any valid GitHub link format into https://github.com/owner/repo
+ * while enforcing strict SSRF host validation (github.com only).
+ * Supported inputs:
+ * - https://github.com/owner/repo(.git)
+ * - https://github.com/owner/repo/tree/branch/subpath
+ * - https://github.com/owner/repo/blob/branch/file
+ * - https://github.com/owner/repo?tab=...#readme
+ * - github.com/owner/repo
+ * - git@github.com:owner/repo.git
+ * - owner/repo
+ */
+export function normalizeGitHubRepoInput(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Reject dangerous schemes or non-GitHub protocols immediately
+  if (
+    /^(?:http|file|javascript|data|ftp|ws|wss):/i.test(trimmed) &&
+    !/^https:\/\//i.test(trimmed)
+  ) {
+    return null;
+  }
+
+  let owner: string | undefined;
+  let repo: string | undefined;
+
+  // 1. SSH format: git@github.com:owner/repo(.git)
+  const sshMatch = trimmed.match(/^git@github\.com:([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git)?\/?$/i);
+  if (sshMatch) {
+    owner = sshMatch[1];
+    repo = sshMatch[2];
+  } else if (/^https:\/\//i.test(trimmed) || /^github\.com\//i.test(trimmed)) {
+    // 2. HTTPS or host-prefixed GitHub URL (with optional /tree/..., /blob/..., ?query, #hash)
+    const candidate = /^https:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com") {
+        return null;
+      }
+      const parts = parsed.pathname.split("/").filter(Boolean);
+      if (parts.length < 2) return null;
+      owner = parts[0];
+      repo = parts[1].replace(/\.git$/i, "");
+    } catch {
+      return null;
+    }
+  } else if (!trimmed.includes("://") && !trimmed.includes(":")) {
+    // 3. Shorthand owner/repo (no scheme/host)
+    const clean = trimmed.split(/[?#]/)[0].replace(/^\/+|\/+$/g, "");
+    const parts = clean.split("/");
+    if (parts.length === 2) {
+      owner = parts[0];
+      repo = parts[1].replace(/\.git$/i, "");
+    }
+  }
+
+  if (!owner || !repo) return null;
+  if (owner === "." || owner === ".." || repo === "." || repo === "..") return null;
+  if (owner.includes("..") || repo.includes("..")) return null;
+  if (!GITHUB_SEGMENT_RE.test(owner) || !GITHUB_SEGMENT_RE.test(repo)) return null;
+
+  return `https://github.com/${owner}/${repo}`;
+}
+
+/**
+ * Strict GitHub URL schema accepting HTTPS, SSH, tree/blob, and owner/repo shorthand links.
  */
 export const GitHubUrlSchema = z
   .string()
   .trim()
-  .regex(
-    /^https:\/\/github\.com\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+(?:\.git)?\/?$/,
-    "Must be a valid public GitHub repository URL (e.g., https://github.com/owner/repo)"
-  )
-  .transform((val) => {
-    let normalized = val.trim();
-    if (normalized.endsWith("/")) {
-      normalized = normalized.slice(0, -1);
-    }
-    if (normalized.endsWith(".git")) {
-      normalized = normalized.slice(0, -4);
+  .transform((val, ctx) => {
+    const normalized = normalizeGitHubRepoInput(val);
+    if (!normalized) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Must be a valid GitHub repository link (e.g., https://github.com/owner/repo, git@github.com:owner/repo.git, or owner/repo)"
+      });
+      return z.NEVER;
     }
     return normalized;
   });
@@ -33,6 +97,15 @@ export const RepoUrlSchema = z.union([
     )
 ]);
 
+export const RepositoryOwnershipSchema = z.object({
+  isOwner: z.boolean(),
+  accessLevel: z.enum(["admin", "write", "read", "public"]),
+  authenticatedUser: z.string().optional(),
+  isPrivate: z.boolean()
+});
+
+export type RepositoryOwnership = z.infer<typeof RepositoryOwnershipSchema>;
+
 export const RepositoryReferenceSchema = z.object({
   owner: z.string().min(1),
   repo: z.string().min(1),
@@ -46,7 +119,10 @@ export const RepositoryReferenceSchema = z.object({
   primaryLanguage: z.string().nullable().optional(),
   openIssuesCount: z.number().nonnegative().optional(),
   license: z.string().nullable().optional(),
-  isLocal: z.boolean().optional()
+  isLocal: z.boolean().optional(),
+  visibility: z.enum(["public", "private"]).optional(),
+  ownerType: z.string().optional(),
+  ownership: RepositoryOwnershipSchema.optional()
 });
 
 export const RepositoryRevisionSchema = z.object({

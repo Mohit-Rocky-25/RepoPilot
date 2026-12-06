@@ -183,8 +183,51 @@ export class GitHubClient {
 
     const data = await res.json();
 
+    const isPrivate = Boolean(data.private);
+    const repoOwnerLogin: string = data.owner?.login || owner;
+    const perms = data.permissions as
+      | { admin?: boolean; maintain?: boolean; push?: boolean; triage?: boolean; pull?: boolean }
+      | undefined;
+
+    let authenticatedUser: string | undefined;
+    if (this.token) {
+      try {
+        const userCacheKey = `authuser:${this.token.slice(-6)}`;
+        const cachedLogin = gitHubCache.get<string>(userCacheKey);
+        if (cachedLogin) {
+          authenticatedUser = cachedLogin;
+        } else {
+          const userRes = await this.fetchWithTimeout(`${GITHUB_API_BASE}/user`, {
+            headers: this.getHeaders()
+          });
+          if (userRes.ok) {
+            const userData = await userRes.json();
+            if (typeof userData?.login === "string") {
+              authenticatedUser = userData.login;
+              gitHubCache.set(userCacheKey, userData.login, 600);
+            }
+          }
+        }
+      } catch {
+        // Optional user lookup; permissions from /repos still work
+      }
+    }
+
+    const sameUser =
+      Boolean(authenticatedUser) &&
+      authenticatedUser!.toLowerCase() === repoOwnerLogin.toLowerCase();
+
+    let accessLevel: "admin" | "write" | "read" | "public" = isPrivate ? "read" : "public";
+    if (perms?.admin || sameUser) {
+      accessLevel = "admin";
+    } else if (perms?.push || perms?.maintain) {
+      accessLevel = "write";
+    } else if (perms?.pull || isPrivate) {
+      accessLevel = "read";
+    }
+
     const result: RepositoryReference = {
-      owner: data.owner?.login || owner,
+      owner: repoOwnerLogin,
       repo: data.name || repo,
       url: data.html_url || `https://github.com/${owner}/${repo}`,
       fullName: data.full_name || `${owner}/${repo}`,
@@ -194,7 +237,15 @@ export class GitHubClient {
       description: data.description || "",
       primaryLanguage: data.language || null,
       openIssuesCount: data.open_issues_count ?? 0,
-      license: data.license?.spdx_id || data.license?.name || null
+      license: data.license?.spdx_id || data.license?.name || null,
+      visibility: isPrivate ? "private" : "public",
+      ownerType: data.owner?.type,
+      ownership: {
+        isOwner: Boolean(perms?.admin || sameUser),
+        accessLevel,
+        authenticatedUser,
+        isPrivate
+      }
     };
 
     gitHubCache.set(cacheKey, result, 600);

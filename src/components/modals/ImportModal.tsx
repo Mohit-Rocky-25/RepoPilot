@@ -240,7 +240,7 @@ export const ImportModal: React.FC = () => {
                 </label>
                 <Input
                   type="text"
-                  placeholder="https://github.com/owner/repository"
+                  placeholder="https://github.com/owner/repo, git@github.com:owner/repo.git, or owner/repo"
                   value={url}
                   onChange={(e) => {
                     setUrl(e.target.value);
@@ -249,6 +249,9 @@ export const ImportModal: React.FC = () => {
                   disabled={loading}
                   autoFocus
                 />
+                <p className="mt-1.5 text-[11px] font-mono text-theme-text-muted leading-relaxed">
+                  Supports HTTPS, <code>/tree/branch</code>, <code>git@github.com:owner/repo.git</code>, and <code>owner/repo</code> links. Private or owned repos are verified automatically when your GitHub Token is set in Settings.
+                </p>
               </div>
 
               {error && (

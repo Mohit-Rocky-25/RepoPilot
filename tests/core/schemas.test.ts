@@ -17,6 +17,18 @@ describe("Domain Contracts - GitHubUrlSchema", () => {
     expect(GitHubUrlSchema.parse("https://github.com/google/guava/")).toBe(
       "https://github.com/google/guava"
     );
+    expect(GitHubUrlSchema.parse("https://github.com/vercel/swr/tree/main/src?tab=readme#top")).toBe(
+      "https://github.com/vercel/swr"
+    );
+    expect(GitHubUrlSchema.parse("github.com/pallets/flask")).toBe(
+      "https://github.com/pallets/flask"
+    );
+    expect(GitHubUrlSchema.parse("git@github.com:Mohit-Rocky-25/RepoPilot.git")).toBe(
+      "https://github.com/Mohit-Rocky-25/RepoPilot"
+    );
+    expect(GitHubUrlSchema.parse("vercel/swr")).toBe(
+      "https://github.com/vercel/swr"
+    );
   });
 
   it("rejects malicious or invalid URLs (SSRF prevention)", () => {

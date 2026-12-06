@@ -39,6 +39,13 @@ interface HeaderProps {
     defaultBranch?: string;
     commitSha?: string;
     isLocal?: boolean;
+    visibility?: "public" | "private";
+    ownership?: {
+      isOwner: boolean;
+      accessLevel: "admin" | "write" | "read" | "public";
+      authenticatedUser?: string;
+      isPrivate: boolean;
+    };
   } | null;
   onOpenImport?: () => void;
   rateLimit?: {
@@ -271,6 +278,34 @@ export const Header: React.FC<HeaderProps> = ({
                       <span className="text-theme-text-muted hidden sm:flex items-center gap-0.5 ml-1 pl-1.5 border-l border-theme-border">
                         <GitCommit className="w-3 h-3 text-theme-text-subtle" />
                         {currentRepo.commitSha.slice(0, 7)}
+                      </span>
+                    )}
+                    {currentRepo.ownership && (
+                      <span
+                        className={`hidden md:inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                          currentRepo.ownership.isOwner
+                            ? "bg-theme-green-surface text-theme-green border-theme-green/30"
+                            : currentRepo.ownership.accessLevel === "write"
+                            ? "bg-theme-blue-surface text-theme-blue border-theme-blue/30"
+                            : currentRepo.ownership.isPrivate
+                            ? "bg-theme-warning-surface text-theme-warning-text border-theme-warning/30"
+                            : "bg-theme-surface-alt text-theme-text-muted border-theme-border"
+                        }`}
+                        title={
+                          currentRepo.ownership.authenticatedUser
+                            ? `Signed in as @${currentRepo.ownership.authenticatedUser} (${currentRepo.ownership.accessLevel} access)`
+                            : `${currentRepo.ownership.isPrivate ? "Private" : "Public"} repository (${currentRepo.ownership.accessLevel})`
+                        }
+                      >
+                        {currentRepo.ownership.isOwner
+                          ? currentRepo.ownership.isPrivate
+                            ? "Owner · Private"
+                            : "Owner · Admin"
+                          : currentRepo.ownership.accessLevel === "write"
+                          ? "Write Access"
+                          : currentRepo.ownership.isPrivate
+                          ? "Private · Read"
+                          : "Public · Read"}
                       </span>
                     )}
                   </>
