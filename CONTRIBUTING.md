@@ -67,7 +67,7 @@ packages/
 ├── analysis/     # Framework detection, entry point discovery, and 2D/3D spatial graph generation
 ├── ai/           # Bounded context prompt builder, Ollama provider, and 3-pass citation validator
 ├── debugging/    # Stack trace parser, candidate diff generator, lightweight TS type checker
-└── execution/    # Execution policy enforcing untrusted repository sandboxing
+└── execution/    # Execution policy enforcing read-only static analysis boundaries
 ```
 
 The web application UI resides in `src/app/` using the Next.js 14 App Router.
@@ -96,12 +96,12 @@ npm run test:e2e
 ```
 
 ### Core Contribution Rules
-1. **Never Break Existing Tests:** All 270+ test cases across all suites must pass.
+1. **Never Break Existing Tests:** All 356 test cases across all 50 Vitest suites must pass.
 2. **Add Tests for Every Behavior Change:** Every bug fix or new capability must include unit or integration tests that fail before the change and pass after.
 3. **Honest Claims:** Documentation and UI claims must be strictly verified by automated tests. No claim may be stronger than what tests prove.
 4. **Zero Untrusted Code Execution:** RepoPilot strictly treats third-party repository code as untrusted data. Never execute repository build scripts, test suites, or package install hooks on the server.
-5. **Feature Flags for Large Features:** Large or experimental capabilities (e.g. GitHub App OAuth, multi-repo workspaces) must ship behind feature flags, disabled by default.
-6. **SessionStorage for Secrets:** User credentials (tokens, API keys) must be stored exclusively in `sessionStorage` in the browser tab and never persisted in `localStorage` or server databases.
+5. **Feature Flags for Large Features:** Large or experimental capabilities (e.g. multi-repo workspaces, hosted distributed Redis limits) must ship behind clean environment flags or safe fallbacks.
+6. **Stateless HttpOnly Auth & Browser-Isolated BYO Keys:** OAuth credentials must stay inside stateless Auth.js v5 (`next-auth@beta`) encrypted `HttpOnly` JWT cookies (`AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`). Optional BYO AI keys must remain isolated in browser memory/`sessionStorage` without server database persistence, and optional IndexedDB caching must respect `rp_cookie_consent`.
 
 ---
 

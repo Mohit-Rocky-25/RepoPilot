@@ -34,6 +34,7 @@ import {
   Clock
 } from "lucide-react";
 import { useRepository } from "@/context/RepositoryContext";
+import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -48,6 +49,7 @@ export const dynamic = "force-dynamic";
 export default function HomePage() {
   const router = useRouter();
   const { currentRepo, setIsImportModalOpen, saveRecentRepo, recentRepos } = useRepository();
+  const { user, provider, signInWithGitHub, signInWithGoogle } = useAuth();
   const [repoUrl, setRepoUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,25 +100,60 @@ export default function HomePage() {
         <div className="max-w-5xl mx-auto text-center space-y-6 relative z-10">
           {/* Clean Product Badge */}
           <div className="flex items-center justify-center">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-theme-surface border border-theme-border text-theme-text text-[13px] font-sans shadow-xs">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-theme-surface border border-theme-border text-theme-text text-[13px] font-sans shadow-xs">
               <RepoPilotLogo size={16} variant="mark" withGlow />
-              <span className="font-bold text-theme-text">RepoPilot</span>
+              <span className="font-bold text-theme-text">RepoPilot v1.1</span>
               <span className="text-theme-border">·</span>
-              <span className="font-medium text-theme-text-muted">Open-Source Codebase Explorer &amp; Debugger</span>
+              <span className="font-medium text-theme-text-muted">
+                Deterministic Codebase Explorer &amp; Citation-Verified Debugging
+              </span>
             </div>
           </div>
 
           {/* Editorial Headline */}
           <h1 className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-theme-text leading-[1.12] max-w-3xl mx-auto">
-            Understand any repo in minutes.
-            <br />
-            <span className="text-theme-blue">Trace real code, not guesses.</span>
+            Deterministic Codebase Explorer &amp;{" "}
+            <span className="text-theme-blue">Citation-Verified Debugging.</span>
           </h1>
 
           {/* Clear 1-Sentence Value Proposition */}
           <p className="text-base sm:text-lg text-theme-text-muted max-w-2xl mx-auto leading-relaxed font-normal">
-            Paste any GitHub repository link or open a local folder to browse files, visualize architecture, and debug stack traces with verified line citations — 100% free.
+            Pin any public GitHub repository or open a local folder directly in your browser. Inspect Tree-sitter WASM symbols, verify stack traces and unified diffs, and query code with stateless Auth.js JWT sessions &amp; 5,000 req/hr GitHub quota.
           </p>
+
+          {/* Primary Auth CTA (GitHub 5k/hr + Google OAuth) */}
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
+            {user ? (
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-theme-surface border border-theme-border text-xs font-mono text-theme-text shadow-xs min-h-[44px]">
+                <span className="w-2 h-2 rounded-full bg-theme-green" />
+                <span>
+                  Signed in via {provider === "github" ? "GitHub" : "Google"} ({user.name || user.email})
+                </span>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => signInWithGitHub("/")}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-xs font-semibold text-theme-text shadow-xs transition-all cursor-pointer min-h-[44px]"
+                >
+                  <Github className="w-4 h-4 text-theme-text" />
+                  <span>Sign in with GitHub</span>
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-theme-green-surface text-theme-green-text">
+                    5,000 req/hr personal quota
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => signInWithGoogle("/")}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-xs font-semibold text-theme-text shadow-xs transition-all cursor-pointer min-h-[44px]"
+                >
+                  <Lock className="w-3.5 h-3.5 text-theme-blue" />
+                  <span>Sign in with Google</span>
+                </button>
+              </>
+            )}
+          </div>
 
           {/* Hero Repository Input Form */}
           <div className="pt-4 max-w-xl mx-auto w-full">
@@ -179,13 +216,13 @@ export default function HomePage() {
 
             <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-mono text-theme-text-muted pt-3">
               <span className="flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-theme-green" /> Public GitHub Repos
+                <Check className="w-3.5 h-3.5 text-theme-green" /> 3-Tier 5,000 req/hr GitHub Waterfall
               </span>
               <span className="flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-theme-green" /> Pinned Commit SHAs
+                <Check className="w-3.5 h-3.5 text-theme-green" /> Auth.js HttpOnly JWT Cookies
               </span>
               <span className="flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-theme-green" /> ₹0 API Spend
+                <Check className="w-3.5 h-3.5 text-theme-green" /> Read-Only Static Analysis
               </span>
             </div>
 
@@ -309,7 +346,7 @@ export default function HomePage() {
                   </h2>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-theme-surface-alt border border-theme-border text-xs font-sans font-semibold text-theme-text-muted">
-                  Read-Only Browser Analysis
+                  Read-Only Static Analysis
                 </span>
               </div>
 
@@ -320,10 +357,10 @@ export default function HomePage() {
                     01
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    Public Ingestion
+                    Auth & 5k/hr Waterfall
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    Validates URL, checks SSRF safety, pins to explicit commit SHA, and retrieves recursive tree without private tokens.
+                    Stateless Auth.js v5 JWT HttpOnly sessions power a 3-tier 5,000 req/hr GitHub waterfall (User Bearer → App OAuth → ETag 304 + CDN raw fetch).
                   </p>
                 </AccentCard>
 
@@ -332,10 +369,10 @@ export default function HomePage() {
                     02
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    AST & Symbol Parsing
+                    SSRF & Tarball Defense
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    True Tree-sitter WASM AST parsing for TypeScript, JavaScript, and Python, with honest lexical/heuristic fallback for Go, Rust, and Java.
+                    32-bit IP SSRF & DNS-rebinding guards, zip-bomb archive caps (25MB/1,500 files), SVG XSS DOMParser sanitization, and zero code execution.
                   </p>
                 </AccentCard>
 
@@ -344,10 +381,10 @@ export default function HomePage() {
                     03
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    Bounded RAG Context
+                    Tree-sitter WASM + Search
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    Relevant source files are ranked and injected with strict token bounds. Citations are verified against real indexed files.
+                    Tree-sitter WASM AST parsing for supported languages (with lexical fallback for others) paired with deterministic BM25 & symbol ranking.
                   </p>
                 </AccentCard>
 
@@ -356,10 +393,10 @@ export default function HomePage() {
                     04
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    Verified Patch Diff
+                    Verified Diff & Grounding
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    Produces ranked hypotheses, minimal unified diffs, and reproducible regression test procedures for human review.
+                    3-pass citation checks against the pinned commit SHA and deterministic unified diff verification across clean, fuzzy, mismatch & invalid fixtures.
                   </p>
                 </AccentCard>
               </div>
@@ -558,18 +595,18 @@ export default function HomePage() {
             <AccentCard index={0} className="p-6 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                  1. Repository Ingestion & SHA Pinning
+                  1. Ingestion, Auth & 5k/hr Waterfall
                 </span>
                 <Badge variant="success" size="sm">Implemented</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                <strong className="text-theme-text">What it addresses:</strong> Prevents broken line references caused by dynamic branch drift.
+                <strong className="text-theme-text">What it addresses:</strong> Prevents stale branch drift and unauthenticated GitHub rate-limit failures.
                 <br />
-                <strong className="text-theme-text">How it works:</strong> Ingests GitHub URLs, checks SSRF safety, resolves default branch HEAD to an immutable commit SHA, and streams the tree up to 1,500 supported code files.
+                <strong className="text-theme-text">How it works:</strong> Uses stateless Auth.js v5 encrypted HttpOnly JWT sessions and a 3-tier 5,000 req/hr GitHub OAuth waterfall (User Bearer → App OAuth Basic fallback → ETag 304 + browser raw.githubusercontent.com fetch) with 32-bit IP SSRF & zip-bomb protection.
                 <br />
-                <strong className="text-theme-text">Output:</strong> Pinned revision metadata, language statistics, and filtered file tree.
+                <strong className="text-theme-text">Output:</strong> Commit-pinned metadata, rate-limit headers, and up to 1,500 filtered files.
                 <br />
-                <strong className="text-theme-text">Limitations:</strong> Capped at 60 unauthenticated requests/hr without a GitHub token.
+                <strong className="text-theme-text">Limitations:</strong> Private repos require appropriate access scope and archives remain capped at 25MB / 100KB per file.
               </p>
             </AccentCard>
 
@@ -577,18 +614,18 @@ export default function HomePage() {
             <AccentCard index={1} className="p-6 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                  2. Deterministic Symbol Extraction
+                  2. Tree-sitter WASM & Diff Verification
                 </span>
                 <Badge variant="success" size="sm">Implemented</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                <strong className="text-theme-text">What it addresses:</strong> Quickly jumping to class, function, or interface definitions without language server daemon overhead.
+                <strong className="text-theme-text">What it addresses:</strong> Fast symbol navigation and reliable unified diff verification without heavy compiler daemons.
                 <br />
-                <strong className="text-theme-text">How it works:</strong> True Tree-sitter WASM AST parsing in a Web Worker for TypeScript, JavaScript, and Python, with lexical/heuristic fallback for Go, Rust, and Java.
+                <strong className="text-theme-text">How it works:</strong> Runs Tree-sitter WASM AST parsing in-browser for supported languages (TypeScript, TSX, JavaScript, Python) with lexical fallback for other languages, plus deterministic unified diff checking and DOMParser SVG XSS sanitization.
                 <br />
-                <strong className="text-theme-text">Output:</strong> Structured symbol table with start/end line coordinates and type kind.
+                <strong className="text-theme-text">Output:</strong> Structured symbol coordinates, SVG architecture maps, and validated diff hunks.
                 <br />
-                <strong className="text-theme-text">Limitations:</strong> Macro expansions and dynamically generated metaprogramming symbols are not parsed.
+                <strong className="text-theme-text">Limitations:</strong> Read-Only Static Analysis only — untrusted repository code is never executed automatically.
               </p>
             </AccentCard>
 
@@ -716,10 +753,10 @@ export default function HomePage() {
                 <Lock className="w-4 h-4" />
               </div>
               <h3 className="text-sm font-semibold text-theme-text font-mono">
-                Local-Only Secrets
+                Stateless HttpOnly Auth & Consent
               </h3>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Optional GitHub Personal Access Tokens are stored purely in your browser&apos;s sessionStorage and are never sent to external servers or logged in telemetry.
+                Auth.js v5 keeps OAuth sessions inside encrypted HttpOnly JWT cookies with zero database storage, while <code className="text-theme-text">rp_cookie_consent</code> gates optional IndexedDB caching and branded 404/403 boundaries protect navigation.
               </p>
             </AccentCard>
           </div>
