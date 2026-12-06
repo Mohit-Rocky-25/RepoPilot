@@ -308,11 +308,11 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-14 sm:pb-20">
           {/* Top Hero Copy + Import Bar */}
           <div className="max-w-3xl mx-auto text-center space-y-5">
-            <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-theme-surface border border-theme-border shadow-xs text-xs font-medium text-theme-text-muted">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-theme-surface border border-theme-border shadow-xs text-xs font-medium text-theme-text-muted max-w-full">
               <FourDots size="sm" />
-              <span>Commit-Pinned Codebase Intelligence</span>
-              <span className="text-theme-border">·</span>
-              <span className="text-theme-green-text font-semibold">Read-Only</span>
+              <span className="truncate">Commit-Pinned Codebase Intelligence</span>
+              <span className="text-theme-border hidden sm:inline">·</span>
+              <span className="text-theme-green-text font-semibold shrink-0">Read-Only</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-theme-text leading-[1.12]">

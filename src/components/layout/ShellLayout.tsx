@@ -40,9 +40,9 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         {/* Landing / Auth Top Navigation Bar */}
         <header className="h-14 bg-theme-surface border-b border-theme-border px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0 select-none shadow-xs">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <Link href="/" className="min-h-[44px] flex items-center gap-2 py-2 group cursor-pointer shrink-0">
+            <Link href="/" aria-label="RepoPilot Home" className="min-h-[44px] flex items-center gap-2 py-2 group cursor-pointer shrink-0">
               <RepoPilotLogo size={22} variant="mark" withGlow />
-              <span className="font-bold text-[15px] tracking-tight text-theme-text font-sans group-hover:text-theme-blue transition-colors">
+              <span className="hidden min-[440px]:inline font-bold text-[15px] tracking-tight text-theme-text font-sans group-hover:text-theme-blue transition-colors">
                 RepoPilot
               </span>
             </Link>
