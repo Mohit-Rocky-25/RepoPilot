@@ -40,11 +40,11 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           <div className="flex items-center gap-3">
             <Link href="/" className="min-h-[44px] flex items-center gap-2.5 py-2 group cursor-pointer">
               <RepoPilotLogo size={22} variant="mark" withGlow />
-              <span className="font-bold text-sm tracking-tight text-theme-text font-mono group-hover:text-theme-blue transition-colors">
+              <span className="font-bold text-[15px] tracking-tight text-theme-text font-sans group-hover:text-theme-blue transition-colors">
                 RepoPilot
               </span>
             </Link>
-            <nav className="hidden sm:flex items-center gap-1 ml-4 text-xs font-mono text-theme-text-muted">
+            <nav className="hidden sm:flex items-center gap-1 ml-4 text-[13px] font-medium text-theme-text-muted">
               <Link href="/workplace" className="px-2.5 py-1 rounded hover:text-theme-text hover:bg-theme-surface-alt transition-colors">
                 My Workplace
               </Link>
@@ -107,9 +107,9 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           {/* Guided Workspace Pathway Bar */}
           <nav
             aria-label="Workspace workflow pathway"
-            className="hidden md:flex items-center gap-1.5 px-4 py-1.5 bg-theme-surface-alt/70 border-b border-theme-border text-[11px] font-mono overflow-x-auto shrink-0"
+            className="hidden md:flex items-center gap-1.5 px-4 py-2 bg-theme-surface-alt/80 border-b border-theme-border text-xs font-sans overflow-x-auto shrink-0"
           >
-            <span className="text-theme-text-subtle mr-1 shrink-0">Workflow:</span>
+            <span className="text-theme-text-muted font-semibold mr-1 shrink-0">Workflow:</span>
             {[
               { step: "1", label: "Explore Code", href: "/explore" },
               { step: "2", label: "Architecture Map", href: "/architecture" },
@@ -123,10 +123,10 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   {idx > 0 && <span className="text-theme-border shrink-0">→</span>}
                   <Link
                     href={item.href}
-                    className={`px-2 py-0.5 rounded transition-colors shrink-0 ${
+                    className={`px-2.5 py-1 rounded-full transition-colors shrink-0 ${
                       active
                         ? "bg-theme-blue/15 text-theme-blue font-semibold border border-theme-blue/30"
-                        : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface"
+                        : "text-theme-text-muted font-medium hover:text-theme-text hover:bg-theme-surface"
                     }`}
                   >
                     {item.step}. {item.label}
@@ -135,8 +135,8 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               );
             })}
 
-            <div className="ml-auto flex items-center gap-1 shrink-0 pl-3 border-l border-theme-border">
-              <span className="text-theme-text-subtle mr-1 shrink-0">Goal:</span>
+            <div className="ml-auto flex items-center gap-1.5 shrink-0 pl-3 border-l border-theme-border">
+              <span className="text-theme-text-muted font-semibold mr-1 shrink-0">Goal:</span>
               {(
                 [
                   { id: "contributor", label: "First-Time Contributor" },
@@ -148,10 +148,10 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   key={opt.id}
                   type="button"
                   onClick={() => setUserIntent(opt.id as UserIntent)}
-                  className={`px-2 py-0.5 rounded transition-colors shrink-0 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full transition-colors shrink-0 cursor-pointer ${
                     userIntent === opt.id
                       ? "bg-theme-purple/15 text-theme-purple font-semibold border border-theme-purple/30"
-                      : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface"
+                      : "text-theme-text-muted font-medium hover:text-theme-text hover:bg-theme-surface"
                   }`}
                 >
                   {opt.label}

@@ -16,8 +16,8 @@ export const Badge: React.FC<BadgeProps> = ({
   icon
 }) => {
   const sizeStyles = {
-    sm: "text-[11px] px-2 py-0.5 font-mono tracking-tight",
-    md: "text-xs px-2.5 py-1 font-mono tracking-tight"
+    sm: "text-xs px-2.5 py-0.5 font-sans tracking-tight",
+    md: "text-[13px] px-3 py-1 font-sans tracking-tight"
   };
 
   const variantStyles = {
@@ -32,7 +32,7 @@ export const Badge: React.FC<BadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-medium rounded-[4px] select-none ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 font-semibold rounded-full select-none ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
     >
       {icon && <span className="shrink-0">{icon}</span>}
       {children}

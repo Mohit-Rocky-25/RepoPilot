@@ -20,7 +20,7 @@ export const Card: React.FC<CardProps> = ({
 
   return (
     <div
-      className={`border rounded-xl transition-all duration-150 ${variantStyles[variant]} ${className}`}
+      className={`border rounded-2xl transition-all duration-150 ${variantStyles[variant]} ${className}`}
       {...props}
     >
       {children}

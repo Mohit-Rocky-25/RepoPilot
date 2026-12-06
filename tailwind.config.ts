@@ -85,7 +85,7 @@ const config: Config = {
       fontFamily: {
         sans: [
           "var(--font-sans)",
-          "Roboto",
+          "Plus Jakarta Sans",
           "Inter",
           "-apple-system",
           "BlinkMacSystemFont",
@@ -94,7 +94,6 @@ const config: Config = {
         ],
         mono: [
           "var(--font-mono)",
-          "Roboto Mono",
           "JetBrains Mono",
           "SFMono-Regular",
           "Menlo",

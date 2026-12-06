@@ -123,14 +123,14 @@ export const Sidebar: React.FC = () => {
         </div>
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5">
-            <span className="font-semibold text-sm tracking-tight text-theme-text font-sans group-hover:text-theme-blue transition-colors">
+            <span className="font-bold text-[15px] tracking-tight text-theme-text font-sans group-hover:text-theme-blue transition-colors">
               RepoPilot
             </span>
-            <span className="text-[10px] uppercase font-mono px-1.5 py-0.2 rounded bg-theme-surface-alt text-theme-text-muted border border-theme-border">
-              v1.0
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-theme-surface-alt text-theme-text-muted border border-theme-border">
+              v2.0
             </span>
           </div>
-          <span className="text-[11px] text-theme-text-muted">
+          <span className="text-xs text-theme-text-muted font-medium">
             Codebase Intelligence
           </span>
         </div>
@@ -140,10 +140,10 @@ export const Sidebar: React.FC = () => {
       <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
         {sections.map((sec, secIdx) => (
           <div key={secIdx}>
-            <div className="px-2 pb-1.5 text-[10.5px] font-mono tracking-wider text-theme-text-subtle uppercase font-semibold">
+            <div className="px-2.5 pb-2 text-[11px] font-sans tracking-wider text-theme-text-subtle uppercase font-bold">
               {sec.title}
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {sec.items.map((item) => {
                 const isActive =
                   item.href === "/"
@@ -153,10 +153,10 @@ export const Sidebar: React.FC = () => {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center justify-between px-2.5 py-1.5 text-xs rounded-md transition-all duration-150 ${
+                    className={`flex items-center justify-between px-3 py-2 text-[13px] rounded-xl transition-all duration-150 ${
                       isActive
-                        ? "bg-theme-blue-surface text-theme-blue font-medium border-l-2 border-theme-blue shadow-xs"
-                        : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-alt border-l-2 border-transparent"
+                        ? "bg-theme-blue-surface text-theme-blue font-semibold shadow-xs"
+                        : "text-theme-text-muted font-medium hover:text-theme-text hover:bg-theme-surface-alt"
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -166,7 +166,7 @@ export const Sidebar: React.FC = () => {
                       <span>{item.name}</span>
                     </div>
                     {item.badge && (
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-theme-surface-alt text-theme-text-muted border border-theme-border">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-theme-surface-alt text-theme-text-muted border border-theme-border">
                         {item.badge}
                       </span>
                     )}
@@ -179,13 +179,13 @@ export const Sidebar: React.FC = () => {
       </div>
 
       {/* Footer Info / Signature Motif */}
-      <div className="p-3 border-t border-theme-border bg-theme-surface text-[11px] text-theme-text-muted font-mono flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="p-3 border-t border-theme-border bg-theme-surface text-xs text-theme-text-muted font-sans flex items-center justify-between">
+        <div className="flex items-center gap-2 font-medium">
           <FourDots size="xs" />
-          <span>FOSS · GDG Style</span>
+          <span>Open Source</span>
         </div>
-        <span className="text-theme-green-text flex items-center gap-1.5 font-medium">
-          <span className="w-1.5 h-1.5 rounded-full bg-theme-green animate-pulse" />
+        <span className="text-theme-green-text flex items-center gap-1.5 font-semibold">
+          <span className="w-2 h-2 rounded-full bg-theme-green animate-pulse" />
           <span>Local Engine</span>
         </span>
       </div>

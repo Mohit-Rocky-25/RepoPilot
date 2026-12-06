@@ -88,16 +88,16 @@ export default function HomePage() {
         <div className="max-w-5xl mx-auto text-center space-y-6 relative z-10">
           {/* Clean Product Badge */}
           <div className="flex items-center justify-center">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-theme-surface border border-theme-border text-theme-text text-xs font-mono shadow-xs">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-theme-surface border border-theme-border text-theme-text text-[13px] font-sans shadow-xs">
               <RepoPilotLogo size={16} variant="mark" withGlow />
-              <span className="font-semibold text-theme-text">RepoPilot</span>
+              <span className="font-bold text-theme-text">RepoPilot</span>
               <span className="text-theme-border">·</span>
-              <span className="text-theme-text-muted">Open-Source Codebase Explorer &amp; Debugger</span>
+              <span className="font-medium text-theme-text-muted">Open-Source Codebase Explorer &amp; Debugger</span>
             </div>
           </div>
 
           {/* Editorial Headline */}
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-theme-text leading-[1.1] max-w-3xl mx-auto">
+          <h1 className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-theme-text leading-[1.12] max-w-3xl mx-auto">
             Understand any repo in minutes.
             <br />
             <span className="text-theme-blue">Trace real code, not guesses.</span>

@@ -1,24 +1,24 @@
 import "@/styles/globals.css";
 import React from "react";
 import type { Metadata, Viewport } from "next";
-import { Roboto, Roboto_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { RepositoryProvider } from "@/context/RepositoryContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import { ShellLayout } from "@/components/layout/ShellLayout";
 import { Analytics } from "@vercel/analytics/next";
 
-const roboto = Roboto({
-  weight: ["300", "400", "500", "700"],
+const plusJakartaSans = Plus_Jakarta_Sans({
+  weight: ["400", "500", "600", "700", "800"],
   subsets: ["latin"],
-  variable: "--font-roboto",
+  variable: "--font-sans",
   display: "swap"
 });
 
-const robotoMono = Roboto_Mono({
-  weight: ["400", "500", "700"],
+const jetbrainsMono = JetBrains_Mono({
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
-  variable: "--font-roboto-mono",
+  variable: "--font-mono",
   display: "swap"
 });
 
@@ -179,7 +179,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body className={`${roboto.variable} ${robotoMono.variable} font-sans bg-theme-bg text-theme-text antialiased min-h-screen transition-colors duration-150`}>
+      <body className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} font-sans text-[15px] leading-relaxed bg-theme-bg text-theme-text antialiased min-h-screen transition-colors duration-150`}>
         <RepositoryProvider>
           <AuthProvider>
             <WorkspaceProvider>
