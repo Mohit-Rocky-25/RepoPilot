@@ -38,15 +38,15 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       <div className="min-h-[100dvh] w-full max-w-[100vw] overflow-x-hidden bg-theme-bg text-theme-text font-sans antialiased selection:bg-theme-blue/20 selection:text-theme-blue flex flex-col pt-safe pb-safe">
         <TopColorBar />
         {/* Landing / Auth Top Navigation Bar */}
-        <header className="h-14 bg-theme-surface border-b border-theme-border px-4 sm:px-6 flex items-center justify-between shrink-0 select-none shadow-xs">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="min-h-[44px] flex items-center gap-2.5 py-2 group cursor-pointer">
+        <header className="h-14 bg-theme-surface border-b border-theme-border px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0 select-none shadow-xs">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <Link href="/" className="min-h-[44px] flex items-center gap-2 py-2 group cursor-pointer shrink-0">
               <RepoPilotLogo size={22} variant="mark" withGlow />
               <span className="font-bold text-[15px] tracking-tight text-theme-text font-sans group-hover:text-theme-blue transition-colors">
                 RepoPilot
               </span>
             </Link>
-            <nav className="hidden sm:flex items-center gap-1 ml-4 text-[13px] font-medium text-theme-text-muted">
+            <nav className="hidden md:flex items-center gap-1 ml-4 text-[13px] font-medium text-theme-text-muted">
               <Link href="/workplace" className="px-2.5 py-1 rounded hover:text-theme-text hover:bg-theme-surface-alt transition-colors">
                 My Workplace
               </Link>
@@ -65,12 +65,13 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            {!isLoginPage && <GoogleUserNav size="md" />}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {!isLoginPage && <GoogleUserNav size="sm" />}
             <ThemeSwitcher size="sm" />
             <Button
               variant="primary"
               size="sm"
+              className="hidden sm:inline-flex"
               onClick={() => setIsImportModalOpen(true)}
             >
               Connect Repo
