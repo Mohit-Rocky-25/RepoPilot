@@ -40,7 +40,7 @@
     <img src="https://img.shields.io/badge/License-MIT-5E6AD2.svg" alt="License: MIT" />
     <img src="https://img.shields.io/badge/TypeScript-Strict_Mode-3178C6.svg" alt="TypeScript Strict" />
     <img src="https://img.shields.io/badge/Next.js-14.2.15-000000.svg" alt="Next.js 14" />
-    <img src="https://img.shields.io/badge/Vitest-308_Passed-27A644.svg" alt="Tests" />
+    <img src="https://img.shields.io/badge/Vitest-356_Passed-27A644.svg" alt="Tests" />
     <img src="https://img.shields.io/badge/Design_System-Google_GDG_Light_%26_Dark-1A73E8.svg" alt="Design System" />
     <img src="https://img.shields.io/badge/Security-Defended_&_Scanned-27A644.svg" alt="Security Hardened" />
     <img src="https://img.shields.io/badge/AI-Deterministic_|_BYO_Key_|_Ollama-828FFF.svg" alt="AI Modes" />
@@ -58,8 +58,8 @@ Entering an unfamiliar software codebase is one of the most time-consuming activ
 RepoPilot solves this through an **evidence-first engineering approach**:
 - **Deterministic core**: File navigation, AST symbol extraction, architecture detection, and ranked code search run entirely on local compute without requiring an AI model or cloud API.
 - **Traceable citations**: Every analysis, symbol jump, and assistant answer is tied to an immutable commit SHA, exact file path, and line coordinate.
-- **Optional private AI**: Supports local open-weights coding models via [Ollama](https://ollama.com) (e.g., `qwen2.5-coder:7b`) or user-supplied OpenAI-compatible API keys (`sessionStorage` only) with strict token bounds and automated citation verification. Operates offline when AI is unavailable; citations are verified to exist in the pinned commit, and relevance is flagged, not guaranteed.
-- **Defensive sandboxing**: Untrusted repository code is never executed automatically. Bug fixes are proposed as unified diffs validated in memory against pinned file lines with reproducible regression tests for human review.
+- **Optional private AI**: Supports local open-weights coding models via [Ollama](https://ollama.com) (e.g., `qwen2.5-coder:7b`) or user-supplied OpenAI-compatible API keys (browser-only isolation, never logged server-side) with strict token bounds and automated citation verification. Operates offline when AI is unavailable; citations are verified to exist in the pinned commit, and relevance is flagged, not guaranteed.
+- **Read-Only Static Analysis**: Untrusted repository code is never executed automatically. Bug fixes are proposed as unified diffs validated in memory against pinned file lines with reproducible regression tests for human review.
 
 ---
 
@@ -105,14 +105,14 @@ RepoPilot solves this through an **evidence-first engineering approach**:
 | **Local Workspace Ingestion** | Opens and indexes local directories directly in-browser with private local processing via FileSystem API / drag-and-drop. Zero network upload. | **Stable** | Yes (Client-Side) | Native Browser FileSystem API |
 | **Code Explorer** | Resizable dual-pane directory tree and syntax-highlighted code viewer with line numbers and line highlights. | **Stable** | Yes | In-memory extracted source files (< 100KB) |
 | **Deterministic Code Search** | Multi-modal search engine combining BM25 lexical scoring, path matching, entry-point boosts, and symbol ranking with language filters. | **Stable** | Yes | In-memory index & client search engine |
-| **AST Symbol Extraction** | Real Tree-sitter WASM grammars (TS/TSX, JS, Python, Go, Rust) with heuristic regex fallback (`confidence: heuristic`). | **Beta** | Yes | Tree-sitter WASM / heuristic fallback parser |
+| **AST Symbol Extraction** | Real Tree-sitter WASM grammars for supported languages (TS/TSX, JS, Python, Go, Rust) with heuristic regex fallback (`confidence: heuristic`). | **Stable** | Yes | Tree-sitter WASM / heuristic fallback parser |
 | **Architecture Visualization** | Interactive 2D graph (default) with optional WebGL 3D orbital perspective map and dependency linking. | **Beta** | Yes | Manifest analysis (`package.json`, `go.mod`, etc.) |
 | **Architecture Evidence Brief** | Summarizes detected frameworks, confirmed application entry points, and directory roles from repo evidence. | **Stable** | Yes | Manifest heuristics & directory inspection |
 | **Codebase Health & Audit Export** | Deterministic quality grading (A+ through D), Markdown audit report export, and print/PDF documentation generator. | **Stable** | Yes | In-memory health scoring engine & markdown generator |
 | **Grounded Code Assistant** | Grounded Q&A with bounded context, anti-prompt injection delimiters, and strict citation verification against the pinned commit SHA. | **Beta** | Yes (Deterministic citation mode without key; BYO key / Ollama for AI generation) | Local Ollama, BYO OpenAI-compatible key, or offline search |
 | **Bug & Stack Trace Analyzer** | Multi-language stack trace parser (Node/V8, Python chained, Go, Rust) with ANSI stripping, 64KB cap, and culprit hypothesis ranking. | **Beta** | Yes (Parsing, hypothesis ranking, and test checklists work without key) | Stack frame parser & pattern matcher |
 | **Patch Review & PR Export** | Validates candidate unified diffs in-memory against pinned file lines (`Unverified: review before applying`) and exports Markdown PR drafts. | **Beta** | Yes (Suggestion scaffolds generated without AI; AI diff validation with BYO key) | In-memory diff validator & hypothesis engine |
-| **Rate Limit Management** | Platform-trusted IP derivation, `@upstash/ratelimit` Redis support with in-memory fallback, and session-only PAT handling. | **Stable** | Yes | Vercel platform headers, Redis/Memory store |
+| **Auth & Quota Waterfall** | Stateless Auth.js v5 (`next-auth@beta`) encrypted `HttpOnly` JWT cookies (`AUTH_SECRET`), 3-tier 5,000 req/hr GitHub OAuth waterfall (User Bearer → App OAuth Basic fallback → `ETag` `304` + browser `raw.githubusercontent.com`), platform-trusted IP rate limits, `rp_cookie_consent` gating optional IndexedDB persistence, and branded `404`/`403` error boundaries. | **Stable** | Yes | Auth.js JWT Cookies, GitHub OAuth Waterfall, Redis/Memory |
 
 ---
 
@@ -268,7 +268,7 @@ RepoPilot is built for rapid, evidence-grounded public repository exploration, a
 | **Code Modification & Editing** *(RepoPilot Loses)* | **LOSS (Read-Only)**: Unified diff proposals for manual review. **Does NOT edit files or execute changes.** | **LOSS**: Generates documentation; does not edit repository code. | **WIN**: Interactively edits files on disk, applies git commits, and runs test commands. | **WIN**: Direct in-editor code modifications, refactorings, and inline multi-line completions. |
 | **Multi-Repo & Enterprise Scope** *(RepoPilot Loses)* | **LOSS (Single-Repo Only)**: Capped at 25MB archive / 1,500 files. No cross-repo search. | Supports multi-repo documentation workspaces. | Operates on current local git repository only. | **WIN**: Enterprise cross-repository indexing across thousands of repos and monorepos. |
 | **Type-Aware Semantic Intelligence** *(RepoPilot Loses)* | **LOSS (AST & Heuristics)**: Tree-sitter WASM symbol extraction. **No compiler type-checker or cross-file inference.** | Static AST parsing without full compiler semantic analysis. | Tree-sitter AST definition/reference graph with PageRank ranking. | **WIN**: Compiler-grade SCIP/LSIF code graph with accurate cross-file go-to-definition and type hover. |
-| **Privacy & Credential Security** | **Browser Session Only**: BYO keys in `sessionStorage` (never server disk/logs); local Ollama | Cloud-hosted index; source synced to cloud | API keys stored locally in terminal environment | Enterprise on-prem / cloud SOC2 compliance |
+| **Privacy & Credential Security** | **Auth & Browser Isolation**: Stateless Auth.js v5 `HttpOnly` JWT cookies (GitHub/Google OAuth); BYO AI keys stay in browser memory/session; local Ollama | Cloud-hosted index; source synced to cloud | API keys stored locally in terminal environment | Enterprise on-prem / cloud SOC2 compliance |
 | **Cost** | **$0 / Free**: Deterministic core free forever; zero mandatory subscription | Freemium / Paid subscription for private repos | Free open-source CLI, but requires commercial LLM API costs | Free tier (500 chats/mo); Enterprise license ($$$) for full code graph |
 
 ### Summary of Where RepoPilot Loses:
@@ -301,7 +301,7 @@ RepoPilot provides three distinct operating configurations to match your privacy
 | Setup Mode | Quality & Multi-File Reasoning | Cost / Limits | Privacy & Data Boundary | Hardware Recommendations |
 | :--- | :--- | :--- | :--- | :--- |
 | **Local Ollama** | Good (Fast code Q&A) | **$0 / Free** (Zero API fees) | **100% Private** (Runs on local machine) | • **16 GB+ RAM**: 7B model (`qwen2.5-coder:7b`)<br>• **8 GB RAM**: 1.5B model (`qwen2.5-coder:1.5b`)<br>*(Hardware limited by local CPU/GPU)* |
-| **Bring-Your-Own Key** | **Best Quality** (Frontier reasoning) | Provider rates apply | **Strict `sessionStorage`** (Never saved to disk or server logs) | Any laptop / desktop (Cloud API handles compute) |
+| **Bring-Your-Own Key** | **Best Quality** (Frontier reasoning) | Provider rates apply | **Browser-Isolated** (Never saved to server databases or server logs) | Any laptop / desktop (Cloud API handles compute) |
 | **Offline Mode** | Deterministic (BM25 + AST) | **$0 / Free** | **100% Offline** (No outbound AI calls) | Any hardware (Runs in browser memory) |
 
 ### Setup Details
@@ -321,7 +321,7 @@ Run open-weights coding models locally on your workstation using [Ollama](https:
 
 #### 2. Bring-Your-Own Key (Hosted API, Best Quality)
 Connect an OpenAI-compatible endpoint in `/settings/ai` (e.g. OpenAI `gpt-4o-mini`, Groq `llama-3.3-70b-versatile`, OpenRouter, or DeepSeek).
-- **Security & Storage**: Stored **strictly in browser `sessionStorage`**. Your key is sent only over HTTPS for your request session and is cleared as soon as you close the tab. It is never stored in databases, disk caches, or server logs.
+- **Security & Storage**: BYO AI keys are isolated strictly in browser storage (`sessionStorage`, never saved to server databases or server logs). GitHub & Google OAuth sessions run statelessly via Auth.js v5 encrypted `HttpOnly` JWT cookies. Your BYO key is sent only over HTTPS for your active request session.
 - **Trade-off**: Delivers the highest synthesis quality, fastest generation speed, and deepest multi-file reasoning, but provider rate limits and per-token costs apply.
 
 #### 3. Offline Mode (Always Works, Deterministic)
@@ -418,7 +418,13 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 OLLAMA_BASE_URL=http://localhost:11434
 DEFAULT_AI_MODEL=qwen2.5-coder:1.5b
 
-# Optional GitHub PAT (increases rate limit from 60 to 5,000 req/hr)
+# Stateless Auth.js v5 & 5,000 req/hr GitHub OAuth Waterfall
+AUTH_SECRET=
+AUTH_GITHUB_ID=
+AUTH_GITHUB_SECRET=
+AUTH_GOOGLE_ID=
+AUTH_GOOGLE_SECRET=
+# Optional fallback token for CLI / server scripts
 GITHUB_TOKEN=
 ```
 
@@ -438,7 +444,7 @@ RepoPilot includes automated verification scripts to ensure code health:
 # Type checking (TypeScript Strict Mode)
 npm run typecheck
 
-# Unit, integration, and security test suite (308 tests across 40 files)
+# Unit, integration, and security test suite (356 tests across 50 files)
 npm test
 
 # Automated retrieval, citation validity, and weak-support evaluation (52 questions across 6 repos)
@@ -531,8 +537,8 @@ For the full specification including contrast measurement tables, token taxonomy
 - **SSRF Safeguards**: All repository imports and AI base URLs are strictly checked against SSRF policies. Resolves DNS ahead of connection, blocking loopback IPs, private RFC1918 subnets, link-local metadata addresses (`169.254.169.254`), and IPv4-mapped IPv6 variants.
 - **Safe Tarball Extraction**: Ingestion downloads a single gzipped tarball from `codeload.github.com`, enforcing a 25MB archive cap, 100KB per-file cap, symlink root containment, and path traversal (`../`) rejection.
 - **Path Traversal Mitigation**: File path lookups within repository trees are validated against directory navigation sequences (`..`) and null bytes.
-- **Untrusted Code Sandbox**: No arbitrary repository scripts, package install hooks, or test runners are executed on the server. Patches are suggestions for human review.
-- **Client-Side Secrets**: Personal Access Tokens (PATs) and BYO AI keys default strictly to browser `sessionStorage` (strictly sessionStorage only, never persisted across browser restarts or written to localStorage), are never logged, and are sent only to their respective upstream providers over HTTPS.
+- **Read-Only Static Analysis**: No arbitrary repository scripts, package install hooks, or test runners are executed on the server. Proposed diffs are validated in memory for human review.
+- **Stateless Auth, Cookie Consent & Client-Side Isolation**: Auth.js v5 (`next-auth@beta`) stores OAuth sessions inside encrypted `HttpOnly` JWT cookies (`AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`) powering the 3-tier **5,000 req/hr** GitHub waterfall (`User Bearer` → `App OAuth Basic` fallback on missing/revoked token → `ETag` `304` + browser `raw.githubusercontent.com`), while optional IndexedDB SHA cache & workspace history are gated by the `rp_cookie_consent` cookie (`Accept All` vs. `Essential Only`), optional BYO AI keys remain client-side only without server persistence, and access/route errors render branded `404` / `403` boundaries.
 - **SVG XSS Sanitization**: Mermaid architecture diagrams are sanitized via DOMParser, stripping `<script>`, inline event handlers (`onload`), and `javascript:` pseudo-protocols.
 
 ### Supported Browsers, Devices & Mobile Architecture:
@@ -576,7 +582,7 @@ RepoPilot/
 │   ├── analysis/                    # Framework & entry point detector
 │   ├── ai/                          # Bounded Ollama client & citation validator
 │   ├── debugging/                   # Stack trace parser & candidate diff generator
-│   └── execution/                   # Sandbox safety policies
+│   └── execution/                   # Read-only static analysis policies
 ├── legacy/                          # Archived pre-Next.js static HTML/CSS prototypes
 ├── DESIGN.md                        # Single source of truth for Google/GDG design system & WCAG AA tokens
 ├── docs/                            # Architecture specifications & decision records (ADRs)

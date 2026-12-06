@@ -6,8 +6,8 @@ RepoPilot receives regular security updates on the latest `main` branch.
 
 | Version | Supported |
 | :--- | :--- |
-| `1.0.x` (current) | :white_check_mark: |
-| `< 1.0.0` | :x: |
+| `1.1.x` (current) | :white_check_mark: |
+| `< 1.1.0` | :x: |
 
 ---
 
@@ -69,13 +69,14 @@ RepoPilot processes untrusted codebases from the public internet. Its security a
    - Repository source files passed into LLM context are isolated within structured XML CDATA tags (`<untrusted_repo_content>`).
    - System prompts instruct models to treat repository content strictly as data and never execute instructions found within repository files.
 
-9. **In-Memory Patch Validation & Sandboxing**:
+9. **In-Memory Patch Validation & Read-Only Static Analysis**:
    - RepoPilot **never** executes untrusted repository code, build scripts, or test runners.
-   - Proposed patches are validated in memory against pinned file lines.
+   - Proposed diffs are validated in memory via deterministic unified diff verification against pinned file lines.
 
-10. **Client-Side Secret Isolation**:
-    - Optional GitHub Personal Access Tokens (PATs) and BYO AI provider keys default strictly to browser `sessionStorage`.
-    - Keys are kept in memory for the active browser session, never persisted to server databases, never logged, and redacted from error outputs.
+10. **Stateless Auth.js JWT Cookies, Consent Gating & Secret Isolation**:
+    - OAuth authentication for GitHub and Google runs statelessly via Auth.js v5 (`next-auth@beta`) encrypted `HttpOnly` JWT cookies (`AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`) — no session or user database is required.
+    - The 3-tier **5,000 req/hr** GitHub token waterfall prioritizes the authenticated User Bearer token, falls back to App OAuth Basic credentials on missing or revoked user tokens, and leverages `ETag` `304` + client `raw.githubusercontent.com` CDN fetching before failing over to branded `403` (`/forbidden`) and `404` boundaries.
+    - Optional IndexedDB SHA caching and recent repository history are gated cleanly by the `rp_cookie_consent` cookie; optional BYO AI provider keys remain isolated in client-side browser storage, never logged or persisted to server databases, and redacted from error outputs.
 
 11. **Security Headers & CSP**:
     - Next.js enforces `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, and `Cross-Origin-Resource-Policy: same-origin`.
@@ -90,5 +91,5 @@ RepoPilot processes untrusted codebases from the public internet. Its security a
 
 - **Serverless In-Memory Rate Limiting**: When deployed without Upstash Redis, in-memory rate limiting is best-effort and does not synchronize state across distinct serverless instances.
 - **Untrusted Code Execution**: Users are responsible for inspecting candidate patches before running them on their local machines. RepoPilot labels all generated patches as `"Unverified: review before applying"`.
-- **Public GitHub Quota Exhaustion**: Unauthenticated requests are subject to GitHub's 60 req/hr IP limit. Users experiencing rate limits should provide a scoped PAT.
+- **GitHub API Quota Exhaustion**: Authenticated sessions and App OAuth Basic fallback share GitHub's 5,000 req/hr tier. Deployments lacking `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` or encountering exhausted quota return clear `403` (`/forbidden?reason=rate_limit`) boundaries encouraging GitHub sign-in or local folder exploration.
 - **Upstream Framework Audit Notes**: `npm audit` flags vulnerabilities in `next` v14 and dev tooling (`vitest`, `esbuild`). Upgrading Next.js to v16 requires migrating to React 19; Dependabot is configured to track backward-compatible patch releases.

@@ -573,7 +573,7 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="flex items-center justify-between text-[11px] text-theme-text-muted font-mono pt-1 border-t border-theme-border">
                 <div className="flex items-center gap-1.5">
                   <FourDots size="xs" />
-                  <span>RepoPilot v1.0</span>
+                  <span>RepoPilot v1.1</span>
                 </div>
                 <span className="text-theme-green-text font-medium">FOSS Local Engine</span>
               </div>
