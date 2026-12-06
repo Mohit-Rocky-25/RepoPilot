@@ -5,6 +5,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [1.1.0] - 2026-12-06
+
+### Added
+- **Python AST / Tree-sitter / SQLite FTS5 / LibCST Engine (`python-engine/`)**:
+  - `ast_indexer.py`: Native Python `ast.NodeVisitor` tracking scope stacks (`ClassName.method_name`), decorators, type annotations, `def` vs `async def`, line ranges, and outgoing `ast.Call` edges with graceful `SyntaxError` / `UnicodeDecodeError` handling.
+  - `polyglot_indexer.py`: Unified `SymbolRecord` extraction across Python, TypeScript, TSX, JavaScript, JSX, Go, Rust, and Java using `tree-sitter-language-pack`.
+  - `search_engine.py`: Deterministic `sqlite3` FTS5 BM25 ranked code & symbol search with language and path-prefix filters.
+  - `trace_mapper.py`: Python and Node/V8 stack trace parser filtering vendor frames (`site-packages`, `node_modules`, `node:internal`) and mapping frames to the innermost enclosing AST/tree-sitter symbol.
+  - `cst_patcher.py`: Comment- and docstring-preserving `libcst.CSTTransformer` patching with a mandatory `compile()` syntax gate and `difflib.unified_diff` output.
+  - `github_client.py`: Async `httpx` GitHub client with strict SSRF host allowlist (`github.com`, `api.github.com`), commit SHA pinning, recursive tree `truncated` detection, and lazy raw blob fetching.
+  - `cli.py` & `api.py`: Typer CLI (`repopilot index|search|trace|patch|serve`) and FastAPI backend (`GET /health`, `POST /index`, `/search`, `/trace`, `/patch`), verified with `ruff`, `mypy --strict`, `pytest` (93.75% coverage), and dogfooded on the RepoPilot repository (`223` files, `801` symbols).
+- **Hybrid Next.js <-> Python Engine Integration & Docker**:
+  - Added `src/lib/engineClient.ts` probing `NEXT_PUBLIC_PYTHON_ENGINE_URL` (`1000ms` timeout) with a `"Python AST/LibCST Engine: Connected"` status badge in `Header.tsx` and clean offline fallback when deployed on Vercel Free Tier.
+  - Added root `docker-compose.yml` and `python-engine/Dockerfile` to run both `python-engine` (`:8000`) and `web` (`:3000`) together.
+- **3-Tier Deterministic Citation Verifier & Offline Sample Mode**:
+  - Upgraded `CitationValidator.validate` in `packages/ai/src/citationValidator.ts` so `verified: true` requires file existence at pinned SHA, valid line bounds, and an identifier/symbol token match in the cited span.
+  - Enhanced `/assistant?mode=sample` with embedded `vercel/swr` pinned-SHA Q&A and inline line-numbered code previews (`SAMPLE_FILE_PREVIEWS`) that work 100% offline.
+- **Ollama Local Diagnostics & Optional Supabase Schema**:
+  - Added "Test Local Ollama Connection" in `/settings` (`http://localhost:11434/api/tags`, `2s` timeout) with `OLLAMA_ORIGINS="*" ollama serve` diagnostic guidance on failure.
+  - Added `supabase/schema.sql` documenting optional `public.user_workspaces` table & RLS policies and updated `.env.example`.
+
+### Fixed & Hardened
+- **Auth & Open-Redirect Protection**: Audited Google OAuth PKCE & Supabase Google OAuth flows; added `sanitizeReturnUrl` in `src/lib/googleAuth.ts` and enforced it across `/api/auth/google/login`, `/api/auth/google/callback`, `/api/auth/google/demo`, `/api/auth/supabase/callback`, and `/login`.
+- **GitHub Ingestion & IndexedDB Caching**: Enforced `https:` in `isAllowedGitHubHost`, surfaced `treeResponse.truncated === true` warning banners in `ShellLayout.tsx`, and wired IndexedDB index hydration/persistence across `/workplace`, `/explore`, and `/architecture`.
+- **Accessibility & CI/CD**: Fixed `src/app/page.tsx` footer/links for WCAG 2.5.3 `axe-core` compliance (`28/28` Playwright E2E checks passing) and split `.github/workflows/ci.yml` into parallel `python-engine` and `web-app` quality-gate jobs.
+
+---
+
 ## [1.0.0] - 2026-10-17
 
 ### Added
