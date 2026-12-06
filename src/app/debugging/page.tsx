@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Bug,
@@ -13,7 +13,14 @@ import {
   GitPullRequest,
   CheckCircle2,
   Loader2,
-  FileText
+  FileText,
+  ExternalLink,
+  MessageSquare,
+  RefreshCw,
+  Sparkles,
+  Terminal,
+  AlertTriangle,
+  X
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRepository } from "@/context/RepositoryContext";
@@ -26,12 +33,42 @@ import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
 import type { BugHypothesis, PatchProposal } from "@repopilot/core";
 import type { ParsedTrace, StackFrame } from "@repopilot/debugging";
 import { clientFetch } from "@/lib/api";
-import { probePythonEngineHealth, traceWithPythonEngine } from "@/lib/engineClient";
+import {
+  GitHubTriageRateLimitError,
+  investigateIssue,
+  probePythonEngineHealth,
+  traceWithPythonEngine,
+  triageIssues,
+  type IssueInvestigationReport,
+  type IssueTriageItem
+} from "@/lib/engineClient";
+
+type TriageFilter = "all" | "beginner" | "critical" | "traceback" | "claimable";
 
 export default function DebuggingPage() {
   const router = useRouter();
-  const { currentRepo, setIsImportModalOpen, setActiveInvestigation } = useRepository();
+  const { currentRepo, setIsImportModalOpen, setActiveInvestigation, userIntent } = useRepository();
 
+  // Mode toggle: Automated Issue Triage Board (Primary) vs Manual Stack Trace Paste (Secondary)
+  const [activeMode, setActiveMode] = useState<"triage" | "manual">("triage");
+
+  // Automated Issue Triage State
+  const [issues, setIssues] = useState<IssueTriageItem[]>([]);
+  const [triageLoading, setTriageLoading] = useState(false);
+  const [triageError, setTriageError] = useState<string | null>(null);
+  const [rateLimitHit, setRateLimitHit] = useState(false);
+  const [filter, setFilter] = useState<TriageFilter>("all");
+  const [isSampleTriage, setIsSampleTriage] = useState(false);
+
+  // Lazy Issue Investigation Drawer State
+  const [selectedIssue, setSelectedIssue] = useState<IssueTriageItem | null>(null);
+  const [investigation, setInvestigation] = useState<IssueInvestigationReport | null>(null);
+  const [investigating, setInvestigating] = useState(false);
+  const [investigationError, setInvestigationError] = useState<string | null>(null);
+  const [copiedPrDraft, setCopiedPrDraft] = useState(false);
+  const [pythonEngineOnline, setPythonEngineOnline] = useState(false);
+
+  // Manual Stack Trace State (Secondary Toggle)
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [stackTrace, setStackTrace] = useState("");
@@ -48,6 +85,110 @@ export default function DebuggingPage() {
     suggestedTests: string[];
     reproducibleReport: string;
   } | null>(null);
+
+  useEffect(() => {
+    probePythonEngineHealth(1000).then(setPythonEngineOnline);
+  }, []);
+
+  useEffect(() => {
+    if (userIntent === "contributor") {
+      setFilter("beginner");
+    } else if (userIntent === "bug_hunter") {
+      setFilter("critical");
+    } else {
+      setFilter("all");
+    }
+  }, [userIntent]);
+
+  const loadTriageBoard = useCallback(
+    async (sampleOverride?: boolean) => {
+      const useSample = Boolean(sampleOverride || isSampleTriage);
+      if (!useSample && (!currentRepo || currentRepo.isLocal)) return;
+
+      setTriageLoading(true);
+      setTriageError(null);
+      setRateLimitHit(false);
+      try {
+        const targetUrl = useSample
+          ? "https://github.com/vercel/swr"
+          : currentRepo!.url;
+        const items = await triageIssues(targetUrl, undefined, {
+          sampleMode: useSample
+        });
+        setIssues(items);
+      } catch (err: any) {
+        if (err instanceof GitHubTriageRateLimitError) {
+          setRateLimitHit(true);
+          setTriageError(err.message);
+        } else {
+          setTriageError(err?.message || "Failed to load open issues.");
+        }
+      } finally {
+        setTriageLoading(false);
+      }
+    },
+    [currentRepo, isSampleTriage]
+  );
+
+  useEffect(() => {
+    if (currentRepo && !currentRepo.isLocal) {
+      setIsSampleTriage(false);
+      setSelectedIssue(null);
+      setInvestigation(null);
+      loadTriageBoard(false);
+    }
+  }, [currentRepo, loadTriageBoard]);
+
+  const handleSelectIssue = async (issue: IssueTriageItem) => {
+    setSelectedIssue(issue);
+    setInvestigation(null);
+    setInvestigationError(null);
+    setInvestigating(true);
+
+    try {
+      const targetUrl = isSampleTriage
+        ? "https://github.com/vercel/swr"
+        : currentRepo?.url || "https://github.com/vercel/swr";
+      const report = await investigateIssue(targetUrl, issue.number, {
+        localRepoPath: currentRepo?.isLocal ? currentRepo.url : undefined,
+        sampleMode: isSampleTriage,
+        cachedIssue: issue
+      });
+      setInvestigation(report);
+      // Sync updated claimability back to the card list
+      setIssues((prev) =>
+        prev.map((item) =>
+          item.number === issue.number
+            ? { ...item, claimability: report.issue.claimability }
+            : item
+        )
+      );
+    } catch (err: any) {
+      if (err instanceof GitHubTriageRateLimitError) {
+        setRateLimitHit(true);
+      }
+      setInvestigationError(err?.message || "Could not load issue details.");
+    } finally {
+      setInvestigating(false);
+    }
+  };
+
+  const handleCopyPrDraft = async () => {
+    if (!investigation?.pr_draft_markdown) return;
+    await copyToClipboard(investigation.pr_draft_markdown);
+    setCopiedPrDraft(true);
+    setTimeout(() => setCopiedPrDraft(false), 2000);
+  };
+
+  const filteredIssues = issues.filter((item) => {
+    if (filter === "beginner") return item.difficulty === "beginner";
+    if (filter === "critical") return item.severity === "critical";
+    if (filter === "traceback") return item.has_traceback;
+    if (filter === "claimable") {
+      return item.claimability === "unclaimed" || item.claimability === "stale_pr";
+    }
+    return true;
+  });
 
   const handleAnalyze = async () => {
     if (!currentRepo || !stackTrace.trim()) return;
@@ -99,7 +240,7 @@ export default function DebuggingPage() {
       id: "inv-" + Date.now(),
       repoKey: currentRepo.fullName,
       commitSha: currentRepo.selectedRevision || "HEAD",
-      title: title || "Runtime Exception",
+      title: title || "Bug Investigation",
       description,
       stackTrace,
       parsedTrace: analysisResult.parsedTrace,
@@ -112,398 +253,651 @@ export default function DebuggingPage() {
     router.push("/patches");
   };
 
-  if (!currentRepo) {
-    return (
-      <Card className="p-8 text-center max-w-xl mx-auto my-12 space-y-4 bg-theme-surface border border-theme-border">
-        <div className="w-12 h-12 rounded-full bg-theme-blue/15 border border-theme-blue/30 flex items-center justify-center text-theme-blue mx-auto">
-          <Bug className="w-6 h-6" />
-        </div>
-        <div>
-          <h2 className="text-base font-semibold text-theme-text">
-            No Active Repository
-          </h2>
-          <p className="text-xs text-theme-text-muted mt-1 leading-relaxed">
-            Import a public GitHub repository to map error stack traces directly to source code lines and formulate candidate bug fixes.
-          </p>
-        </div>
-        <div className="flex items-center justify-center gap-3 pt-2">
-          <Link href="/">
-            <Button variant="secondary" size="md">
-              Go Home
-            </Button>
-          </Link>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => setIsImportModalOpen(true)}
-          >
-            Import Repository
-          </Button>
-        </div>
-      </Card>
-    );
-  }
+  const severityBadgeVariant = (sev: IssueTriageItem["severity"]) =>
+    sev === "critical" ? "danger" : sev === "medium" ? "warning" : "neutral";
+
+  const difficultyBadgeVariant = (diff: IssueTriageItem["difficulty"]) =>
+    diff === "beginner" ? "success" : diff === "advanced" ? "violet" : "primary";
+
+  const claimabilityLabel = (c: IssueTriageItem["claimability"]) =>
+    c === "active_pr" ? "Active PR" : c === "stale_pr" ? "Stale PR >14d" : "Unclaimed";
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="pb-3 border-b border-theme-border">
-        <h1 className="text-lg font-semibold text-theme-text font-mono flex items-center gap-2">
-          <Bug className="w-5 h-5 text-theme-danger" />
-          <span>Bug Investigation & Stack Trace Analyzer</span>
-        </h1>
-        <p className="text-xs text-theme-text-muted mt-0.5">
-          Correlate runtime exceptions with repository source lines, formulate root causes, and propose testable patches.
-        </p>
+      {/* Header & Mode Toggle */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-lg font-semibold text-theme-text flex items-center gap-2">
+            <Bug className="w-5 h-5 text-theme-red" />
+            <span>Issue Triage &amp; Bug Investigation</span>
+          </h1>
+          <p className="text-xs text-theme-text-muted mt-0.5">
+            Auto-triage open GitHub issues by severity &amp; GSoC difficulty, inspect linked PR reviews, and map tracebacks to AST symbols.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-theme-border bg-theme-surface p-0.5 font-mono text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveMode("triage")}
+              className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                activeMode === "triage"
+                  ? "bg-theme-blue text-white font-semibold"
+                  : "text-theme-text-muted hover:text-theme-text"
+              }`}
+            >
+              Issue Triage Board
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMode("manual")}
+              className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                activeMode === "manual"
+                  ? "bg-theme-blue text-white font-semibold"
+                  : "text-theme-text-muted hover:text-theme-text"
+              }`}
+            >
+              Paste Custom Stack Trace
+            </button>
+          </div>
+
+          {analysisResult && activeMode === "manual" && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsSaveModalOpen(true)}
+              icon={<Bookmark className="w-3.5 h-3.5 text-theme-yellow" />}
+            >
+              Save to Workplace
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Input Form */}
-      <Card className="p-5 space-y-4 bg-theme-surface border-theme-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-mono text-theme-text-muted mb-1 font-medium">
-              Issue Title / Summary
-            </label>
-            <Input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Cannot read property of undefined"
-            />
+      {/* Non-blocking GitHub Rate Limit Notice */}
+      {rateLimitHit && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-theme-warning-surface border border-theme-warning/40 text-theme-warning-text text-xs font-mono flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              <strong>GitHub Rate Limit Reached:</strong> Unauthenticated requests are capped at 60 req/hr. Add an optional GitHub PAT to raise your quota to 5,000 req/hr.
+            </span>
           </div>
-
-          <div>
-            <label className="block text-xs font-mono text-theme-text-muted mb-1 font-medium">
-              Issue Context / Description
-            </label>
-            <Input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Triggered on dashboard page load"
-            />
-          </div>
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
-            <label className="text-xs font-mono text-theme-text font-medium">
-              Stack Trace / Error Log
-            </label>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setWrapLines(!wrapLines)}
-                className="text-[11px] font-mono px-2 py-0.5 rounded bg-theme-surface-alt hover:bg-theme-surface border border-theme-border text-theme-text-muted hover:text-theme-text transition-colors cursor-pointer"
-                title="Toggle monospace line wrapping"
-              >
-                Wrap: {wrapLines ? "ON" : "OFF"}
-              </button>
-              <span className="text-[11px] font-mono text-theme-text-muted hidden sm:inline">
-                Format: Node/V8, Python tracebacks, Go panics, Rust backtraces
-              </span>
-            </div>
-          </div>
-          <textarea
-            rows={5}
-            value={stackTrace}
-            onChange={(e) => setStackTrace(e.target.value)}
-            className={`w-full bg-theme-surface border border-theme-border text-theme-text font-mono text-base sm:text-xs p-3 rounded-lg focus:outline-none focus:border-theme-blue focus:ring-1 focus:ring-linear-accent placeholder:text-theme-text-muted transition-colors ${
-              wrapLines ? "whitespace-pre-wrap overflow-x-hidden" : "whitespace-pre overflow-x-auto"
-            }`}
-            placeholder="Paste your actual runtime error log or stack trace here (e.g. TypeError: Cannot read properties of undefined...)"
-          />
-        </div>
-
-        {error && (
-          <p className="text-xs text-theme-danger font-mono">{error}</p>
-        )}
-
-        <div className="flex justify-end">
-          <Button
-            variant="primary"
-            size="md"
-            isLoading={loading}
-            icon={<AlertOctagon className="w-4 h-4" />}
-            onClick={handleAnalyze}
-            className="w-full sm:w-auto"
+          <Link
+            href="/settings"
+            className="px-3 py-1.5 rounded-lg bg-theme-surface border border-theme-border text-theme-blue hover:underline shrink-0 text-center"
           >
-            Investigate Root Cause
-          </Button>
+            Add Token in Settings →
+          </Link>
         </div>
-      </Card>
+      )}
 
-      {/* Analysis Results Display */}
-      {analysisResult && (
-        <div className="space-y-6">
-          {/* Parsed Frames */}
-          <Card className="p-5 space-y-3 bg-theme-surface border-theme-border">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <AlertOctagon className="w-4 h-4 text-theme-danger" />
-                <h2 className="text-sm font-semibold text-theme-text font-mono uppercase">
-                  Parsed Stack Frames ({analysisResult.parsedTrace.frames.length})
-                </h2>
-              </div>
-              {analysisResult.parsedTrace.errorType && (
-                <Badge variant="danger" size="sm">
-                  {analysisResult.parsedTrace.errorType}
-                </Badge>
-              )}
+      {activeMode === "triage" ? (
+        !currentRepo && !isSampleTriage ? (
+          <Card className="p-8 text-center space-y-4">
+            <Bug className="w-10 h-10 text-theme-text-muted mx-auto" />
+            <div>
+              <h2 className="text-sm font-semibold text-theme-text">
+                Connect a GitHub repository to auto-triage open issues
+              </h2>
+              <p className="text-xs text-theme-text-muted mt-1 max-w-md mx-auto">
+                RepoPilot fetches the top 30 open issues in a single API call, classifies them by severity and contributor difficulty, and lazily inspects linked PRs on click.
+              </p>
             </div>
-
-            <div className="divide-y divide-linear-border-1 border border-theme-border rounded-lg overflow-hidden font-mono text-xs">
-              {analysisResult.parsedTrace.frames.map((frame: StackFrame, idx: number) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between p-2.5 bg-theme-surface-alt hover:bg-theme-surface-alt transition-colors"
-                >
-                  <div className="flex items-center gap-2 truncate">
-                    <span className="text-theme-text-muted w-6 text-right">
-                      #{idx + 1}
-                    </span>
-                    <FileCode className="w-3.5 h-3.5 text-theme-blue shrink-0" />
-                    <span className="text-theme-text font-medium truncate">
-                      {frame.filePath}
-                    </span>
-                    <span className="text-theme-text-muted">
-                      :line {frame.lineNumber}
-                    </span>
-                    {frame.functionName && (
-                      <span className="text-[11px] text-theme-text-muted">
-                        in {frame.functionName}()
-                      </span>
-                    )}
-                  </div>
-
-                  <Link
-                    href={`/explore?file=${encodeURIComponent(frame.filePath)}&line=${frame.lineNumber}`}
-                    className="text-[11px] text-theme-blue hover:text-theme-blue-hover hover:underline flex items-center gap-1 shrink-0 ml-2"
-                  >
-                    <span>View in Code</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </Link>
-                </div>
-              ))}
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button variant="primary" size="md" onClick={() => setIsImportModalOpen(true)}>
+                Import GitHub Repository
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                icon={<Sparkles className="w-4 h-4 text-theme-blue" />}
+                onClick={() => {
+                  setIsSampleTriage(true);
+                  loadTriageBoard(true);
+                }}
+              >
+                Load Offline Sample Triage (vercel/swr)
+              </Button>
             </div>
           </Card>
-
-          {/* Hypotheses */}
-          <div className="space-y-3">
-            <h2 className="text-xs font-mono uppercase tracking-wider text-theme-text-muted font-semibold">
-              Ranked Root-Cause Hypotheses
-            </h2>
-
-            <div className="grid grid-cols-1 gap-3">
-              {analysisResult.hypotheses.map((hypo) => (
-                <Card key={hypo.id} className="p-4 space-y-2 bg-theme-surface border-theme-border">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="primary" size="sm">
-                        Rank #{hypo.rank}
-                      </Badge>
-                      <span className="text-xs font-mono font-semibold text-theme-text">
-                        {hypo.culpritFile}
-                        {hypo.startLine ? `:line ${hypo.startLine}` : ""}
-                      </span>
-                    </div>
-
-                    <Badge
-                      variant={
-                        hypo.confidence === "high"
-                          ? "success"
-                          : hypo.confidence === "medium"
-                          ? "warning"
-                          : "neutral"
-                      }
-                      size="sm"
-                    >
-                      {hypo.confidence.toUpperCase()} CONFIDENCE
-                    </Badge>
-                  </div>
-
-                  <p className="text-xs font-mono text-theme-text-muted leading-relaxed">
-                    {hypo.explanation}
-                  </p>
-                </Card>
-              ))}
-            </div>
-          </div>
-
-          {/* Candidate Patch Proposal or Suggestion Scaffold */}
-          {analysisResult.candidatePatch ? (
-            <Card className="p-5 space-y-3 bg-theme-surface border-theme-border">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <GitPullRequest className="w-4 h-4 text-theme-green" />
-                  <h2 className="text-sm font-semibold text-theme-text font-mono uppercase">
-                    Proposed Minimal Candidate Patch
-                  </h2>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="warning" size="sm">
-                    Unverified: review before applying
-                  </Badge>
-
-                  {analysisResult.candidatePatch.confidence && (
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase border ${
-                        analysisResult.candidatePatch.confidence === "high"
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                          : analysisResult.candidatePatch.confidence === "medium"
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
-                          : "bg-rose-500/10 text-rose-400 border-rose-500/20"
-                      }`}
-                    >
-                      Confidence: {analysisResult.candidatePatch.confidence}
-                    </span>
-                  )}
-
-                  {analysisResult.candidatePatch.typeCheckStatus && (
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
-                        analysisResult.candidatePatch.typeCheckStatus === "passed"
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                          : analysisResult.candidatePatch.typeCheckStatus === "failed"
-                          ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
-                          : "bg-theme-surface-alt text-theme-text-muted border-theme-border"
-                      }`}
-                    >
-                      Type check {analysisResult.candidatePatch.typeCheckStatus === "not_run" ? "not run" : analysisResult.candidatePatch.typeCheckStatus}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {analysisResult.candidatePatch.confidenceReason && (
-                <p className="text-xs font-mono text-theme-text-muted bg-theme-surface-alt/60 p-2 rounded border border-theme-border">
-                  <strong>Confidence Rationale:</strong> {analysisResult.candidatePatch.confidenceReason}
-                </p>
-              )}
-
-              {/* Matched Stack Frame and Changed Lines (Never present diff without these) */}
-              {analysisResult.candidatePatch.matchedStackFrame && analysisResult.candidatePatch.changedLines && (
-                <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-theme-text-muted bg-theme-surface-alt p-2.5 rounded-lg border border-theme-border">
-                  <span>
-                    <strong className="text-theme-text">Matched Frame:</strong>{" "}
-                    {analysisResult.candidatePatch.matchedStackFrame.filePath}:{analysisResult.candidatePatch.matchedStackFrame.lineNumber}
-                    {analysisResult.candidatePatch.matchedStackFrame.functionName ? ` (${analysisResult.candidatePatch.matchedStackFrame.functionName})` : ""}
-                  </span>
-                  <span>
-                    <strong className="text-theme-text">Changed Lines:</strong>{" "}
-                    Lines {analysisResult.candidatePatch.changedLines.startLine}–{analysisResult.candidatePatch.changedLines.endLine} (+{analysisResult.candidatePatch.changedLines.linesAdded}, -{analysisResult.candidatePatch.changedLines.linesRemoved})
-                  </span>
-                </div>
-              )}
-
-              <p className="text-xs text-theme-text-muted">
-                {analysisResult.candidatePatch.rationale}
-              </p>
-
-              {/* Unified Diff View */}
-              <div className="bg-theme-bg border border-theme-border rounded-lg p-3 overflow-x-auto font-mono text-xs">
-                <pre className="text-theme-text leading-relaxed">
-                  {analysisResult.candidatePatch.diff.split("\n").map((line, idx) => {
-                    const isAdd = line.startsWith("+");
-                    const isDel = line.startsWith("-");
-                    return (
-                      <div
-                        key={idx}
-                        className={
-                          isAdd
-                            ? "bg-emerald-950/40 text-emerald-300 font-medium px-1.5 py-0.5 rounded-xs"
-                            : isDel
-                            ? "bg-rose-950/40 text-rose-300 font-medium px-1.5 py-0.5 rounded-xs"
-                            : "text-theme-text-muted px-1.5 py-0.5"
-                        }
-                      >
-                        {line || " "}
-                      </div>
-                    );
-                  })}
-                </pre>
-              </div>
-            </Card>
-          ) : (
-            <Card className="p-5 space-y-3 bg-theme-surface border-theme-border">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <GitPullRequest className="w-4 h-4 text-theme-text-muted" />
-                  <h2 className="text-sm font-semibold text-theme-text font-mono uppercase">
-                    Suggestion Scaffold (No Diff Generated)
-                  </h2>
-                </div>
-                <Badge variant="warning" size="sm">
-                  Unverified: review before applying
-                </Badge>
-              </div>
-              <p className="text-xs text-theme-text-muted">
-                No AI model was configured or automated patch validation did not produce an applicable diff. Review the ranked hypotheses above and verify the stack frames.
-              </p>
-            </Card>
-          )}
-
-          {/* Regression Test Suggestions */}
-          {analysisResult.suggestedTests && analysisResult.suggestedTests.length > 0 && (
-            <Card className="p-5 space-y-3 bg-theme-surface border-theme-border">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-theme-blue" />
-                <h2 className="text-sm font-semibold text-theme-text font-mono uppercase">
-                  Suggested Regression Tests
-                </h2>
-              </div>
-              <ul className="space-y-1.5 font-mono text-xs text-theme-text-muted">
-                {analysisResult.suggestedTests.map((test, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="text-theme-blue">✓</span>
-                    <span>{test}</span>
-                  </li>
+        ) : (
+          <div className="space-y-4">
+            {/* Filter Pills & Refresh Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+                {[
+                  { id: "all" as const, label: `All (${issues.length})` },
+                  {
+                    id: "beginner" as const,
+                    label: `Beginner / GSoC Ready (${issues.filter((i) => i.difficulty === "beginner").length})`
+                  },
+                  {
+                    id: "critical" as const,
+                    label: `Critical Bugs (${issues.filter((i) => i.severity === "critical").length})`
+                  },
+                  {
+                    id: "traceback" as const,
+                    label: `Has Stack Trace (${issues.filter((i) => i.has_traceback).length})`
+                  },
+                  {
+                    id: "claimable" as const,
+                    label: `Unclaimed / Stale PR (${issues.filter((i) => i.claimability !== "active_pr").length})`
+                  }
+                ].map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setFilter(pill.id)}
+                    className={`px-3 py-1.5 rounded-full border transition-colors cursor-pointer ${
+                      filter === pill.id
+                        ? "bg-theme-blue text-white border-theme-blue font-semibold"
+                        : "bg-theme-surface hover:bg-theme-surface-alt border-theme-border text-theme-text-muted hover:text-theme-text"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
                 ))}
-              </ul>
-            </Card>
-          )}
+              </div>
 
-          {/* Actions: Copy Report & PR draft */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={copied ? <Check className="w-3.5 h-3.5 text-theme-green" /> : <Copy className="w-3.5 h-3.5" />}
-              onClick={copyReport}
-              className="w-full sm:w-auto"
-            >
-              {copied ? "Copied Report!" : "Copy Markdown Report"}
-            </Button>
+              <div className="flex items-center gap-2">
+                {isSampleTriage && (
+                  <Badge variant="primary" size="sm">
+                    Offline Sample: vercel/swr
+                  </Badge>
+                )}
+                {!currentRepo?.isLocal && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => loadTriageBoard(isSampleTriage)}
+                    disabled={triageLoading}
+                    icon={<RefreshCw className={`w-3.5 h-3.5 ${triageLoading ? "animate-spin" : ""}`} />}
+                  >
+                    Refresh
+                  </Button>
+                )}
+              </div>
+            </div>
 
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Bookmark className="w-3.5 h-3.5 text-theme-blue" />}
-              onClick={() => setIsSaveModalOpen(true)}
-              className="w-full sm:w-auto"
-              title="Save investigation snapshot with stack trace and candidate patch"
-            >
-              Save Snapshot
-            </Button>
+            {currentRepo?.isLocal && !isSampleTriage && (
+              <Card className="p-4 flex flex-col sm:flex-row items-center justify-between gap-3 bg-theme-surface-alt">
+                <span className="text-xs font-mono text-theme-text-muted">
+                  Local folder workspaces do not have a remote GitHub Issues feed. Switch to &ldquo;Paste Custom Stack Trace&rdquo; or preview the offline sample triage board.
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setIsSampleTriage(true);
+                    loadTriageBoard(true);
+                  }}
+                >
+                  Preview Sample Triage
+                </Button>
+              </Card>
+            )}
 
-            {analysisResult.candidatePatch && (
+            {triageError && !rateLimitHit && (
+              <div className="p-3 rounded-lg bg-theme-danger-surface border border-theme-red/20 text-theme-danger-text text-xs font-mono flex items-center gap-2">
+                <AlertOctagon className="w-4 h-4 shrink-0" />
+                <span>{triageError}</span>
+              </div>
+            )}
+
+            {/* Issues List + Split Investigation View */}
+            {triageLoading ? (
+              <Card className="p-10 flex items-center justify-center gap-2 text-xs font-mono text-theme-text-muted">
+                <Loader2 className="w-4 h-4 animate-spin text-theme-blue" />
+                <span>Fetching &amp; classifying top 30 open issues...</span>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                {/* Issues Column */}
+                <div className={`${selectedIssue ? "lg:col-span-5" : "lg:col-span-12"} space-y-2.5`}>
+                  {filteredIssues.length === 0 ? (
+                    <Card className="p-6 text-center text-xs font-mono text-theme-text-muted">
+                      No open issues match this filter.
+                    </Card>
+                  ) : (
+                    filteredIssues.map((issue) => {
+                      const isSelected = selectedIssue?.number === issue.number;
+                      return (
+                        <button
+                          key={issue.number}
+                          type="button"
+                          onClick={() => handleSelectIssue(issue)}
+                          className={`w-full text-left p-4 rounded-xl border transition-all cursor-pointer space-y-2 ${
+                            isSelected
+                              ? "bg-theme-blue/5 border-theme-blue shadow-xs"
+                              : "bg-theme-surface hover:bg-theme-surface-alt border-theme-border"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-mono text-theme-text-muted">
+                              #{issue.number}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant={severityBadgeVariant(issue.severity)} size="sm">
+                                {issue.severity}
+                              </Badge>
+                              <Badge variant={difficultyBadgeVariant(issue.difficulty)} size="sm">
+                                {issue.difficulty}
+                              </Badge>
+                              <Badge
+                                variant={
+                                  issue.claimability === "active_pr"
+                                    ? "warning"
+                                    : issue.claimability === "stale_pr"
+                                    ? "primary"
+                                    : "success"
+                                }
+                                size="sm"
+                              >
+                                {claimabilityLabel(issue.claimability)}
+                              </Badge>
+                              {issue.has_traceback && (
+                                <Badge variant="cyan" size="sm">
+                                  <Terminal className="w-3 h-3 mr-1" />
+                                  Traceback Detected
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+
+                          <h3 className="text-sm font-semibold text-theme-text leading-snug">
+                            {issue.title}
+                          </h3>
+
+                          {issue.body_preview && (
+                            <p className="text-xs text-theme-text-muted line-clamp-2">
+                              {issue.body_preview}
+                            </p>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Split-View Issue Investigation Panel */}
+                {selectedIssue && (
+                  <div className="lg:col-span-7 space-y-4">
+                    <Card className="p-5 space-y-4 border-theme-blue/40">
+                      <div className="flex items-start justify-between gap-3 pb-3 border-b border-theme-border">
+                        <div>
+                          <div className="flex items-center gap-2 text-xs font-mono text-theme-text-muted">
+                            <span>Issue #{selectedIssue.number}</span>
+                            <a
+                              href={selectedIssue.html_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-theme-blue hover:underline inline-flex items-center gap-1"
+                            >
+                              <span>Open on GitHub</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                          <h2 className="text-base font-bold text-theme-text mt-1">
+                            {selectedIssue.title}
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedIssue(null);
+                            setInvestigation(null);
+                          }}
+                          aria-label="Close issue investigation panel"
+                          className="p-1.5 rounded-lg hover:bg-theme-surface-alt text-theme-text-muted hover:text-theme-text cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {investigating ? (
+                        <div className="py-10 flex items-center justify-center gap-2 text-xs font-mono text-theme-text-muted">
+                          <Loader2 className="w-4 h-4 animate-spin text-theme-blue" />
+                          <span>Extracting traceback, mapping AST &amp; fetching linked PR reviews...</span>
+                        </div>
+                      ) : investigationError ? (
+                        <div className="p-3 rounded-lg bg-theme-danger-surface border border-theme-red/20 text-theme-danger-text text-xs font-mono">
+                          {investigationError}
+                        </div>
+                      ) : (
+                        investigation && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Left Pane: OSS Context & Linked PR Review Insights */}
+                            <div className="space-y-3">
+                              <h3 className="text-xs font-mono font-semibold uppercase text-theme-text">
+                                OSS Context &amp; Linked PRs
+                              </h3>
+                              {investigation.issue.labels.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {investigation.issue.labels.map((lbl) => (
+                                    <Badge key={lbl} variant="neutral" size="sm">
+                                      {lbl}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+
+                              {investigation.linked_prs.length === 0 ? (
+                                <div className="p-3 rounded-lg bg-theme-green-surface border border-theme-green/30 text-theme-green text-xs font-mono">
+                                  No open or linked PRs found — clean opportunity to claim!
+                                </div>
+                              ) : (
+                                <div className="space-y-2.5">
+                                  {investigation.linked_prs.map((pr) => (
+                                    <div
+                                      key={pr.number}
+                                      className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border space-y-2 text-xs"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <a
+                                          href={pr.html_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="font-mono font-semibold text-theme-blue hover:underline flex items-center gap-1"
+                                        >
+                                          <GitPullRequest className="w-3.5 h-3.5" />
+                                          <span>#{pr.number}</span>
+                                        </a>
+                                        <Badge
+                                          variant={pr.is_stale ? "warning" : "neutral"}
+                                          size="sm"
+                                        >
+                                          {pr.state}
+                                          {pr.is_stale ? " · Stale >14d" : ""}
+                                        </Badge>
+                                      </div>
+                                      <div className="font-medium text-theme-text">{pr.title}</div>
+
+                                      {pr.review_comments.length > 0 && (
+                                        <div className="pt-2 border-t border-theme-border space-y-1.5">
+                                          <div className="text-[11px] font-mono text-theme-text-muted flex items-center gap-1">
+                                            <MessageSquare className="w-3 h-3 text-theme-blue" />
+                                            <span>Maintainer Review Insights:</span>
+                                          </div>
+                                          {pr.review_comments.map((rc, idx) => (
+                                            <div
+                                              key={idx}
+                                              className="p-2 rounded bg-theme-surface border border-theme-border text-[11px] space-y-0.5"
+                                            >
+                                              <div className="font-mono text-theme-blue">
+                                                @{rc.author}
+                                                {rc.path ? ` · ${rc.path}` : ""}
+                                              </div>
+                                              <p className="text-theme-text-muted">{rc.body}</p>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Right Pane: Deterministic AST, Traceback & GSoC PR Draft */}
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-xs font-mono font-semibold uppercase text-theme-text">
+                                  AST Traceback &amp; PR Draft
+                                </h3>
+                                <Badge variant={pythonEngineOnline ? "success" : "neutral"} size="sm">
+                                  {pythonEngineOnline ? "LibCST Ready" : "Browser Mode"}
+                                </Badge>
+                              </div>
+
+                              {investigation.extracted_traceback ? (
+                                <pre className="p-2.5 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono text-theme-danger overflow-x-auto whitespace-pre-wrap">
+                                  {investigation.extracted_traceback}
+                                </pre>
+                              ) : (
+                                <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border text-xs font-mono text-theme-text-muted">
+                                  No embedded stack trace in issue body.
+                                </div>
+                              )}
+
+                              {investigation.mapped_frames.length > 0 && (
+                                <div className="space-y-2">
+                                  {investigation.mapped_frames.map((frame, i) => (
+                                    <div
+                                      key={i}
+                                      className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border space-y-2 text-xs font-mono"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-theme-blue font-semibold truncate">
+                                          {frame.enclosing_symbol?.qualified_name || frame.function_name}
+                                        </span>
+                                        <Link
+                                          href={`/explore?file=${encodeURIComponent(frame.file_path)}&line=${frame.crash_line}`}
+                                          className="text-theme-blue hover:underline shrink-0 inline-flex items-center gap-1"
+                                        >
+                                          <span>Open Line {frame.crash_line}</span>
+                                          <ArrowRight className="w-3 h-3" />
+                                        </Link>
+                                      </div>
+                                      {frame.source_snippet && (
+                                        <pre className="p-2 rounded bg-theme-surface border border-theme-border text-[11px] text-theme-text overflow-x-auto">
+                                          {frame.source_snippet}
+                                        </pre>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="pt-2 border-t border-theme-border space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-mono font-semibold text-theme-text">
+                                    GSoC PR Draft (Fixes #{investigation.issue.number})
+                                  </span>
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={handleCopyPrDraft}
+                                    icon={
+                                      copiedPrDraft ? (
+                                        <Check className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <Copy className="w-3.5 h-3.5" />
+                                      )
+                                    }
+                                  >
+                                    {copiedPrDraft ? "Copied PR Draft!" : "Copy GSoC PR Draft"}
+                                  </Button>
+                                </div>
+                                <pre className="p-2.5 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono text-theme-text-muted max-h-48 overflow-auto whitespace-pre-wrap">
+                                  {investigation.pr_draft_markdown}
+                                </pre>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      )}
+                    </Card>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      ) : !currentRepo ? (
+        <Card className="p-8 text-center space-y-3">
+          <Bug className="w-10 h-10 text-theme-text-muted mx-auto" />
+          <p className="text-xs font-mono text-theme-text-muted">
+            Import a repository to paste and analyze custom stack traces.
+          </p>
+          <Button variant="primary" size="md" onClick={() => setIsImportModalOpen(true)}>
+            Import Repository
+          </Button>
+        </Card>
+      ) : (
+        /* Secondary Manual Stack-Trace Paste View */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 space-y-4">
+            <Card className="p-4 space-y-4">
+              <div>
+                <label className="text-xs font-mono text-theme-text-muted block mb-1">
+                  Bug Title / Summary
+                </label>
+                <Input
+                  placeholder="e.g. TypeError when parsing nested tree nodes"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-mono text-theme-text-muted block mb-1">
+                  Context / Reproduction Steps
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="What were you doing when this happened?"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full rounded-md bg-theme-surface-alt border border-theme-border p-2.5 text-base sm:text-xs font-mono text-theme-text placeholder:text-theme-text-muted focus:outline-none focus:ring-2 focus:ring-theme-blue"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-mono text-theme-text-muted">
+                    Error Log / Stack Trace
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setWrapLines(!wrapLines)}
+                    className="text-[11px] font-mono text-theme-blue hover:underline cursor-pointer"
+                  >
+                    {wrapLines ? "Disable Wrap" : "Wrap Lines"}
+                  </button>
+                </div>
+                <textarea
+                  rows={8}
+                  placeholder="Paste Node.js, Python, Go, or Rust stack trace here..."
+                  value={stackTrace}
+                  onChange={(e) => setStackTrace(e.target.value)}
+                  className={`w-full rounded-md bg-theme-surface-alt border border-theme-border p-2.5 text-base sm:text-xs font-mono text-theme-text placeholder:text-theme-text-muted focus:outline-none focus:ring-2 focus:ring-theme-blue ${
+                    wrapLines ? "whitespace-pre-wrap" : "whitespace-pre overflow-x-auto"
+                  }`}
+                />
+              </div>
+
+              {error && (
+                <div className="p-2.5 rounded-lg bg-theme-danger-surface border border-theme-red/20 text-theme-danger-text text-xs font-mono">
+                  {error}
+                </div>
+              )}
+
               <Button
                 variant="primary"
-                size="sm"
-                icon={<GitPullRequest className="w-3.5 h-3.5" />}
-                onClick={handleSendToPatchReview}
-                className="w-full sm:w-auto"
+                size="md"
+                onClick={handleAnalyze}
+                disabled={loading || !stackTrace.trim()}
+                icon={
+                  loading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Bug className="w-4 h-4" />
+                  )
+                }
+                className="w-full"
               >
-                Send Candidate Patch to Patch Review →
+                {loading ? "Tracing Stack Frames..." : "Analyze & Map Culprit Files"}
               </Button>
+            </Card>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            {!analysisResult ? (
+              <Card className="p-10 text-center text-xs font-mono text-theme-text-muted">
+                Paste a stack trace on the left to map user-code frames, generate root-cause hypotheses, and prepare a reproducible patch handoff.
+              </Card>
+            ) : (
+              <Card className="p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-theme-border">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-theme-green" />
+                    <h2 className="text-sm font-semibold text-theme-text">
+                      Mapped Frames ({analysisResult.parsedTrace.frames.length})
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={copyReport}
+                      icon={copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    >
+                      {copied ? "Copied" : "Copy Report"}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleSendToPatchReview}
+                      icon={<GitPullRequest className="w-3.5 h-3.5" />}
+                    >
+                      Send to Patch Review
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {analysisResult.parsedTrace.frames.map((frame: StackFrame, idx: number) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-between gap-2 text-xs font-mono"
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <FileCode className="w-3.5 h-3.5 text-theme-blue shrink-0" />
+                        <span className="truncate text-theme-text">
+                          {frame.filePath}:{frame.lineNumber || "?"}
+                        </span>
+                      </div>
+                      <Link
+                        href={`/explore?file=${encodeURIComponent(frame.filePath)}&line=${frame.lineNumber || 1}`}
+                        className="text-theme-blue hover:underline shrink-0"
+                      >
+                        Inspect →
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+
+                {analysisResult.hypotheses.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-theme-border">
+                    <h3 className="text-xs font-mono font-semibold text-theme-text flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-theme-blue" />
+                      <span>Ranked Hypotheses</span>
+                    </h3>
+                    {analysisResult.hypotheses.map((h, i) => (
+                      <div
+                        key={i}
+                        className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border text-xs space-y-1"
+                      >
+                        <div className="font-semibold text-theme-text">
+                          #{h.rank} · {h.culpritFile} ({h.confidence})
+                        </div>
+                        <p className="text-theme-text-muted">{h.explanation}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
             )}
           </div>
         </div>
       )}
-      <SaveSnapshotModal
-        isOpen={isSaveModalOpen}
-        onClose={() => setIsSaveModalOpen(false)}
-      />
+
+      <SaveSnapshotModal isOpen={isSaveModalOpen} onClose={() => setIsSaveModalOpen(false)} />
     </div>
   );
 }

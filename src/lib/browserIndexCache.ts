@@ -126,6 +126,70 @@ export async function getIndexFromIndexedDB(
   });
 }
 
+const TRIAGE_CACHE_TTL_MS = 10 * 60 * 1000;
+
+export async function saveTriageToIndexedDB<T>(
+  owner: string,
+  repo: string,
+  items: T[]
+): Promise<boolean> {
+  if (!isIndexedDBAvailable() || !owner || !repo) return false;
+  const db = await openDB();
+  if (!db) return false;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const store = tx.objectStore(STORE_NAME);
+      const key = `triage:${owner.toLowerCase().trim()}/${repo.toLowerCase().trim()}`;
+      const req = store.put({
+        key,
+        owner: owner.toLowerCase().trim(),
+        repo: repo.toLowerCase().trim(),
+        items,
+        timestamp: Date.now()
+      });
+      req.onsuccess = () => resolve(true);
+      req.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function getTriageFromIndexedDB<T>(
+  owner: string,
+  repo: string
+): Promise<T[] | null> {
+  if (!isIndexedDBAvailable() || !owner || !repo) return null;
+  const db = await openDB();
+  if (!db) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const store = tx.objectStore(STORE_NAME);
+      const key = `triage:${owner.toLowerCase().trim()}/${repo.toLowerCase().trim()}`;
+      const req = store.get(key);
+      req.onsuccess = () => {
+        const res = req.result as { items?: T[]; timestamp?: number } | undefined;
+        if (!res || !Array.isArray(res.items) || !res.timestamp) {
+          resolve(null);
+          return;
+        }
+        if (Date.now() - res.timestamp > TRIAGE_CACHE_TTL_MS) {
+          resolve(null);
+          return;
+        }
+        resolve(res.items);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 export async function deleteIndexFromIndexedDB(
   owner: string,
   repo: string,

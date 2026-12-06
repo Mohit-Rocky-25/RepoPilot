@@ -12,7 +12,7 @@ import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { GoogleUserNav } from "@/components/auth/GoogleUserNav";
 import { Button } from "@/components/ui/Button";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
-import { useRepository } from "@/context/RepositoryContext";
+import { useRepository, type UserIntent } from "@/context/RepositoryContext";
 import { usePathname } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 
@@ -26,7 +26,9 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     rateLimit,
     aiConfig,
     authStatus,
-    treeTruncated
+    treeTruncated,
+    userIntent,
+    setUserIntent
   } = useRepository();
 
   if (isLandingPage || isLoginPage) {
@@ -132,6 +134,30 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 </React.Fragment>
               );
             })}
+
+            <div className="ml-auto flex items-center gap-1 shrink-0 pl-3 border-l border-theme-border">
+              <span className="text-theme-text-subtle mr-1 shrink-0">Goal:</span>
+              {(
+                [
+                  { id: "contributor", label: "First-Time Contributor" },
+                  { id: "bug_hunter", label: "Bug Hunter" },
+                  { id: "architecture", label: "Architecture Review" }
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setUserIntent(opt.id as UserIntent)}
+                  className={`px-2 py-0.5 rounded transition-colors shrink-0 cursor-pointer ${
+                    userIntent === opt.id
+                      ? "bg-theme-purple/15 text-theme-purple font-semibold border border-theme-purple/30"
+                      : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </nav>
 
           {/* Dynamic Page Content */}

@@ -4,7 +4,11 @@ import {
   probePythonEngineHealth,
   searchWithPythonEngine,
   traceWithPythonEngine,
-  patchWithPythonEngine
+  patchWithPythonEngine,
+  triageIssues,
+  investigateIssue,
+  extractTracebackFromMarkdown,
+  GitHubTriageRateLimitError
 } from "../../src/lib/engineClient";
 
 describe("Python Engine Client", () => {
@@ -48,5 +52,41 @@ describe("Python Engine Client", () => {
         replacementCode: "return 1"
       })
     ).toBeNull();
+  });
+
+  it("supports offline sample triage board and investigation report", async () => {
+    const sample = await triageIssues("https://github.com/vercel/swr", undefined, {
+      sampleMode: true
+    });
+    expect(sample.length).toBeGreaterThanOrEqual(3);
+    expect(sample[0].has_traceback).toBe(true);
+
+    const report = await investigateIssue("https://github.com/vercel/swr", 2891, {
+      sampleMode: true
+    });
+    expect(report.issue.number).toBe(2891);
+    expect(report.linked_prs.length).toBeGreaterThan(0);
+    expect(report.pr_draft_markdown).toContain("Fixes #2891");
+  });
+
+  it("extracts Python and V8 tracebacks from markdown and handles 403 rate limits", async () => {
+    const tb = extractTracebackFromMarkdown(
+      '```py\nTraceback (most recent call last):\n  File "a.py", line 2, in f\nValueError: x\n```'
+    );
+    expect(tb).toContain('File "a.py", line 2, in f');
+
+    globalThis.fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Python engine offline"))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "rate limit" }), {
+          status: 403,
+          headers: { "x-ratelimit-reset": "1796540000" }
+        })
+      );
+
+    await expect(triageIssues("https://github.com/vercel/swr")).rejects.toThrow(
+      GitHubTriageRateLimitError
+    );
   });
 });

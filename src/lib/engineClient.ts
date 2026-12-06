@@ -1,3 +1,5 @@
+import { getTriageFromIndexedDB, saveTriageToIndexedDB } from "@/lib/browserIndexCache";
+
 /**
  * Client for the optional RepoPilot Python AST / Tree-sitter / SQLite FTS5 / LibCST backend.
  * Probes NEXT_PUBLIC_PYTHON_ENGINE_URL (default http://127.0.0.1:8000) with a 1000ms timeout
@@ -143,4 +145,569 @@ export async function patchWithPythonEngine(params: {
     replacement_code: params.replacementCode,
     mode: params.mode ?? "replace"
   });
+}
+
+// ---------------------------------------------------------------------------
+// Open-Source & GSoC Issue Triage + PR Intelligence
+// ---------------------------------------------------------------------------
+
+export interface IssueTriageItem {
+  number: number;
+  title: string;
+  html_url: string;
+  state: string;
+  labels: string[];
+  created_at: string;
+  updated_at: string;
+  comments_count: number;
+  severity: "critical" | "medium" | "low";
+  difficulty: "beginner" | "intermediate" | "advanced";
+  has_traceback: boolean;
+  claimability: "unclaimed" | "stale_pr" | "active_pr";
+  body_preview: string;
+}
+
+export interface ReviewCommentInsight {
+  author: string;
+  body: string;
+  path: string | null;
+  created_at: string;
+  html_url: string;
+}
+
+export interface LinkedPRSummary {
+  number: number;
+  title: string;
+  state: string;
+  html_url: string;
+  author: string;
+  updated_at: string;
+  is_stale: boolean;
+  review_comments: ReviewCommentInsight[];
+}
+
+export interface IssueInvestigationReport {
+  issue: IssueTriageItem;
+  extracted_traceback: string | null;
+  mapped_frames: PythonEngineMappedFrame[];
+  linked_prs: LinkedPRSummary[];
+  pr_draft_markdown: string;
+}
+
+export class GitHubTriageRateLimitError extends Error {
+  public resetAt?: string;
+  constructor(message: string, resetAt?: string) {
+    super(message);
+    this.name = "GitHubTriageRateLimitError";
+    this.resetAt = resetAt;
+  }
+}
+
+const CRITICAL_KEYWORDS = [
+  "crash",
+  "security",
+  "regression",
+  "memory leak",
+  "deadlock",
+  "exception",
+  "traceback",
+  "p0",
+  "p1",
+  "high priority"
+];
+const MEDIUM_KEYWORDS = ["bug", "defect", "broken", "error", "fix"];
+const BEGINNER_LABELS = new Set([
+  "good first issue",
+  "good-first-issue",
+  "beginner",
+  "easy",
+  "first-timers-only",
+  "documentation",
+  "typo",
+  "tests"
+]);
+const ADVANCED_KEYWORDS = [
+  "architecture",
+  "concurrency",
+  "performance",
+  "compiler",
+  "breaking change",
+  "rfc"
+];
+
+export function parseGitHubOwnerRepo(repoUrl: string): { owner: string; repo: string } | null {
+  const cleaned = repoUrl.trim();
+  const httpsMatch = cleaned.match(
+    /^https:\/\/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git)?(?:\/.*)?$/i
+  );
+  if (httpsMatch) {
+    return { owner: httpsMatch[1], repo: httpsMatch[2] };
+  }
+  const slugMatch = cleaned.match(/^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$/);
+  if (slugMatch) {
+    return { owner: slugMatch[1], repo: slugMatch[2] };
+  }
+  return null;
+}
+
+export function extractTracebackFromMarkdown(body: string): string | null {
+  if (!body || !body.trim()) return null;
+  const lines = body.split(/\r?\n/);
+  const extracted: string[] = [];
+  let inPyTrace = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```")) {
+      if (inPyTrace && extracted.length > 0) break;
+      continue;
+    }
+    if (line.includes("Traceback (most recent call last):")) {
+      inPyTrace = true;
+      extracted.push(line);
+      continue;
+    }
+    if (/File\s+"[^"]+",\s+line\s+\d+/.test(line)) {
+      inPyTrace = true;
+      extracted.push(line);
+      continue;
+    }
+    if (inPyTrace) {
+      if (
+        trimmed &&
+        (line.startsWith(" ") ||
+          line.startsWith("\t") ||
+          /^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception):/.test(trimmed))
+      ) {
+        extracted.push(line);
+        if (/^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception):/.test(trimmed)) {
+          inPyTrace = false;
+        }
+        continue;
+      }
+      inPyTrace = false;
+    }
+    if (/\bat\s+(?:[^\s(]+\s+\()?[^:()\s]+:\d+:\d+\)?/.test(line)) {
+      extracted.push(line);
+    }
+  }
+
+  return extracted.length > 0 ? extracted.join("\n").trim() : null;
+}
+
+function classifyIssue(
+  labels: string[],
+  title: string,
+  body: string
+): Pick<IssueTriageItem, "severity" | "difficulty" | "has_traceback"> {
+  const combined = [...labels, title, body].join(" ").toLowerCase();
+  const labelTitle = [...labels, title].join(" ").toLowerCase();
+
+  let severity: IssueTriageItem["severity"] = "low";
+  if (CRITICAL_KEYWORDS.some((kw) => combined.includes(kw))) {
+    severity = "critical";
+  } else if (MEDIUM_KEYWORDS.some((kw) => labelTitle.includes(kw))) {
+    severity = "medium";
+  }
+
+  let difficulty: IssueTriageItem["difficulty"] = "intermediate";
+  const lowerLabels = labels.map((l) => l.trim().toLowerCase());
+  const fileRefs = new Set(
+    body.match(/\b(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:py|ts|tsx|js|jsx|go|rs|java)\b/g) || []
+  );
+  if (lowerLabels.some((l) => BEGINNER_LABELS.has(l))) {
+    difficulty = "beginner";
+  } else if (ADVANCED_KEYWORDS.some((kw) => combined.includes(kw)) || fileRefs.size > 4) {
+    difficulty = "advanced";
+  }
+
+  return {
+    severity,
+    difficulty,
+    has_traceback: extractTracebackFromMarkdown(body) !== null
+  };
+}
+
+function getBrowserGitHubToken(explicit?: string): string | undefined {
+  if (explicit && explicit.trim()) return explicit.trim();
+  if (typeof window !== "undefined") {
+    try {
+      const tok = sessionStorage.getItem("REPOPILOT_GH_TOKEN");
+      if (tok && tok.trim()) return tok.trim();
+    } catch {
+      // Ignore storage access failures
+    }
+  }
+  return undefined;
+}
+
+export const SAMPLE_SWR_TRIAGE: IssueTriageItem[] = [
+  {
+    number: 2891,
+    title: "useSWRHandler throws undefined key error when serialize() returns empty string",
+    html_url: "https://github.com/vercel/swr/issues/2891",
+    state: "open",
+    labels: ["bug", "good first issue"],
+    created_at: "2026-11-18T10:00:00Z",
+    updated_at: "2026-12-01T14:20:00Z",
+    comments_count: 4,
+    severity: "critical",
+    difficulty: "beginner",
+    has_traceback: true,
+    claimability: "stale_pr",
+    body_preview:
+      "When passing a throwing key function to useSWR, serialize() catches and returns '' which triggers an unexpected cache miss."
+  },
+  {
+    number: 2884,
+    title: "Add TypeScript return type JSDoc examples for useSWRImmutable",
+    html_url: "https://github.com/vercel/swr/issues/2884",
+    state: "open",
+    labels: ["documentation", "good first issue"],
+    created_at: "2026-11-12T08:30:00Z",
+    updated_at: "2026-11-29T09:15:00Z",
+    comments_count: 1,
+    severity: "low",
+    difficulty: "beginner",
+    has_traceback: false,
+    claimability: "unclaimed",
+    body_preview: "Clarify immutable revalidation options in JSDoc comments."
+  },
+  {
+    number: 2870,
+    title: "Race condition in concurrent mutate() calls during focus revalidation",
+    html_url: "https://github.com/vercel/swr/issues/2870",
+    state: "open",
+    labels: ["bug", "concurrency"],
+    created_at: "2026-11-02T11:00:00Z",
+    updated_at: "2026-12-03T16:40:00Z",
+    comments_count: 7,
+    severity: "critical",
+    difficulty: "advanced",
+    has_traceback: true,
+    claimability: "active_pr",
+    body_preview:
+      "Concurrent optimistic mutate() interleaved with focus revalidation overwrites newer data."
+  }
+];
+
+export function getSampleInvestigationReport(issueNumber: number): IssueInvestigationReport {
+  const issue =
+    SAMPLE_SWR_TRIAGE.find((i) => i.number === issueNumber) || SAMPLE_SWR_TRIAGE[0];
+  const tb =
+    "TypeError: Cannot read properties of undefined (reading 'data')\n" +
+    "    at useSWRHandler (src/core/use-swr.ts:127:28)\n" +
+    "    at serialize (src/core/serialize.ts:18:11)";
+
+  const linkedPrs: LinkedPRSummary[] =
+    issue.number === 2891
+      ? [
+          {
+            number: 2902,
+            title: "fix: guard empty serialized key in useSWRHandler",
+            state: "open",
+            html_url: "https://github.com/vercel/swr/pull/2902",
+            author: "oss-dev-42",
+            updated_at: "2026-11-05T12:00:00Z",
+            is_stale: true,
+            review_comments: [
+              {
+                author: "shuding",
+                body: "Good catch, but please also add a regression test in test/use-swr-key.test.tsx verifying throwing key functions don't hit cache.get('').",
+                path: "src/core/use-swr.ts",
+                created_at: "2026-11-06T09:10:00Z",
+                html_url: "https://github.com/vercel/swr/pull/2902#discussion_r101"
+              }
+            ]
+          }
+        ]
+      : [];
+
+  return {
+    issue,
+    extracted_traceback: issue.has_traceback ? tb : null,
+    mapped_frames: issue.has_traceback
+      ? [
+          {
+            file_path: "src/core/use-swr.ts",
+            crash_line: 127,
+            function_name: "useSWRHandler",
+            enclosing_symbol: {
+              name: "useSWRHandler",
+              qualified_name: "useSWRHandler",
+              kind: "function",
+              language: "typescript",
+              file_path: "src/core/use-swr.ts",
+              start_line: 118,
+              end_line: 136,
+              signature: "export const useSWRHandler = <Data = any, Error = any>(_key: Key, fetcher, config)",
+              calls: ["serialize", "cache.get"]
+            },
+            source_snippet:
+              "125:   const [key, fnArg] = serialize(_key)\n" +
+              "126:   const [{ data, error, isValidating }, setState] = useStateWithDeps(\n" +
+              "127:     useCallback(() => {\n" +
+              "128:       const cached = cache.get(key)\n" +
+              "129:       return { data: cached?.data ?? fallbackData, error: cached?.error }"
+          }
+        ]
+      : [],
+    linked_prs: linkedPrs,
+    pr_draft_markdown:
+      `## Summary\nFixes #${issue.number}\n\n` +
+      `Addresses **${issue.title}**.\n\n` +
+      `### Root Cause\n- \`src/core/use-swr.ts:127\` inside \`useSWRHandler\`\n\n` +
+      `### Regression Test Checklist\n- [ ] Add unit test reproducing #${issue.number}\n- [ ] Verify existing test suite passes`
+  };
+}
+
+export async function triageIssues(
+  repoUrl: string,
+  githubToken?: string,
+  options?: { sampleMode?: boolean }
+): Promise<IssueTriageItem[]> {
+  if (options?.sampleMode) {
+    return SAMPLE_SWR_TRIAGE;
+  }
+
+  const token = getBrowserGitHubToken(githubToken);
+  const engineOnline = await probePythonEngineHealth(1000);
+  if (engineOnline) {
+    const pyItems = await postPythonEngine<IssueTriageItem[]>(
+      "/issues/triage",
+      { repo_url: repoUrl, github_token: token ?? null },
+      12000
+    );
+    if (pyItems) return pyItems;
+  }
+
+  const parsed = parseGitHubOwnerRepo(repoUrl);
+  if (!parsed) {
+    throw new Error("Invalid GitHub repository URL.");
+  }
+
+  const cached = await getTriageFromIndexedDB<IssueTriageItem>(parsed.owner, parsed.repo);
+  if (cached) {
+    return cached;
+  }
+
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json"
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/issues?state=open&per_page=30&sort=updated`,
+    { headers }
+  );
+
+  if (res.status === 403 || res.status === 429) {
+    const resetHdr = res.headers.get("x-ratelimit-reset");
+    const resetAt = resetHdr ? new Date(parseInt(resetHdr, 10) * 1000).toISOString() : undefined;
+    throw new GitHubTriageRateLimitError(
+      "GitHub API rate limit exceeded (60 req/hr unauthenticated). Add an optional GitHub PAT in Settings to raise your quota to 5,000 req/hr.",
+      resetAt
+    );
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch issues from GitHub (HTTP ${res.status}).`);
+  }
+
+  const rawItems = await res.json();
+  if (!Array.isArray(rawItems)) return [];
+
+  const items: IssueTriageItem[] = [];
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object" || "pull_request" in raw) continue;
+    const labels: string[] = Array.isArray(raw.labels)
+      ? raw.labels.map((l: any) => (typeof l === "string" ? l : l?.name)).filter(Boolean)
+      : [];
+    const title = String(raw.title || "");
+    const body = String(raw.body || "");
+    const meta = classifyIssue(labels, title, body);
+    items.push({
+      number: Number(raw.number),
+      title,
+      html_url: String(raw.html_url || ""),
+      state: String(raw.state || "open"),
+      labels,
+      created_at: String(raw.created_at || ""),
+      updated_at: String(raw.updated_at || ""),
+      comments_count: Number(raw.comments || 0),
+      ...meta,
+      claimability: "unclaimed",
+      body_preview: body.replace(/\s+/g, " ").trim().slice(0, 220)
+    });
+  }
+
+  await saveTriageToIndexedDB(parsed.owner, parsed.repo, items);
+  return items;
+}
+
+export async function investigateIssue(
+  repoUrl: string,
+  issueNumber: number,
+  options?: {
+    localRepoPath?: string;
+    githubToken?: string;
+    sampleMode?: boolean;
+    cachedIssue?: IssueTriageItem;
+  }
+): Promise<IssueInvestigationReport> {
+  if (options?.sampleMode) {
+    return getSampleInvestigationReport(issueNumber);
+  }
+
+  const token = getBrowserGitHubToken(options?.githubToken);
+  const engineOnline = await probePythonEngineHealth(1000);
+  if (engineOnline) {
+    const pyReport = await postPythonEngine<IssueInvestigationReport>(
+      `/issues/${issueNumber}/investigate`,
+      {
+        repo_url: repoUrl,
+        local_repo_path: options?.localRepoPath ?? null,
+        github_token: token ?? null
+      },
+      15000
+    );
+    if (pyReport) return pyReport;
+  }
+
+  const parsed = parseGitHubOwnerRepo(repoUrl);
+  if (!parsed) {
+    throw new Error("Invalid GitHub repository URL.");
+  }
+
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json"
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const issueRes = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/issues/${issueNumber}`,
+    { headers }
+  );
+  if (issueRes.status === 403 || issueRes.status === 429) {
+    throw new GitHubTriageRateLimitError(
+      "GitHub API rate limit exceeded while loading issue details. Add an optional GitHub PAT in Settings."
+    );
+  }
+  if (!issueRes.ok) {
+    throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${issueRes.status}).`);
+  }
+  const rawIssue = await issueRes.json();
+  const labels: string[] = Array.isArray(rawIssue.labels)
+    ? rawIssue.labels.map((l: any) => (typeof l === "string" ? l : l?.name)).filter(Boolean)
+    : [];
+  const title = String(rawIssue.title || options?.cachedIssue?.title || "");
+  const body = String(rawIssue.body || "");
+  const meta = classifyIssue(labels, title, body);
+  const extractedTraceback = extractTracebackFromMarkdown(body);
+
+  const issueItem: IssueTriageItem = {
+    number: Number(rawIssue.number || issueNumber),
+    title,
+    html_url: String(rawIssue.html_url || ""),
+    state: String(rawIssue.state || "open"),
+    labels,
+    created_at: String(rawIssue.created_at || ""),
+    updated_at: String(rawIssue.updated_at || ""),
+    comments_count: Number(rawIssue.comments || 0),
+    ...meta,
+    claimability: "unclaimed",
+    body_preview: body.replace(/\s+/g, " ").trim().slice(0, 220)
+  };
+
+  // Lazy linked PRs + review comments fetch
+  const linkedPrs: LinkedPRSummary[] = [];
+  try {
+    const searchRes = await fetch(
+      `https://api.github.com/search/issues?q=repo:${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}+type:pr+${issueNumber}&per_page=5`,
+      { headers }
+    );
+    if (searchRes.ok) {
+      const searchData = await searchRes.json();
+      const prItems = Array.isArray(searchData?.items) ? searchData.items : [];
+      const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+
+      for (let i = 0; i < Math.min(prItems.length, 5); i++) {
+        const pr = prItems[i];
+        if (!pr || typeof pr !== "object") continue;
+        const prUpdated = String(pr.updated_at || "");
+        const updatedMs = Date.parse(prUpdated);
+        const isStale =
+          pr.state === "open" && !Number.isNaN(updatedMs) && Date.now() - updatedMs > fourteenDaysMs;
+
+        const reviewComments: ReviewCommentInsight[] = [];
+        if (i < 2) {
+          try {
+            const cRes = await fetch(
+              `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/pulls/${pr.number}/comments?per_page=10`,
+              { headers }
+            );
+            if (cRes.ok) {
+              const rawComments = await cRes.json();
+              if (Array.isArray(rawComments)) {
+                for (const c of rawComments) {
+                  reviewComments.push({
+                    author: String(c?.user?.login || "reviewer"),
+                    body: String(c?.body || ""),
+                    path: c?.path ? String(c.path) : null,
+                    created_at: String(c?.created_at || ""),
+                    html_url: String(c?.html_url || "")
+                  });
+                }
+              }
+            }
+          } catch {
+            // Optional review comment fetch
+          }
+        }
+
+        linkedPrs.push({
+          number: Number(pr.number),
+          title: String(pr.title || ""),
+          state: String(pr.state || "open"),
+          html_url: String(pr.html_url || ""),
+          author: String(pr?.user?.login || "unknown"),
+          updated_at: prUpdated,
+          is_stale: isStale,
+          review_comments: reviewComments
+        });
+      }
+    }
+  } catch {
+    // Non-fatal if PR search fails
+  }
+
+  const openPrs = linkedPrs.filter((p) => p.state === "open");
+  if (openPrs.some((p) => !p.is_stale)) {
+    issueItem.claimability = "active_pr";
+  } else if (openPrs.length > 0) {
+    issueItem.claimability = "stale_pr";
+  }
+
+  const prDraft =
+    `## Summary\nFixes #${issueItem.number}\n\n` +
+    `Addresses **${issueItem.title}** (\`severity: ${issueItem.severity}\`, \`difficulty: ${issueItem.difficulty}\`).\n\n` +
+    `### Prior PR Context\n` +
+    (linkedPrs.length > 0
+      ? linkedPrs
+          .map((p) => `- #${p.number} (${p.state}${p.is_stale ? ", stale >14d" : ""}): ${p.title}`)
+          .join("\n")
+      : "- No prior linked PRs detected.") +
+    `\n\n### Regression Test Checklist\n- [ ] Add unit test reproducing #${issueItem.number}\n- [ ] Verify lint, typecheck, and test suite pass`;
+
+  return {
+    issue: issueItem,
+    extracted_traceback: extractedTraceback,
+    mapped_frames: [],
+    linked_prs: linkedPrs,
+    pr_draft_markdown: prDraft
+  };
 }

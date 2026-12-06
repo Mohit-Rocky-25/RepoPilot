@@ -24,6 +24,8 @@ export interface ActiveInvestigation {
   createdAt: string;
 }
 
+export type UserIntent = "contributor" | "bug_hunter" | "architecture";
+
 export interface AuthStatus {
   authenticated: boolean;
   user?: string;
@@ -50,6 +52,8 @@ interface RepositoryContextType {
   setRateLimit: React.Dispatch<React.SetStateAction<{ remaining: number; limit: number }>>;
   authStatus: AuthStatus;
   refreshRateLimit: () => Promise<void>;
+  userIntent: UserIntent;
+  setUserIntent: (intent: UserIntent) => void;
 }
 
 const RepositoryContext = createContext<RepositoryContextType | undefined>(undefined);
@@ -76,6 +80,7 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   });
 
   const [activeInvestigation, setActiveInvestigationState] = useState<ActiveInvestigation | null>(null);
+  const [userIntent, setUserIntentState] = useState<UserIntent>("contributor");
 
   const refreshRateLimit = useCallback(async () => {
     setAuthStatus((prev) => ({ ...prev, checking: true, error: undefined }));
@@ -133,6 +138,11 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (storedAi) {
         setAiConfig(JSON.parse(storedAi));
       }
+
+      const storedIntent = localStorage.getItem("REPOPILOT_USER_INTENT") as UserIntent | null;
+      if (storedIntent === "contributor" || storedIntent === "bug_hunter" || storedIntent === "architecture") {
+        setUserIntentState(storedIntent);
+      }
     } catch (e) {
       console.warn("Could not load from localStorage:", e);
     }
@@ -171,6 +181,13 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       treeTruncated
     });
   }, [currentRepo, files, treeTruncated]);
+
+  const setUserIntent = (intent: UserIntent) => {
+    setUserIntentState(intent);
+    try {
+      localStorage.setItem("REPOPILOT_USER_INTENT", intent);
+    } catch {}
+  };
 
   const setActiveInvestigation = (inv: ActiveInvestigation | null) => {
     setActiveInvestigationState(inv);
@@ -233,7 +250,9 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         rateLimit,
         setRateLimit,
         authStatus,
-        refreshRateLimit
+        refreshRateLimit,
+        userIntent,
+        setUserIntent
       }}
     >
       {children}

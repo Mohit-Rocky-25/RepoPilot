@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from pathlib import Path
 
 import typer
@@ -10,9 +12,13 @@ from rich.console import Console
 from rich.table import Table
 
 from repopilot.cst_patcher import patch_function_in_file
+from repopilot.issue_triage import fetch_triage_issues
+from repopilot.mcp_server import run_mcp_server
+from repopilot.patch_verifier import verify_patch
 from repopilot.polyglot_indexer import index_directory
 from repopilot.search_engine import RepoSearchEngine
 from repopilot.trace_mapper import map_traceback_to_symbols
+from repopilot.workspace_ingestor import ingest_workspace
 
 app = typer.Typer(
     name="repopilot",
@@ -107,6 +113,83 @@ def patch_cmd(
         console.print(f"[red]Patch rejected:[/red] {result.error}")
         raise typer.Exit(code=1)
     typer.echo(result.unified_diff)
+
+
+@app.command("triage")
+def triage_cmd(
+    repo: str = typer.Argument(..., help="GitHub repository URL or owner/repo shorthand."),
+    difficulty: str | None = typer.Option(
+        None, "--difficulty", help="Filter by beginner, intermediate, or advanced."
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Emit JSON output."),
+) -> None:
+    """Fetch and categorize open GitHub issues for contributor and GSoC triage."""
+    items = asyncio.run(fetch_triage_issues(repo))
+    if difficulty:
+        target = difficulty.strip().lower()
+        items = [item for item in items if item.difficulty == target]
+
+    if json_output:
+        typer.echo(json.dumps([item.model_dump() for item in items], indent=2))
+        return
+
+    if not items:
+        console.print("[yellow]No matching open issues found.[/yellow]")
+        return
+
+    table = Table(title=f"Issue Triage: {repo}")
+    table.add_column("#", justify="right", style="cyan")
+    table.add_column("Severity", style="red")
+    table.add_column("Difficulty", style="green")
+    table.add_column("Traceback", justify="center")
+    table.add_column("Title")
+    for item in items:
+        table.add_row(
+            str(item.number),
+            item.severity,
+            item.difficulty,
+            "yes" if item.has_traceback else "-",
+            item.title[:60],
+        )
+    console.print(table)
+
+
+@app.command("mcp")
+def mcp_cmd() -> None:
+    """Start the RepoPilot FastMCP server over stdio transport."""
+    run_mcp_server()
+
+
+@app.command("clone-index")
+def clone_index_cmd(
+    source: str = typer.Argument(
+        ..., help="Local directory path or https://github.com/owner/repo URL."
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Emit JSON output."),
+) -> None:
+    """Ingest a local directory or shallow-clone a public GitHub repo and index it."""
+    res = ingest_workspace(source)
+    if json_output:
+        typer.echo(res.model_dump_json(indent=2))
+        return
+    console.print(
+        f"[bold green]Ingested:[/bold green] {res.workspace_path} "
+        f"(cloned={res.is_cloned}, files={res.summary.file_count}, "
+        f"symbols={res.summary.symbol_count})"
+    )
+
+
+@app.command("verify-patch")
+def verify_patch_cmd(
+    repo: Path = typer.Argument(..., exists=True, file_okay=False, resolve_path=True),
+    diff: Path = typer.Option(..., "--diff", exists=True, dir_okay=False),
+) -> None:
+    """Apply a unified diff in an isolated temporary git worktree and run tests."""
+    diff_text = diff.read_text(encoding="utf-8")
+    res = verify_patch(repo, diff_text)
+    typer.echo(res.model_dump_json(indent=2))
+    if not (res.applied_cleanly and res.tests_passed):
+        raise typer.Exit(code=1)
 
 
 @app.command("serve")

@@ -31,7 +31,7 @@ import {
   X
 } from "lucide-react";
 import { useWorkspace } from "@/context/WorkspaceContext";
-import { useRepository } from "@/context/RepositoryContext";
+import { useRepository, type UserIntent } from "@/context/RepositoryContext";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -43,7 +43,7 @@ export const dynamic = "force-dynamic";
 
 export default function WorkplacePage() {
   const router = useRouter();
-  const { currentRepo } = useRepository();
+  const { currentRepo, files, userIntent, setUserIntent } = useRepository();
   const {
     snapshots,
     loading,
@@ -249,6 +249,124 @@ export default function WorkplacePage() {
           </div>
         )}
       </div>
+
+      {/* Intent-First Guided Onboarding Card */}
+      <Card className="p-4 sm:p-5 border-theme-border bg-theme-surface">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+          <div>
+            <div className="text-[11px] font-mono uppercase tracking-wider text-theme-purple font-semibold">
+              Intent-First Guided Onboarding
+            </div>
+            <h2 className="text-base font-bold text-theme-text mt-0.5">
+              Choose your workflow focus{currentRepo ? ` for ${currentRepo.fullName}` : ""}
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "contributor", label: "First-Time Contributor" },
+                { id: "bug_hunter", label: "Bug Hunter" },
+                { id: "architecture", label: "Architecture Review" }
+              ] as { id: UserIntent; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setUserIntent(opt.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono border transition-colors cursor-pointer ${
+                  userIntent === opt.id
+                    ? "bg-theme-purple/15 text-theme-purple border-theme-purple/40 font-semibold"
+                    : "bg-theme-surface-alt text-theme-text-muted border-theme-border hover:text-theme-text"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {userIntent === "contributor" && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border">
+              <div className="font-mono font-semibold text-theme-text mb-1">1. Project Guides</div>
+              <p className="text-theme-text-muted leading-relaxed">
+                {files.some((f) => f.path.toLowerCase().includes("contributing"))
+                  ? "Detected CONTRIBUTING.md in repository. Read setup & PR conventions before coding."
+                  : "Check README.md and docs in Explorer to understand repository setup."}
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border">
+              <div className="font-mono font-semibold text-theme-text mb-1">2. Local Test Runner</div>
+              <p className="text-theme-text-muted leading-relaxed">
+                Run <code className="text-theme-blue">pytest</code> or <code className="text-theme-blue">npm test</code> locally, or verify diffs via <code className="text-theme-blue">repopilot verify-patch</code>.
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border flex flex-col justify-between gap-2">
+              <div>
+                <div className="font-mono font-semibold text-theme-text mb-1">3. Claimable Issues</div>
+                <p className="text-theme-text-muted">Start with Beginner &amp; Unclaimed issues.</p>
+              </div>
+              <Link href="/debugging" className="text-theme-blue font-mono hover:underline inline-flex items-center gap-1">
+                Open Beginner Triage <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {userIntent === "bug_hunter" && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border">
+              <div className="font-mono font-semibold text-theme-text mb-1">1. Critical &amp; Traceback Filter</div>
+              <p className="text-theme-text-muted leading-relaxed">
+                Debug &amp; Patch automatically prioritizes Critical bugs and issues containing embedded Python/Node stack traces.
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border">
+              <div className="font-mono font-semibold text-theme-text mb-1">2. AST Frame Mapping</div>
+              <p className="text-theme-text-muted leading-relaxed">
+                Click any issue to map traceback frames directly to exact enclosing functions via <code className="text-theme-blue">trace_mapper.py</code>.
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border flex flex-col justify-between gap-2">
+              <div>
+                <div className="font-mono font-semibold text-theme-text mb-1">3. Jump to Bug Triage</div>
+                <p className="text-theme-text-muted">Inspect linked PRs and maintainer review feedback.</p>
+              </div>
+              <Link href="/debugging" className="text-theme-blue font-mono hover:underline inline-flex items-center gap-1">
+                Launch Bug Hunter View <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {userIntent === "architecture" && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border">
+              <div className="font-mono font-semibold text-theme-text mb-1">1. Manifest &amp; Entry Points</div>
+              <p className="text-theme-text-muted leading-relaxed">
+                {files.length > 0
+                  ? `Indexed ${files.length} files. Inspect package.json, pyproject.toml, and core entry modules.`
+                  : "Load a repository to inspect manifests, entry points, and module boundaries."}
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border">
+              <div className="font-mono font-semibold text-theme-text mb-1">2. Dependency &amp; Call Graph</div>
+              <p className="text-theme-text-muted leading-relaxed">
+                Trace top call-graph hubs and cross-file imports across TypeScript, Python, Go, and Rust.
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border flex flex-col justify-between gap-2">
+              <div>
+                <div className="font-mono font-semibold text-theme-text mb-1">3. Interactive Topology</div>
+                <p className="text-theme-text-muted">Explore module roles and dependency edges.</p>
+              </div>
+              <Link href="/architecture" className="text-theme-blue font-mono hover:underline inline-flex items-center gap-1">
+                Open Architecture Map <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+          </div>
+        )}
+      </Card>
 
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

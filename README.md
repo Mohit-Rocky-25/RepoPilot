@@ -351,8 +351,14 @@ Next.js 14 Web UI (src/app)
 ```bash
 cd python-engine && pip install -e ".[dev]"
 repopilot index ..
+repopilot triage vercel/swr --difficulty beginner
 repopilot serve --port 8000
 ```
+
+### Automated Issue Triage, Auto-Traceback Mapping & PR Review Intelligence
+- **Web UI (`/debugging`)**: Automatically fetches the top 30 open issues in a single API call (with 10-minute `IndexedDB` caching), classifies each by **Severity** (`critical` / `medium` / `low`), **Contributor Difficulty** (`beginner` / `intermediate` / `advanced`), and **Claimability** (`unclaimed` / `stale_pr` >14d / `active_pr`), extracts embedded Python/Node tracebacks, lazily fetches linked PRs and maintainer review comments on click, and exports a one-click **GSoC PR Draft** (`Fixes #<number>`).
+- **CLI**: `repopilot triage <owner/repo> [--difficulty beginner|intermediate|advanced] [--json]`
+- **FastAPI**: `POST /issues/triage` and `POST /issues/{issue_number}/investigate`
 
 ### 3-Command Quickstart: Web UI
 
@@ -608,7 +614,44 @@ Only verified upcoming enhancements are listed below:
 
 ---
 
-## 17. License & Attribution
+## 17. Python Engine, MCP Server & Measured Benchmarks
+
+RepoPilot includes a local Python AST/CST & Hybrid Search engine (`python-engine/`) with zero paid API dependencies:
+
+### Local CLI & FastAPI Capabilities
+- **MCP Server (`repopilot mcp`)**: Exposes `index_repository`, `hybrid_search`, `map_traceback`, `triage_github_issues`, `investigate_github_issue`, and `generate_cst_patch` over `stdio`.
+- **Local & Shallow-Clone Ingestion (`repopilot clone-index <path-or-url>`)**: Ingests local folders or shallow-clones public `https://github.com/<owner>/<repo>` URLs (`--depth 1 --single-branch`) with SSRF, symlink-escape, and 1 MB binary guards (`POST /workspace/ingest`).
+- **Hybrid Retrieval (SQLite FTS5 + Vector Embeddings + RRF)**: Combines sparse BM25 (`FTS5`) and dense 128-dim identifier/trigram vectors via Reciprocal Rank Fusion (`k=60`) (`POST /search/hybrid`).
+- **Isolated Worktree Patch Verification (`repopilot verify-patch <repo> --diff <patch>`)**: Applies candidate diffs inside a temporary `git worktree` and runs `pytest` or `npm test` without mutating your working tree (`POST /patch/verify`).
+
+### IDE MCP Configuration (`mcpServers`)
+
+Add RepoPilot to Cursor, VS Code, Claude Desktop, or Antigravity IDE:
+
+```json
+{
+  "mcpServers": {
+    "repopilot": {
+      "command": "repopilot",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Measured Benchmarks ([`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md))
+
+| Benchmark | Measured Result | Sample |
+| --- | --- | --- |
+| **Citation Grounding Precision** | **100.0%** (Recall: 100.0%, Hallucination Rejection: 100.0%) | Controlled Deterministic Suite (20 claims: 10 grounded, 10 hallucinated) |
+| **Traceback-to-Root-Cause Recall@1** | **100.0%** (15/15 exact enclosing symbols) | Controlled Deterministic Suite (15 multi-frame tracebacks) |
+| **Indexing Latency (RepoPilot Engine)** | **1589.39 ms** (14 files, 136 symbols, 1.84 MiB peak) | `python-engine/src/repopilot` |
+| **Indexing Latency (500-File Polyglot Repo)** | **4335.39 ms** (500 files, 700 symbols, 2.08 MiB peak) | Python / TS / Go / Rust |
+| **Failure-Mode Resilience** | **5/5 PASS** | SSRF, 429, >1MB binary, bad syntax, offline Ollama |
+
+---
+
+## 18. License & Attribution
 
 Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for full details.
 

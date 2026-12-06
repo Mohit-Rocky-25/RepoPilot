@@ -146,3 +146,6 @@ def map_traceback_to_symbols(
             )
         )
     return mapped
+
+
+map_traceback_to_ast = map_traceback_to_symbols

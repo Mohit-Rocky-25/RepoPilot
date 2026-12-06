@@ -44,5 +44,7 @@ __pycache__/
 .coverage
 *.egg-info/
 *.db
+*.db-*
 *.sqlite
+*.sqlite-*
 
