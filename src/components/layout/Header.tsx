@@ -211,9 +211,9 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* DESKTOP VIEW: Navigation Directions, Back/Home buttons & Repository Context */}
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
           {/* Navigation Direction Controls: Back & Home */}
-          <div className="flex items-center gap-1.5 pr-2.5 border-r border-theme-border">
+          <div className="flex items-center gap-1.5 pr-2 border-r border-theme-border shrink-0">
             <button
               onClick={() => {
                 if (typeof window !== "undefined" && window.history.length > 1) {
@@ -244,7 +244,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Direction Route Breadcrumbs */}
-          <div className="hidden lg:flex items-center gap-1.5 text-xs font-mono text-theme-text-subtle">
+          <div className="hidden 2xl:flex items-center gap-1.5 text-xs font-mono text-theme-text-subtle shrink-0">
             <Link href="/" className="hover:text-theme-text transition-colors">
               RepoPilot
             </Link>
@@ -256,10 +256,9 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Current Repository Context */}
           {currentRepo ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-theme-text-subtle font-mono hidden md:inline">Repo:</span>
-              <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-theme-surface-alt border border-theme-border text-xs font-mono shadow-xs">
-                <span className="text-theme-text font-semibold">
+            <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-surface-alt border border-theme-border text-xs font-mono shadow-xs min-w-0 max-w-full">
+                <span className="text-theme-text font-semibold truncate max-w-[140px] xl:max-w-[220px]">
                   {currentRepo.owner}/{currentRepo.repo}
                 </span>
                 {currentRepo.isLocal ? (
@@ -282,7 +281,7 @@ export const Header: React.FC<HeaderProps> = ({
                     )}
                     {currentRepo.ownership && (
                       <span
-                        className={`hidden md:inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                        className={`hidden xl:inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded text-[10px] font-mono border shrink-0 ${
                           currentRepo.ownership.isOwner
                             ? "bg-theme-green-surface text-theme-green border-theme-green/30"
                             : currentRepo.ownership.accessLevel === "write"
@@ -328,15 +327,25 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Global Actions: Google Login / User Profile, Theme Switcher & Status Badges */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-2">
+          {/* My Workplace & Drafts Link (Always visible on tablet/desktop) */}
+          <Link
+            href="/workplace"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-theme-blue/10 hover:bg-theme-blue/20 border border-theme-blue/30 text-xs font-mono transition-colors text-theme-blue font-semibold shrink-0"
+            title="View saved workplace drafts & history"
+          >
+            <FolderArchive className="w-3.5 h-3.5 shrink-0" />
+            <span>Workplace</span>
+          </Link>
+
           {/* Stylish Google User Nav & Login Button */}
           <GoogleUserNav size="md" />
 
           {/* Theme Switcher Segmented Control (Always reachable on mobile & desktop) */}
           <ThemeSwitcher size="sm" />
 
-          {/* Local AI Status Pill (Desktop/Tablet) */}
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono">
+          {/* Local AI Status Pill (Wide Desktop) */}
+          <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono shrink-0">
             <span
               className={`w-2 h-2 rounded-full ${
                 aiStatus === "ready"
@@ -346,7 +355,6 @@ export const Header: React.FC<HeaderProps> = ({
                   : "bg-theme-text-subtle"
               }`}
             />
-            <span className="text-theme-text-subtle">Local AI:</span>
             <span
               className={
                 aiStatus === "ready"
@@ -354,34 +362,24 @@ export const Header: React.FC<HeaderProps> = ({
                   : "text-theme-text-muted font-medium"
               }
             >
-              {aiStatus === "ready" ? "Ollama Online" : "Deterministic"}
+              {aiStatus === "ready" ? "Ollama" : "Deterministic"}
             </span>
           </div>
 
           {pythonEngineConnected && (
             <div
-              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-green-surface border border-theme-green/30 text-[11px] font-mono text-theme-green-text"
+              className="hidden 2xl:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-theme-green-surface border border-theme-green/30 text-[11px] font-mono text-theme-green-text shrink-0"
               title="Local Python AST / Tree-sitter / SQLite FTS5 / LibCST backend is online"
             >
               <span className="w-2 h-2 rounded-full bg-theme-green" />
-              <span className="font-medium">Python AST/LibCST Engine: Connected</span>
+              <span className="font-medium">Python Engine</span>
             </div>
           )}
 
-          {/* My Workplace & Drafts Link (Desktop/Tablet) */}
-          <Link
-            href="/workplace"
-            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-theme-surface-alt hover:bg-theme-surface border border-theme-border text-xs font-mono transition-colors text-theme-text-muted hover:text-theme-text"
-            title="View saved workplace drafts & history"
-          >
-            <FolderArchive className="w-3.5 h-3.5 text-theme-blue" />
-            <span>Workplace</span>
-          </Link>
-
-          {/* GitHub API Rate Limit & Auth status (Desktop/Tablet) */}
+          {/* GitHub API Rate Limit & Auth status (Wide Desktop) */}
           <Link
             href="/settings"
-            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-surface-alt hover:bg-theme-surface border border-theme-border text-[11px] font-mono transition-colors text-theme-text-muted hover:text-theme-text"
+            className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-theme-surface-alt hover:bg-theme-surface border border-theme-border text-[11px] font-mono transition-colors text-theme-text-muted hover:text-theme-text shrink-0"
             title={
               authStatus?.authenticated
                 ? `Authenticated via GitHub Token as @${authStatus.user || "user"} (5,000 req/hr quota). Click to manage settings.`

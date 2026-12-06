@@ -86,34 +86,26 @@ export default function HomePage() {
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[360px] bg-theme-blue/5 blur-[120px] pointer-events-none rounded-full" />
 
         <div className="max-w-5xl mx-auto text-center space-y-6 relative z-10">
-          {/* Badge with Google/GDG signature 4-dot motif & Landing Page Theme Switcher */}
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-theme-surface border border-theme-border text-theme-text text-xs font-mono shadow-xs">
+          {/* Clean Product Badge */}
+          <div className="flex items-center justify-center">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-theme-surface border border-theme-border text-theme-text text-xs font-mono shadow-xs">
               <RepoPilotLogo size={16} variant="mark" withGlow />
-              <span className="font-semibold text-theme-text">RepoPilot v1.0</span>
-              <span className="text-theme-border">|</span>
-              <span className="text-theme-text-muted">Evidence-First Codebase Intelligence</span>
-            </div>
-
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-theme-surface border border-theme-border text-xs font-mono shadow-xs">
-              <span className="text-[11px] text-theme-text-muted font-medium">Theme:</span>
-              <ThemeSwitcher size="sm" showLabels />
+              <span className="font-semibold text-theme-text">RepoPilot</span>
+              <span className="text-theme-border">·</span>
+              <span className="text-theme-text-muted">Open-Source Codebase Explorer &amp; Debugger</span>
             </div>
           </div>
 
           {/* Editorial Headline */}
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-theme-text leading-[1.08] max-w-4xl mx-auto">
-            Understand any codebase.
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-theme-text leading-[1.1] max-w-3xl mx-auto">
+            Understand any repo in minutes.
             <br />
-            <span className="text-theme-blue">Trace the evidence.</span>
-            <br />
-            Find the fix.
+            <span className="text-theme-blue">Trace real code, not guesses.</span>
           </h1>
 
-          {/* Subtitle */}
-          <p className="text-base sm:text-lg md:text-xl text-theme-text-muted max-w-2xl mx-auto leading-relaxed font-normal">
-            A developer platform for contributors and software engineers.
-            Explore unfamiliar architectures, search symbols deterministically, and investigate bugs with evidence-backed local AI — with zero mandatory cloud API costs.
+          {/* Clear 1-Sentence Value Proposition */}
+          <p className="text-base sm:text-lg text-theme-text-muted max-w-2xl mx-auto leading-relaxed font-normal">
+            Paste any GitHub repository link or open a local folder to browse files, visualize architecture, and debug stack traces with verified line citations — 100% free.
           </p>
 
           {/* Hero Repository Input Form */}
@@ -187,77 +179,39 @@ export default function HomePage() {
               </span>
             </div>
 
-            {/* Try an Example Quick-Launch Pills */}
-            <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-2">
-              <span className="text-[11px] font-mono text-theme-text-muted">Try an example:</span>
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRepoUrl("https://github.com/vercel/swr");
-                    router.push("/explore?owner=vercel&repo=swr");
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-[11px] font-mono text-theme-text transition-all cursor-pointer shadow-xs"
-                >
-                  ⚡ vercel/swr <span className="text-theme-blue font-semibold">(TS)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRepoUrl("https://github.com/pallets/flask");
-                    router.push("/explore?owner=pallets&repo=flask");
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-[11px] font-mono text-theme-text transition-all cursor-pointer shadow-xs"
-                >
-                  🐍 pallets/flask <span className="text-theme-warning-text font-semibold">(Py)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRepoUrl("https://github.com/gin-gonic/gin");
-                    router.push("/explore?owner=gin-gonic&repo=gin");
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-[11px] font-mono text-theme-text transition-all cursor-pointer shadow-xs"
-                >
-                  🚀 gin-gonic/gin <span className="text-theme-blue font-semibold">(Go)</span>
-                </button>
-                <Link
-                  href="/assistant?mode=sample"
-                  className="px-2.5 py-1 rounded-full bg-theme-surface-alt hover:bg-theme-surface border border-theme-border text-[11px] font-mono text-theme-text transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3 h-3 text-theme-warning-text" />
-                  <span>Sample Analysis</span>
-                  <span className="text-[9px] px-1 py-0.2 rounded bg-theme-blue/10 text-theme-blue">Pre-recorded</span>
-                </Link>
-                <Link
-                  href="/examples"
-                  className="px-2 py-1 rounded-full text-[11px] font-mono text-theme-blue hover:text-theme-blue-hover font-semibold transition-colors"
-                >
-                  All Examples →
-                </Link>
-              </div>
+            {/* Focused Quick-Launch & 3-Step Pathway */}
+            <div className="pt-4 flex flex-wrap items-center justify-center gap-3 text-xs font-mono">
+              <Link
+                href="/assistant?mode=sample"
+                className="px-3.5 py-2 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-theme-text transition-all shadow-xs inline-flex items-center gap-2"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-theme-blue" />
+                <span>Try Interactive Sample (vercel/swr)</span>
+              </Link>
+              <Link
+                href="/examples"
+                className="px-3 py-2 rounded-lg text-theme-blue hover:text-theme-blue-hover font-semibold transition-colors"
+              >
+                Browse Example Repos →
+              </Link>
             </div>
 
-            {/* Landing Page Theme Switcher Banner */}
-            <div className="pt-4 max-w-xl mx-auto">
-              <div className="p-3 bg-theme-surface border border-theme-border rounded-xl shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-center text-theme-blue shrink-0">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-theme-text font-mono flex items-center gap-1.5">
-                      <span>Experience & Theme</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-theme-blue-surface text-theme-blue font-semibold">Live</span>
-                    </div>
-                    <div className="text-[11px] text-theme-text-muted font-sans">
-                      Toggle Google Light (Default) or Obsidian Dark — saved directly to your device.
-                    </div>
-                  </div>
-                </div>
-                <div className="shrink-0">
-                  <ThemeSwitcher size="sm" showLabels />
-                </div>
+            {/* Clear 3-Step Pathway Strip */}
+            <div className="pt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+              <div className="p-3 rounded-xl bg-theme-surface border border-theme-border shadow-xs">
+                <div className="text-[11px] font-mono text-theme-blue font-semibold">STEP 1 · INGEST</div>
+                <div className="text-xs font-semibold text-theme-text mt-0.5">Paste any GitHub link</div>
+                <div className="text-[11px] text-theme-text-muted mt-0.5">HTTPS, SSH, /tree/branch, or local folder.</div>
+              </div>
+              <div className="p-3 rounded-xl bg-theme-surface border border-theme-border shadow-xs">
+                <div className="text-[11px] font-mono text-theme-green font-semibold">STEP 2 · EXPLORE</div>
+                <div className="text-xs font-semibold text-theme-text mt-0.5">Browse &amp; Map Architecture</div>
+                <div className="text-[11px] text-theme-text-muted mt-0.5">Read READMEs, symbols, and 2D/3D graphs.</div>
+              </div>
+              <div className="p-3 rounded-xl bg-theme-surface border border-theme-border shadow-xs">
+                <div className="text-[11px] font-mono text-theme-warning-text font-semibold">STEP 3 · DEBUG</div>
+                <div className="text-xs font-semibold text-theme-text mt-0.5">Trace Bugs &amp; Export Diffs</div>
+                <div className="text-[11px] text-theme-text-muted mt-0.5">Pinpoint crash lines with verified citations.</div>
               </div>
             </div>
           </div>

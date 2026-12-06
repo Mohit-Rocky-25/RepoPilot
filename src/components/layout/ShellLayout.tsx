@@ -102,6 +102,38 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             authStatus={authStatus}
           />
 
+          {/* Guided Workspace Pathway Bar */}
+          <nav
+            aria-label="Workspace workflow pathway"
+            className="hidden md:flex items-center gap-1.5 px-4 py-1.5 bg-theme-surface-alt/70 border-b border-theme-border text-[11px] font-mono overflow-x-auto shrink-0"
+          >
+            <span className="text-theme-text-subtle mr-1 shrink-0">Workflow:</span>
+            {[
+              { step: "1", label: "Explore Code", href: "/explore" },
+              { step: "2", label: "Architecture Map", href: "/architecture" },
+              { step: "3", label: "Code Assistant", href: "/assistant" },
+              { step: "4", label: "Debug & Patch", href: "/debugging" },
+              { step: "5", label: "My Workplace", href: "/workplace" }
+            ].map((item, idx) => {
+              const active = pathname === item.href;
+              return (
+                <React.Fragment key={item.href}>
+                  {idx > 0 && <span className="text-theme-border shrink-0">→</span>}
+                  <Link
+                    href={item.href}
+                    className={`px-2 py-0.5 rounded transition-colors shrink-0 ${
+                      active
+                        ? "bg-theme-blue/15 text-theme-blue font-semibold border border-theme-blue/30"
+                        : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface"
+                    }`}
+                  >
+                    {item.step}. {item.label}
+                  </Link>
+                </React.Fragment>
+              );
+            })}
+          </nav>
+
           {/* Dynamic Page Content */}
           <main className="flex-1 overflow-y-auto bg-theme-bg p-3 sm:p-4 md:p-6 lg:p-8 pb-20 md:pb-8">
             <div className="max-w-[1340px] mx-auto">
