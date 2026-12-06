@@ -783,7 +783,7 @@ export default function HomePage() {
 
             <Link
               href="/docs"
-              aria-label="Read RepoPilot Documentation"
+              aria-label="Read Documentation"
               className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-sm font-semibold text-theme-text shadow-xs transition-all"
             >
               Read Documentation
@@ -803,7 +803,7 @@ export default function HomePage() {
           <footer className="pt-12 text-xs font-mono text-theme-text-muted flex flex-wrap items-center justify-center gap-6 border-t border-theme-border">
             <Link
               href="/docs"
-              aria-label="Read RepoPilot Documentation"
+              aria-label="Documentation"
               className="text-theme-blue hover:underline font-medium"
             >
               Documentation
