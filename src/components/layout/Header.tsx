@@ -86,8 +86,14 @@ const getSectionDetails = (path: string) => {
       return { name: "Saved Workspaces", href: "/history" };
     case "docs":
       return { name: "Documentation", href: "/docs" };
+    case "examples":
+      return { name: "Examples", href: "/examples" };
+    case "forbidden":
+      return { name: "Access Restricted", href: "/forbidden" };
+    case "login":
+      return { name: "Sign In", href: "/login" };
     default:
-      return { name: segment.charAt(0).toUpperCase() + segment.slice(1), href: path };
+      return { name: "Not Found", href: "/" };
   }
 };
 

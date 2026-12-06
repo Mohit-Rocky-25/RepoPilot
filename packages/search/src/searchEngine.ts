@@ -85,14 +85,31 @@ export class SearchEngine {
   }): SearchResult[] {
     const { query, type = "all", pathPrefix, language, caseSensitive = false, limit = 30 } =
       queryObj;
+    const rawTrimmed = query.trim();
     const q = caseSensitive ? query : query.toLowerCase();
     const trimmed = q.trim();
     if (!trimmed) return [];
 
-    const queryTerms = trimmed
+    const rawSplitTerms = trimmed
       .split(/[\s_.-]+/)
       .map((t) => t.trim())
       .filter((t) => t.length > 0 && !STOP_WORDS.has(t));
+
+    // Also split camelCase / PascalCase queries (e.g. "useSWR" -> ["use", "swr"]) when case-insensitive
+    const camelExpandedTerms = caseSensitive
+      ? []
+      : splitIdentifier(rawTrimmed).filter(
+          (t) =>
+            t.length > 0 &&
+            t !== trimmed &&
+            t !== trimmed.replace(/[-_.]+/g, "") &&
+            !STOP_WORDS.has(t)
+        );
+
+    const queryTerms = Array.from(
+      new Set([...rawSplitTerms, ...(camelExpandedTerms.length > 1 ? camelExpandedTerms : [])])
+    );
+    const trimmedNoSep = trimmed.replace(/[-_.]+/g, "");
 
     const results: SearchResult[] = [];
 
@@ -110,7 +127,11 @@ export class SearchEngine {
       for (const file of eligibleFiles) {
         const target = caseSensitive ? file.path : file.path.toLowerCase();
         const fileName = target.split("/").pop() || "";
-        const pathTokens = splitIdentifier(fileName);
+        const baseNameNoExt = fileName.replace(/\.[^.]+$/, "");
+        const baseNameNoSep = baseNameNoExt.replace(/[-_.]+/g, "");
+        const pathTokens = Array.from(
+          new Set([...splitIdentifier(fileName), ...splitIdentifier(baseNameNoExt)])
+        );
 
         if (target.endsWith("/" + trimmed) || target === trimmed) {
           results.push({
@@ -120,13 +141,13 @@ export class SearchEngine {
             previewText: file.path,
             score: 100
           });
-        } else if (target.includes(trimmed)) {
+        } else if (target.includes(trimmed) || (trimmedNoSep.length >= 3 && baseNameNoSep === trimmedNoSep)) {
           results.push({
             filePath: file.path,
             lineNumber: 1,
             matchType: "path",
             previewText: file.path,
-            score: 75
+            score: baseNameNoSep === trimmedNoSep ? 85 : 75
           });
         } else if (queryTerms.length > 0) {
           const matched = queryTerms.filter(
@@ -214,9 +235,18 @@ export class SearchEngine {
       }
     }
 
-    // 3. Search Raw Text in fileContents (if available)
-    if ((type === "all" || type === "text") && this.corpus.fileContents) {
-      for (const [filePath, content] of this.corpus.fileContents.entries()) {
+    // 3. Search Raw Text in fileContents (or hydrated file.content entries)
+    if (type === "all" || type === "text") {
+      const contentEntries = new Map<string, string>(
+        this.corpus.fileContents ? this.corpus.fileContents.entries() : []
+      );
+      for (const file of eligibleFiles) {
+        if (file.content && !contentEntries.has(file.path)) {
+          contentEntries.set(file.path, file.content);
+        }
+      }
+
+      for (const [filePath, content] of contentEntries.entries()) {
         if (!eligibleFilePaths.has(filePath)) continue;
 
         const lines = content.split("\n");

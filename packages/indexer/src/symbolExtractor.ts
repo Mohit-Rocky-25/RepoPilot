@@ -111,11 +111,11 @@ export async function initTreeSitter(): Promise<boolean> {
 
   treeSitterInitPromise = (async () => {
     try {
-      // In browser environments, verify /tree-sitter.wasm is available before initializing
+      // In browser environments, verify /wasm/tree-sitter.wasm is available before initializing
       // to prevent Emscripten runtime abort crashes if wasm binary is not served.
       if (typeof window !== "undefined") {
         try {
-          const check = await fetch("/tree-sitter.wasm", { method: "HEAD" });
+          const check = await fetch("/wasm/tree-sitter.wasm", { method: "HEAD" });
           if (!check.ok) {
             setWasmState("fallback", null);
             return false;
@@ -131,7 +131,9 @@ export async function initTreeSitter(): Promise<boolean> {
       ParserConstructor = Parser;
 
       let locateFile: ((file: string) => string) | undefined;
-      if (typeof window === "undefined") {
+      if (typeof window !== "undefined") {
+        locateFile = (file: string) => `/wasm/${file}`;
+      } else {
         try {
           const path = await import("path");
           locateFile = (file: string) => {

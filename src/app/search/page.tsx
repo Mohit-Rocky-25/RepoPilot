@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import type { SearchResult } from "@repopilot/core";
 import { SearchEngine } from "@repopilot/search";
+import { extractSymbolsSync } from "@repopilot/indexer";
 import { probePythonEngineHealth, searchWithPythonEngine } from "@/lib/engineClient";
 
 function SearchContent() {
@@ -67,9 +68,19 @@ function SearchContent() {
       }
     }
 
+    const fileContents = new Map<string, string>();
+    const extractedSymbols = [];
+    for (const f of files) {
+      if (typeof f.content === "string" && f.content.length > 0) {
+        fileContents.set(f.path, f.content);
+        extractedSymbols.push(...extractSymbolsSync(f.path, f.content, f.language));
+      }
+    }
+
     const engine = new SearchEngine({
       files,
-      symbols: []
+      symbols: extractedSymbols,
+      fileContents
     });
 
     const matches = engine.search({

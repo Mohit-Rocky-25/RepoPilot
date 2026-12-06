@@ -58,12 +58,23 @@ export function getPythonEngineBaseUrl(): string {
   );
 }
 
+function shouldSkipLoopbackProbe(baseUrl: string): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location?.hostname || "";
+  const isLocalHost = host === "localhost" || host === "127.0.0.1" || host === "::1";
+  const targetsLoopback = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?/i.test(baseUrl);
+  return !isLocalHost && targetsLoopback;
+}
+
 export async function probePythonEngineHealth(timeoutMs = 1000): Promise<boolean> {
   if (typeof fetch === "undefined") return false;
+  const baseUrl = getPythonEngineBaseUrl();
+  if (shouldSkipLoopbackProbe(baseUrl)) return false;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`${getPythonEngineBaseUrl()}/health`, {
+    const res = await fetch(`${baseUrl}/health`, {
       method: "GET",
       signal: controller.signal
     });
@@ -83,10 +94,13 @@ async function postPythonEngine<T>(
   timeoutMs = 5000
 ): Promise<T | null> {
   if (typeof fetch === "undefined") return null;
+  const baseUrl = getPythonEngineBaseUrl();
+  if (shouldSkipLoopbackProbe(baseUrl)) return null;
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`${getPythonEngineBaseUrl()}${endpoint}`, {
+    const res = await fetch(`${baseUrl}${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
