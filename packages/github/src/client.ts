@@ -443,7 +443,8 @@ export class GitHubClient {
     owner: string,
     repo: string,
     commitSha: string,
-    path: string
+    path: string,
+    blobSha?: string
   ): Promise<string> {
     // 1. Check in-memory repository archive cache (Zero API Calls!)
     const repoCacheKey = `${owner}/${repo}@${commitSha}`;
@@ -507,7 +508,8 @@ export class GitHubClient {
 
     for (const testPath of uniquePaths) {
       try {
-        const apiUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(testPath)}?ref=${encodeURIComponent(commitSha)}`;
+        const encodedPath = testPath.split("/").map(encodeURIComponent).join("/");
+        const apiUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(commitSha)}`;
         const res = await this.fetchWithTimeout(apiUrl, { headers: this.getHeaders() }, 6000);
         this.updateRateLimit(res);
 
@@ -522,6 +524,29 @@ export class GitHubClient {
         }
       } catch {
         // Fall through to next path candidate
+      }
+    }
+
+    // 3. Fallback: Git Blobs API if a blob SHA was provided (or commitSha itself is a blob SHA)
+    const candidateBlobs = [blobSha, commitSha].filter(
+      (b): b is string => Boolean(b && /^[a-f0-9]{40}$/i.test(b.trim()))
+    );
+    for (const targetBlob of candidateBlobs) {
+      try {
+        const blobUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/blobs/${encodeURIComponent(targetBlob)}`;
+        const res = await this.fetchWithTimeout(blobUrl, { headers: this.getHeaders() }, 6000);
+        this.updateRateLimit(res);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.content && data.encoding === "base64") {
+            const decoded = Buffer.from(data.content, "base64").toString("utf-8");
+            const safeText = decoded.slice(0, 2 * 1024 * 1024);
+            gitHubCache.set(cacheKey, safeText, 600);
+            return safeText;
+          }
+        }
+      } catch {
+        // Continue
       }
     }
 

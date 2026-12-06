@@ -279,14 +279,19 @@ function ExploreContent() {
     setLoadingContent(true);
     try {
       const commitSha =
-        file.sha && file.sha.trim() !== ""
-          ? file.sha
-          : (currentRepo as any)?.selectedRevision || (currentRepo as any)?.commitSha || shaParam || "HEAD";
+        (currentRepo as any)?.selectedRevision ||
+        (currentRepo as any)?.commitSha ||
+        shaParam ||
+        currentRepo.defaultBranch ||
+        "HEAD";
+
+      const blobParam =
+        file.sha && file.sha.trim() !== "" ? `&blobSha=${encodeURIComponent(file.sha.trim())}` : "";
 
       const res = await clientFetch(
         `/api/github/file?owner=${encodeURIComponent(currentRepo.owner)}&repo=${encodeURIComponent(
           currentRepo.repo
-        )}&path=${encodeURIComponent(file.path)}&sha=${encodeURIComponent(commitSha)}`
+        )}&path=${encodeURIComponent(file.path)}&sha=${encodeURIComponent(commitSha)}${blobParam}`
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load file content");

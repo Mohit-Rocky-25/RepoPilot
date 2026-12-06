@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
     const owner = searchParams.get("owner");
     const repo = searchParams.get("repo");
     let sha = searchParams.get("sha")?.trim();
+    const blobSha = searchParams.get("blobSha")?.trim();
     const path = searchParams.get("path");
 
     // Default sha to HEAD if empty, missing, or literal undefined/null string
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    if (!validateGitRevision(sha)) {
+    if (!validateGitRevision(sha) || (blobSha && !validateGitRevision(blobSha))) {
       return NextResponse.json(
         { error: "Invalid git revision format." },
         { status: 400 }
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
 
     const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
     const client = new GitHubClient({ token });
-    const content = await client.fetchFileContent(owner, repo, sha, path);
+    const content = await client.fetchFileContent(owner, repo, sha, path, blobSha || undefined);
 
     return NextResponse.json({
       success: true,
