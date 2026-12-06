@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { FourDots } from "@/components/ui/signature/FourDots";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
+import { openCookieSettingsModal } from "@/lib/cookieConsent";
 
 interface NavItem {
   name: string;
@@ -180,10 +181,14 @@ export const Sidebar: React.FC = () => {
 
       {/* Footer Info / Signature Motif */}
       <div className="p-3 border-t border-theme-border bg-theme-surface text-xs text-theme-text-muted font-sans flex items-center justify-between">
-        <div className="flex items-center gap-2 font-medium">
+        <button
+          type="button"
+          onClick={openCookieSettingsModal}
+          className="flex items-center gap-2 font-medium hover:text-theme-blue transition-colors cursor-pointer"
+        >
           <FourDots size="xs" />
-          <span>Open Source</span>
-        </div>
+          <span>Cookie Settings</span>
+        </button>
         <span className="text-theme-green-text flex items-center gap-1.5 font-semibold">
           <span className="w-2 h-2 rounded-full bg-theme-green animate-pulse" />
           <span>Local Engine</span>

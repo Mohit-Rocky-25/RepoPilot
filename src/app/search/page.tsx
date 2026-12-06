@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
@@ -84,9 +84,14 @@ function SearchContent() {
     setIsSearching(false);
   };
 
+  const handleSearchRef = useRef(handleSearch);
+  handleSearchRef.current = handleSearch;
+  const initialQueryRef = useRef(initialQuery);
+  initialQueryRef.current = initialQuery;
+
   useEffect(() => {
-    if (initialQuery) {
-      handleSearch();
+    if (initialQueryRef.current) {
+      handleSearchRef.current();
     }
   }, [files]);
 

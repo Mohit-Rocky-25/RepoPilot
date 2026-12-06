@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   GitPullRequest,
@@ -22,11 +22,49 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { copyToClipboard } from "@/lib/clipboard";
+import { verifyUnifiedDiff, type DiffVerificationResult } from "@/lib/diffVerifier";
+import { buildRawGitHubUrl } from "@/lib/rawCdnFetcher";
 
 export default function PatchesPage() {
-  const { currentRepo, activeInvestigation, setActiveInvestigation, setIsImportModalOpen } = useRepository();
+  const { currentRepo, files, activeInvestigation, setActiveInvestigation, setIsImportModalOpen } = useRepository();
   const [copiedDiff, setCopiedDiff] = useState(false);
   const [copiedPR, setCopiedPR] = useState(false);
+  const [verification, setVerification] = useState<DiffVerificationResult | null>(null);
+
+  const candidate = activeInvestigation?.candidatePatch;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentRepo || !candidate?.diff || !candidate?.filePath) {
+      setVerification(null);
+      return;
+    }
+
+    const inMemory = files.find((f) => f.path === candidate.filePath)?.content;
+    if (typeof inMemory === "string") {
+      setVerification(verifyUnifiedDiff(inMemory, candidate.diff));
+      return;
+    }
+
+    const sha = currentRepo.selectedRevision || currentRepo.defaultBranch || "HEAD";
+    const rawUrl = buildRawGitHubUrl(currentRepo.owner, currentRepo.repo, sha, candidate.filePath);
+    fetch(rawUrl)
+      .then((res) => (res.ok ? res.text() : Promise.reject(new Error("Fetch failed"))))
+      .then((text) => {
+        if (!cancelled) {
+          setVerification(verifyUnifiedDiff(text, candidate.diff));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setVerification(verifyUnifiedDiff("", candidate.diff));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentRepo, files, candidate?.diff, candidate?.filePath]);
 
   const copyDiff = async (text: string) => {
     await copyToClipboard(text);
@@ -73,7 +111,6 @@ export default function PatchesPage() {
   }
 
   // Generate reproducible PR markdown draft if candidate patch exists
-  const candidate = activeInvestigation?.candidatePatch;
   const prDraft = activeInvestigation && candidate
     ? `### Summary of Changes
 This pull request addresses the runtime exception discovered during investigation:
@@ -198,11 +235,32 @@ ${activeInvestigation.suggestedTests?.map(t => `- [ ] ${t}`).join("\n") || "- [ 
                   <span>Open Source File</span>
                   <ExternalLink className="w-3 h-3" />
                 </Link>
-                <Badge variant="warning" size="sm">
-                  Candidate Diff
-                </Badge>
+                {verification?.status === "VERIFIED_CLEAN" ? (
+                  <Badge variant="success" size="sm">
+                    Patch Applies Cleanly (Strict SHA Match)
+                  </Badge>
+                ) : verification?.status === "FUZZY_MATCH" ? (
+                  <Badge variant="warning" size="sm">
+                    Offset Drift — Review Required
+                  </Badge>
+                ) : verification ? (
+                  <Badge variant="danger" size="sm">
+                    Hunk Mismatch — Do Not Apply
+                  </Badge>
+                ) : (
+                  <Badge variant="warning" size="sm">
+                    Verifying Diff...
+                  </Badge>
+                )}
               </div>
             </div>
+
+            {verification && verification.status !== "VERIFIED_CLEAN" && verification.errorReason && (
+              <div className="p-3 rounded-xl bg-theme-danger-surface border border-theme-red/30 text-theme-danger-text text-xs font-sans flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{verification.errorReason}</span>
+              </div>
+            )}
 
             <p className="text-xs text-theme-text-muted">
               {candidate.rationale}
@@ -273,13 +331,14 @@ ${activeInvestigation.suggestedTests?.map(t => `- [ ] ${t}`).join("\n") || "- [ 
                 </h2>
               </div>
               <Button
-                variant="primary"
+                variant={verification?.status === "VERIFIED_CLEAN" ? "primary" : "secondary"}
                 size="sm"
+                disabled={verification?.status === "HUNK_MISMATCH" || verification?.status === "INVALID_DIFF"}
                 className="w-full sm:w-auto"
                 icon={copiedPR ? <Check className="w-3.5 h-3.5 text-white" /> : <Copy className="w-3.5 h-3.5" />}
                 onClick={() => copyPRMarkdown(prDraft)}
               >
-                {copiedPR ? "Copied PR Draft!" : "Copy PR Markdown Draft"}
+                {copiedPR ? "Copied PR Draft!" : verification?.status === "VERIFIED_CLEAN" ? "Export PR Draft" : "Review Required Before Export"}
               </Button>
             </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { clientFetch } from "@/lib/api";
+import { diagnoseOllamaConnection, type OllamaDiagnosticResult } from "@/lib/ollamaDiagnostics";
 
 type ProviderMode = "ollama" | "openai-compatible" | "offline";
 
@@ -41,11 +42,8 @@ export default function AISettingsPage() {
   const [ollamaUrl, setOllamaUrl] = useState(aiConfig.baseUrl || "http://localhost:11434");
   const [ollamaModel, setOllamaModel] = useState(aiConfig.modelName || "qwen2.5-coder:1.5b");
   const [testingOllama, setTestingOllama] = useState(false);
-  const [ollamaStatus, setOllamaStatus] = useState<{
-    isAvailable: boolean;
-    models: string[];
-    error?: string;
-  } | null>(null);
+  const [ollamaDiag, setOllamaDiag] = useState<OllamaDiagnosticResult | null>(null);
+  const [corsTab, setCorsTab] = useState<"unix" | "powershell">("unix");
 
   // BYO Key states (sessionStorage ONLY)
   const [byoBaseUrl, setByoBaseUrl] = useState("https://api.openai.com/v1");
@@ -60,6 +58,17 @@ export default function AISettingsPage() {
 
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  const testOllama = useCallback(async () => {
+    setTestingOllama(true);
+    setOllamaDiag(null);
+    try {
+      const diag = await diagnoseOllamaConnection(ollamaUrl);
+      setOllamaDiag(diag);
+    } finally {
+      setTestingOllama(false);
+    }
+  }, [ollamaUrl]);
 
   // Load from sessionStorage on mount
   useEffect(() => {
@@ -77,31 +86,8 @@ export default function AISettingsPage() {
       if (savedModel) setByoModel(savedModel);
     } catch {}
 
-    testOllama();
-  }, []);
-
-  const testOllama = async () => {
-    setTestingOllama(true);
-    setOllamaStatus(null);
-    try {
-      const res = await fetch(`/api/ai/capabilities?ollamaUrl=${encodeURIComponent(ollamaUrl)}`);
-      const data = await res.json();
-      const ollamaData = data.providers?.ollama;
-      setOllamaStatus({
-        isAvailable: Boolean(ollamaData?.available),
-        models: ollamaData?.models || [],
-        error: ollamaData?.error
-      });
-    } catch {
-      setOllamaStatus({
-        isAvailable: false,
-        models: [],
-        error: "Could not reach local Ollama endpoint."
-      });
-    } finally {
-      setTestingOllama(false);
-    }
-  };
+    void testOllama();
+  }, [testOllama]);
 
   const testByoKey = async () => {
     if (!byoKey.trim()) {
@@ -225,7 +211,7 @@ export default function AISettingsPage() {
             <Badge variant="success" className="px-3 py-1 font-mono text-xs">
               AI: Your API Key
             </Badge>
-          ) : activeMode === "ollama" && ollamaStatus?.isAvailable ? (
+          ) : activeMode === "ollama" && ollamaDiag?.status === "connected" ? (
             <Badge variant="primary" className="px-3 py-1 font-mono text-xs">
               AI: Local Ollama
             </Badge>
@@ -583,7 +569,7 @@ export default function AISettingsPage() {
               </div>
             )}
 
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <Button
                 onClick={saveOllamaSettings}
                 disabled={testingOllama}
@@ -592,46 +578,116 @@ export default function AISettingsPage() {
                 className="gap-2"
               >
                 {testingOllama ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                Test & Save Settings
+                Test &amp; Save Settings
+              </Button>
+              <Button
+                onClick={testOllama}
+                disabled={testingOllama}
+                variant="secondary"
+                size="sm"
+                className="gap-2"
+              >
+                {testingOllama ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
+                Test Local Ollama Connection
               </Button>
             </div>
 
-            {/* Ollama Status */}
-            {ollamaStatus && (
+            {/* Ollama Diagnostics */}
+            {ollamaDiag && (
               <div
-                className={`p-3.5 rounded-lg border text-xs font-mono ${
-                  ollamaStatus.isAvailable
-                    ? "bg-linear-success/10 border-linear-success/30 text-theme-green"
+                className={`p-4 rounded-xl border text-xs font-sans ${
+                  ollamaDiag.status === "connected"
+                    ? "bg-theme-green-surface border-theme-green/30 text-theme-green-text"
+                    : ollamaDiag.status === "cors_blocked"
+                    ? "bg-theme-warning-surface border-theme-yellow/40 text-theme-warning-text"
                     : "bg-theme-surface-alt border-theme-border text-theme-text-muted"
                 }`}
               >
-                {ollamaStatus.isAvailable ? (
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 font-bold text-theme-green">
+                {ollamaDiag.status === "connected" && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2 font-bold">
                       <CheckCircle className="w-4 h-4 shrink-0" />
-                      <span>Connected to Ollama. Detected {ollamaStatus.models.length} local model(s).</span>
+                      <span>{ollamaDiag.message}</span>
                     </div>
+                    {ollamaDiag.models.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {ollamaDiag.models.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setOllamaModel(m)}
+                            className={`px-2.5 py-1 rounded-full font-mono text-[11px] border cursor-pointer ${
+                              ollamaModel === m
+                                ? "bg-theme-blue text-white border-theme-blue"
+                                : "bg-theme-surface text-theme-text border-theme-border hover:border-theme-blue"
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="space-y-2 text-theme-text-muted">
-                    <div className="flex items-center gap-2 text-theme-warning-text font-semibold">
+                )}
+
+                {ollamaDiag.status === "cors_blocked" && ollamaDiag.corsCommands && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2 font-bold">
                       <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>Ollama not detected at {ollamaUrl}</span>
+                      <span>{ollamaDiag.message}</span>
                     </div>
-                    <p className="text-[11px] leading-relaxed">
-                      On the public Vercel deployment, local Ollama is only reachable if you run the app locally.
-                      To run local inference on your computer, start Ollama:
-                    </p>
-                    <div className="flex items-center justify-between p-2 rounded bg-theme-surface-alt border border-theme-border font-mono text-xs">
-                      <code>ollama run {ollamaModel}</code>
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => copyCommand(`ollama run ${ollamaModel}`)}
-                        className="text-theme-text-muted hover:text-white"
+                        onClick={() => setCorsTab("unix")}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          corsTab === "unix"
+                            ? "bg-theme-surface text-theme-text border border-theme-border"
+                            : "text-theme-text-muted"
+                        }`}
+                      >
+                        macOS / Linux
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCorsTab("powershell")}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          corsTab === "powershell"
+                            ? "bg-theme-surface text-theme-text border border-theme-border"
+                            : "text-theme-text-muted"
+                        }`}
+                      >
+                        Windows PowerShell
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between p-2.5 rounded-lg bg-theme-surface border border-theme-border font-mono text-xs text-theme-text">
+                      <code>
+                        {corsTab === "unix" ? ollamaDiag.corsCommands.unix : ollamaDiag.corsCommands.powershell}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyCommand(
+                            corsTab === "unix"
+                              ? ollamaDiag.corsCommands!.unix
+                              : ollamaDiag.corsCommands!.powershell
+                          )
+                        }
+                        className="text-theme-text-muted hover:text-theme-text ml-2 shrink-0"
                       >
                         {copiedCmd ? <Check className="w-3.5 h-3.5 text-theme-green" /> : <Copy className="w-3.5 h-3.5" />}
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {ollamaDiag.status === "offline" && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 font-semibold text-theme-text">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-theme-warning-text" />
+                      <span>Ollama not detected at {ollamaUrl}</span>
+                    </div>
+                    <p className="leading-relaxed">{ollamaDiag.message}</p>
                   </div>
                 )}
               </div>

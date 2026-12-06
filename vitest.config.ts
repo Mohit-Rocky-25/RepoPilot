@@ -6,6 +6,11 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["tests/**/*.test.ts", "packages/**/*.test.ts"],
+    server: {
+      deps: {
+        inline: ["next-auth"]
+      }
+    },
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
@@ -20,6 +25,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "next/server": path.resolve(__dirname, "./node_modules/next/server.js"),
       "@": path.resolve(__dirname, "./src"),
       "@repopilot/core": path.resolve(__dirname, "./packages/core/src/index.ts"),
       "@repopilot/github": path.resolve(__dirname, "./packages/github/src/index.ts"),

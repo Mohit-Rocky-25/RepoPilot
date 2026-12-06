@@ -39,7 +39,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: https: blob:",
-      "connect-src 'self' https://api.github.com https://codeload.github.com http://localhost:11434 http://127.0.0.1:11434 https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://*.supabase.co https://va.vercel-scripts.com https://vitals.vercel-analytics.com",
+      "connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://codeload.github.com http://localhost:11434 http://127.0.0.1:11434 https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://va.vercel-scripts.com https://vitals.vercel-analytics.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self' https://accounts.google.com"

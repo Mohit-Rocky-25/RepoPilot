@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { GoogleUserNav } from "@/components/auth/GoogleUserNav";
-import type { GoogleUser } from "@/lib/googleAuth";
+import { useAuth } from "@/context/AuthContext";
 import type { WorkspaceSnapshot } from "@/lib/workspaceStore";
 
 export const dynamic = "force-dynamic";
@@ -55,8 +55,7 @@ export default function WorkplacePage() {
     refreshSnapshots
   } = useWorkspace();
 
-  const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
-  const [userLoading, setUserLoading] = useState(true);
+  const { user: googleUser, loading: userLoading, signInWithGoogle, signInWithGitHub } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -70,22 +69,6 @@ export default function WorkplacePage() {
   const [draftTags, setDraftTags] = useState("");
   const [savingDraft, setSavingDraft] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  // Fetch Google User
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const res = await fetch("/api/auth/google/session");
-        const data = await res.json();
-        setGoogleUser(data.user || null);
-      } catch {
-        setGoogleUser(null);
-      } finally {
-        setUserLoading(false);
-      }
-    };
-    fetchUser();
-  }, []);
 
   // Filter items
   const filteredItems = useMemo(() => {
@@ -240,12 +223,22 @@ export default function WorkplacePage() {
                 Sign in with Google to maintain your drafts and repository history across all devices.
               </span>
             </div>
-            <a
-              href="/api/auth/google/login?returnUrl=/workplace"
-              className="inline-flex items-center gap-1.5 font-medium text-theme-blue hover:underline whitespace-nowrap"
-            >
-              Connect Google Auth &rarr;
-            </a>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void signInWithGitHub("/workplace")}
+                className="inline-flex items-center gap-1.5 font-semibold text-theme-blue hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Sign in with GitHub &rarr;
+              </button>
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle("/workplace")}
+                className="inline-flex items-center gap-1.5 font-semibold text-theme-blue hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Sign in with Google &rarr;
+              </button>
+            </div>
           </div>
         )}
       </div>
