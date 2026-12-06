@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -59,6 +59,17 @@ export default function AISettingsPage() {
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
+  const testOllama = useCallback(async () => {
+    setTestingOllama(true);
+    setOllamaDiag(null);
+    try {
+      const diag = await diagnoseOllamaConnection(ollamaUrl);
+      setOllamaDiag(diag);
+    } finally {
+      setTestingOllama(false);
+    }
+  }, [ollamaUrl]);
+
   // Load from sessionStorage on mount
   useEffect(() => {
     try {
@@ -75,19 +86,8 @@ export default function AISettingsPage() {
       if (savedModel) setByoModel(savedModel);
     } catch {}
 
-    testOllama();
-  }, []);
-
-  const testOllama = async () => {
-    setTestingOllama(true);
-    setOllamaDiag(null);
-    try {
-      const diag = await diagnoseOllamaConnection(ollamaUrl);
-      setOllamaDiag(diag);
-    } finally {
-      setTestingOllama(false);
-    }
-  };
+    void testOllama();
+  }, [testOllama]);
 
   const testByoKey = async () => {
     if (!byoKey.trim()) {

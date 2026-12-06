@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, Suspense } from "react";
+import React, { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -224,6 +224,10 @@ function ExploreContent() {
   }, [files]);
 
   // Handle file selection from URL query param
+  const exploreStateRef = useRef({ initialLine, selectedFile, selectedDirectory });
+  exploreStateRef.current = { initialLine, selectedFile, selectedDirectory };
+  const handleFileSelectRef = useRef<(file: RepositoryFile) => Promise<void>>(async () => {});
+
   useEffect(() => {
     if (fileParam && files.length > 0) {
       const cleanParam = fileParam.trim();
@@ -233,21 +237,22 @@ function ExploreContent() {
         (cleanParam.toLowerCase().includes("readme") ? findReadmeFile(files) : undefined);
 
       if (targetFile) {
-        handleFileSelect(targetFile);
-        if (initialLine) {
-          setHighlightRange([initialLine, initialLine]);
+        void handleFileSelectRef.current(targetFile);
+        const line = exploreStateRef.current.initialLine;
+        if (line) {
+          setHighlightRange([line, line]);
         }
       }
-    } else if (dirParam && files.length > 0 && !selectedFile) {
+    } else if (dirParam && files.length > 0 && !exploreStateRef.current.selectedFile) {
       setSelectedDirectory(dirParam);
       setViewMode("directory");
-    } else if (files.length > 0 && !selectedFile && !selectedDirectory) {
+    } else if (files.length > 0 && !exploreStateRef.current.selectedFile && !exploreStateRef.current.selectedDirectory) {
       const readme = findReadmeFile(files);
       if (readme) {
-        handleFileSelect(readme);
+        void handleFileSelectRef.current(readme);
       } else {
         const firstCode = files.find((f) => !f.isBinary && f.type === "blob");
-        if (firstCode) handleFileSelect(firstCode);
+        if (firstCode) void handleFileSelectRef.current(firstCode);
       }
     }
   }, [fileParam, dirParam, files]);
@@ -305,6 +310,7 @@ function ExploreContent() {
       setLoadingContent(false);
     }
   };
+  handleFileSelectRef.current = handleFileSelect;
 
   const handleDirectorySelect = (dirPath: string) => {
     setSelectedDirectory(dirPath);

@@ -41,6 +41,7 @@ import { Input } from "@/components/ui/Input";
 import { FourDots, AccentCard } from "@/components/ui/signature";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { clientFetch } from "@/lib/api";
+import { openCookieSettingsModal } from "@/lib/cookieConsent";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +67,16 @@ export default function HomePage() {
       });
 
       const data = await res.json();
+      if (res.status === 403) {
+        if (data.code === "RATE_LIMIT") {
+          router.push("/forbidden?reason=rate_limit");
+          return;
+        }
+        if (data.code === "PRIVATE_REPO") {
+          router.push("/forbidden?reason=private_repo");
+          return;
+        }
+      }
       if (!res.ok) throw new Error(data.error || "Failed to import repository");
 
       saveRecentRepo(data.repository);
@@ -830,6 +841,14 @@ export default function HomePage() {
             <span>Zero Mandatory Cloud AI</span>
             <span>·</span>
             <span>Grounded In Pinned Commits</span>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={openCookieSettingsModal}
+              className="text-theme-blue hover:underline font-medium cursor-pointer"
+            >
+              Cookie Settings
+            </button>
             <span>·</span>
             <span>Independent Open-Source · Not affiliated with GitHub, Inc.</span>
           </footer>

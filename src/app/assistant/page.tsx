@@ -260,14 +260,17 @@ export default function AssistantPage() {
     };
   }, []);
 
+  const sampleInitRef = React.useRef({ currentRepo, setCurrentRepo, saveRecentRepo });
+  sampleInitRef.current = { currentRepo, setCurrentRepo, saveRecentRepo };
+
   React.useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get("mode") === "sample" || urlParams.get("sample") === "true") {
         setIsSampleMode(true);
-        if (!currentRepo) {
-          setCurrentRepo(SAMPLE_SWR_REPO);
-          saveRecentRepo(SAMPLE_SWR_REPO);
+        if (!sampleInitRef.current.currentRepo) {
+          sampleInitRef.current.setCurrentRepo(SAMPLE_SWR_REPO);
+          sampleInitRef.current.saveRecentRepo(SAMPLE_SWR_REPO);
         }
         setHistory((prev) =>
           prev.length === 0

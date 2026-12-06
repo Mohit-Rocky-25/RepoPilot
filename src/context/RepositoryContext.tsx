@@ -1,9 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import type { RepositoryReference, RepositoryFile, AIProviderConfiguration } from "@repopilot/core";
 import { clientFetch } from "@/lib/api";
 import { getIndexFromIndexedDB, saveIndexToIndexedDB } from "@/lib/browserIndexCache";
+import { canUseOptionalStorage } from "@/lib/cookieConsent";
 
 export interface ActiveInvestigation {
   id: string;
@@ -84,6 +85,8 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [activeInvestigation, setActiveInvestigationState] = useState<ActiveInvestigation | null>(null);
   const [userIntent, setUserIntentState] = useState<UserIntent>("contributor");
   const [loadedFromShaCache, setLoadedFromShaCache] = useState(false);
+  const currentRepoRef = useRef(currentRepo);
+  currentRepoRef.current = currentRepo;
 
   const refreshRateLimit = useCallback(async () => {
     setAuthStatus((prev) => ({ ...prev, checking: true, error: undefined }));
@@ -123,12 +126,14 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Load persisted active repo & history on mount, and refresh rate limit quota
   useEffect(() => {
     try {
-      const storedRecent = localStorage.getItem("REPOPILOT_RECENT_REPOS");
-      if (storedRecent) {
-        const parsed = JSON.parse(storedRecent);
-        setRecentRepos(parsed);
-        if (!currentRepo && parsed.length > 0) {
-          setCurrentRepo(parsed[0]);
+      if (canUseOptionalStorage()) {
+        const storedRecent = localStorage.getItem("REPOPILOT_RECENT_REPOS");
+        if (storedRecent) {
+          const parsed = JSON.parse(storedRecent);
+          setRecentRepos(parsed);
+          if (!currentRepoRef.current && parsed.length > 0) {
+            setCurrentRepo(parsed[0]);
+          }
         }
       }
 
@@ -155,7 +160,7 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Hydrate file tree from IndexedDB whenever currentRepo is active and files are empty
   useEffect(() => {
-    if (!currentRepo || files.length > 0) return;
+    if (!currentRepo || files.length > 0 || !canUseOptionalStorage()) return;
     const sha = currentRepo.selectedRevision || currentRepo.defaultBranch;
     if (!sha) return;
 
@@ -175,7 +180,7 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Persist active file tree and pinned commit SHA to IndexedDB
   useEffect(() => {
-    if (!currentRepo || files.length === 0) return;
+    if (!currentRepo || files.length === 0 || !canUseOptionalStorage()) return;
     const sha = currentRepo.selectedRevision || currentRepo.defaultBranch;
     if (!sha) return;
 
@@ -217,7 +222,9 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const filtered = prev.filter((r) => r.fullName !== repo.fullName);
       const updated = [repo, ...filtered].slice(0, 8);
       try {
-        localStorage.setItem("REPOPILOT_RECENT_REPOS", JSON.stringify(updated));
+        if (canUseOptionalStorage()) {
+          localStorage.setItem("REPOPILOT_RECENT_REPOS", JSON.stringify(updated));
+        }
       } catch (e) {}
       return updated;
     });

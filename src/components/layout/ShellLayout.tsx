@@ -6,6 +6,7 @@ import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { BottomTabBar } from "./BottomTabBar";
 import { ImportModal } from "@/components/modals/ImportModal";
+import { CookieConsent } from "@/components/CookieConsent";
 import { TopColorBar } from "@/components/ui/signature/TopColorBar";
 import { FourDots } from "@/components/ui/signature/FourDots";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
@@ -81,6 +82,7 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           {children}
         </main>
         <ImportModal />
+        <CookieConsent />
       </div>
     );
   }
@@ -192,6 +194,7 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
       {/* Modals */}
       <ImportModal />
+      <CookieConsent />
     </div>
   );
 };

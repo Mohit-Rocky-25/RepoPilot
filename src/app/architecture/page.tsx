@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   Cpu,
@@ -134,8 +134,11 @@ export default function ArchitecturePage() {
       .finally(() => setLoading(false));
   };
 
+  const loadArchitectureRef = useRef(loadArchitecture);
+  loadArchitectureRef.current = loadArchitecture;
+
   useEffect(() => {
-    loadArchitecture();
+    loadArchitectureRef.current();
   }, [currentRepo]);
 
   const copyMarkdownBrief = () => {
