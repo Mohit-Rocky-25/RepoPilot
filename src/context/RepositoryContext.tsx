@@ -54,6 +54,8 @@ interface RepositoryContextType {
   refreshRateLimit: () => Promise<void>;
   userIntent: UserIntent;
   setUserIntent: (intent: UserIntent) => void;
+  loadedFromShaCache: boolean;
+  setLoadedFromShaCache: (loaded: boolean) => void;
 }
 
 const RepositoryContext = createContext<RepositoryContextType | undefined>(undefined);
@@ -81,6 +83,7 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [activeInvestigation, setActiveInvestigationState] = useState<ActiveInvestigation | null>(null);
   const [userIntent, setUserIntentState] = useState<UserIntent>("contributor");
+  const [loadedFromShaCache, setLoadedFromShaCache] = useState(false);
 
   const refreshRateLimit = useCallback(async () => {
     setAuthStatus((prev) => ({ ...prev, checking: true, error: undefined }));
@@ -161,6 +164,7 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (!cancelled && cached && Array.isArray(cached.tree) && cached.tree.length > 0) {
         setFiles(cached.tree);
         setTreeTruncated(Boolean(cached.treeTruncated));
+        setLoadedFromShaCache(true);
       }
     });
 
@@ -206,6 +210,7 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setFiles([]);
       setTreeTruncated(false);
       setActiveInvestigation(null);
+      setLoadedFromShaCache(false);
     }
     setCurrentRepo(repo);
     setRecentRepos((prev) => {
@@ -252,7 +257,9 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         authStatus,
         refreshRateLimit,
         userIntent,
-        setUserIntent
+        setUserIntent,
+        loadedFromShaCache,
+        setLoadedFromShaCache
       }}
     >
       {children}

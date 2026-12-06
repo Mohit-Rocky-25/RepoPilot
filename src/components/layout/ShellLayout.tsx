@@ -28,7 +28,8 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     authStatus,
     treeTruncated,
     userIntent,
-    setUserIntent
+    setUserIntent,
+    loadedFromShaCache
   } = useRepository();
 
   if (isLandingPage || isLoginPage) {
@@ -163,6 +164,12 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           {/* Dynamic Page Content */}
           <main className="flex-1 overflow-y-auto bg-theme-bg p-3 sm:p-4 md:p-6 lg:p-8 pb-20 md:pb-8">
             <div className="max-w-[1340px] mx-auto">
+              {loadedFromShaCache && (
+                <div className="mb-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-theme-green-surface border border-theme-green/30 text-theme-green-text text-xs font-sans font-medium">
+                  <span className="w-2 h-2 rounded-full bg-theme-green" />
+                  <span>Loaded from local SHA cache</span>
+                </div>
+              )}
               {treeTruncated && (
                 <div
                   role="alert"

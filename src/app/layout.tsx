@@ -38,7 +38,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "RepoPilot — Autonomous Codebase Intelligence & Architecture Exploration",
+    default: "RepoPilot — Deterministic Codebase Explorer & Citation-Verified Debugging",
     template: "%s | RepoPilot"
   },
   description:
@@ -73,7 +73,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: siteUrl,
-    title: "RepoPilot — Autonomous Codebase Intelligence & Architecture Exploration",
+    title: "RepoPilot — Deterministic Codebase Explorer & Citation-Verified Debugging",
     description:
       "Understand any unfamiliar codebase instantly. Interactive 3D spatial architecture maps, deterministic symbol search, and evidence-backed local AI investigation with ₹0 API costs.",
     siteName: "RepoPilot",
@@ -88,7 +88,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "RepoPilot — Autonomous Codebase Intelligence",
+    title: "RepoPilot — Deterministic Codebase Explorer & Citation-Verified Debugging",
     description:
       "Explore unfamiliar codebases, 3D architecture maps, and investigate bugs with evidence-grounded local AI with zero API fees.",
     images: ["/og-image.jpg"],
@@ -122,7 +122,7 @@ const jsonLd = {
     {
       "@type": "SoftwareApplication",
       "name": "RepoPilot",
-      "headline": "Autonomous Codebase Intelligence & Architecture Exploration",
+      "headline": "Deterministic Codebase Explorer & Citation-Verified Debugging",
       "description":
         "Zero-budget open-source developer platform for understanding unfamiliar codebases, 3D architecture visualization, AST symbol search, and evidence-grounded bug investigation.",
       "applicationCategory": "DeveloperApplication",

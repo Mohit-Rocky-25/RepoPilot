@@ -7,6 +7,8 @@ export interface BrowserCachedIndex {
   commitSha: string;
   repository: RepositoryReference;
   tree: RepositoryFile[];
+  fileContents?: Record<string, string>;
+  symbols?: Record<string, unknown[]>;
   treeTruncated?: boolean;
   skippedReport?: any;
   timestamp: number;
@@ -61,6 +63,8 @@ export async function saveIndexToIndexedDB(
   data: {
     repository: RepositoryReference;
     tree: RepositoryFile[];
+    fileContents?: Record<string, string>;
+    symbols?: Record<string, unknown[]>;
     treeTruncated?: boolean;
     skippedReport?: any;
   }
@@ -83,6 +87,8 @@ export async function saveIndexToIndexedDB(
         commitSha: commitSha.toLowerCase().trim(),
         repository: data.repository,
         tree: data.tree,
+        fileContents: data.fileContents,
+        symbols: data.symbols,
         treeTruncated: Boolean(data.treeTruncated),
         skippedReport: data.skippedReport,
         timestamp: Date.now()
@@ -187,6 +193,42 @@ export async function getTriageFromIndexedDB<T>(
     } catch {
       resolve(null);
     }
+  });
+}
+
+export async function updateCachedFilesInIndexedDB(
+  owner: string,
+  repo: string,
+  commitSha: string,
+  newFiles: Record<string, string>
+): Promise<boolean> {
+  const existing = await getIndexFromIndexedDB(owner, repo, commitSha);
+  if (!existing) return false;
+  return saveIndexToIndexedDB(owner, repo, commitSha, {
+    repository: existing.repository,
+    tree: existing.tree,
+    fileContents: { ...(existing.fileContents || {}), ...newFiles },
+    symbols: existing.symbols,
+    treeTruncated: existing.treeTruncated,
+    skippedReport: existing.skippedReport
+  });
+}
+
+export async function updateCachedSymbolsInIndexedDB(
+  owner: string,
+  repo: string,
+  commitSha: string,
+  newSymbols: Record<string, unknown[]>
+): Promise<boolean> {
+  const existing = await getIndexFromIndexedDB(owner, repo, commitSha);
+  if (!existing) return false;
+  return saveIndexToIndexedDB(owner, repo, commitSha, {
+    repository: existing.repository,
+    tree: existing.tree,
+    fileContents: existing.fileContents,
+    symbols: { ...(existing.symbols || {}), ...newSymbols },
+    treeTruncated: existing.treeTruncated,
+    skippedReport: existing.skippedReport
   });
 }
 
