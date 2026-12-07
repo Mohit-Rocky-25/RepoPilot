@@ -39,8 +39,8 @@ export async function clientFetch(input: RequestInfo | URL, init?: RequestInit):
         headers.set("x-ai-provider", aiProvider.trim());
       }
 
-      // Only inject custom hosted API keys when not in local Ollama mode
-      if (aiProvider !== "ollama") {
+      // Only inject custom hosted API keys when using BYO openai-compatible mode (never in ollama, hosted, or offline)
+      if (!aiProvider || aiProvider === "openai-compatible") {
         if (byoKey && !headers.has("x-ai-key")) {
           headers.set("x-ai-key", byoKey.trim());
         }

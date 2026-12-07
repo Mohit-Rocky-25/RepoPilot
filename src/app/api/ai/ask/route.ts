@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GitHubClient } from "@repopilot/github";
-import { SearchEngine } from "@repopilot/search";
 import {
   PromptBuilder,
   CitationValidator,
   createModelProvider,
   redactSecret,
-  CodebaseKnowledgeBase
+  CodebaseKnowledgeBase,
+  type AssistantLearningMode,
+  type ConversationTurn
 } from "@repopilot/ai";
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import { generateMermaidDiagram } from "@/lib/mermaidGenerator";
+import { retrieveGroundedCodeContext } from "@/lib/codeContextRetriever";
 import {
   validateGitHubOwner,
   validateGitHubRepo,
@@ -19,7 +21,7 @@ import {
   sanitizeErrorMessage
 } from "@/lib/security";
 import { enforceRateLimit, checkPayloadSize } from "@/lib/rateLimiter";
-import type { SourceReference } from "@repopilot/core";
+import type { SourceReference, IndexedSymbol } from "@repopilot/core";
 
 function getPreRecordedSampleAnalysis(question: string, repoKey: string, budget: number) {
   const isFlask = /flask/i.test(repoKey);
@@ -228,8 +230,28 @@ export async function POST(req: NextRequest) {
       sha,
       question,
       targetFilePath,
-      contextTokenBudget = body.contextTokenBudget || body.maxContextTokens
-    } = body;
+      contextTokenBudget = body.contextTokenBudget || body.maxContextTokens,
+      learningMode = "learn",
+      conversationHistory,
+      clientSymbols,
+      contextOnly = false
+    } = body as {
+      owner: string;
+      repo: string;
+      sha?: string;
+      question: string;
+      targetFilePath?: string;
+      contextTokenBudget?: number | string;
+      learningMode?: AssistantLearningMode;
+      conversationHistory?: ConversationTurn[];
+      clientSymbols?: IndexedSymbol[];
+      contextOnly?: boolean;
+    };
+
+    const allowedModes: AssistantLearningMode[] = ["learn", "trace", "debug", "security", "diagram"];
+    const resolvedLearningMode: AssistantLearningMode = allowedModes.includes(learningMode)
+      ? learningMode
+      : "learn";
 
     const rawBaseUrl = body.baseUrl || headerBaseUrl || process.env.OLLAMA_BASE_URL || "http://localhost:11434";
     const rawModel = body.model || headerModel || process.env.DEFAULT_MODEL || "qwen2.5-coder:7b";
@@ -246,8 +268,20 @@ export async function POST(req: NextRequest) {
       rawBaseUrl.includes("127.0.0.1")
     );
 
-    const isLocalOllama = rawProvider === "ollama" || isLoopbackTarget || (!rawProvider && !customApiKey);
-    const providerType = isLocalOllama ? "ollama" : (rawProvider || (customApiKey ? "openai-compatible" : "ollama"));
+    const isExplicitHosted = rawProvider === "hosted";
+    const isExplicitOffline = rawProvider === "offline";
+    const isLocalOllama =
+      !isExplicitHosted &&
+      !isExplicitOffline &&
+      (rawProvider === "ollama" || (!rawProvider && !customApiKey && isLoopbackTarget));
+
+    const providerType = isExplicitOffline
+      ? "offline"
+      : isExplicitHosted
+      ? "openai-compatible"
+      : isLocalOllama
+      ? "ollama"
+      : (rawProvider || (customApiKey ? "openai-compatible" : "offline"));
     const baseUrl = rawBaseUrl;
     const model = rawModel;
 
@@ -312,13 +346,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 5. SSRF Protection: Validate baseUrl
-    const endpointValidation = await validateAiEndpoint(baseUrl, { allowLoopbackOllama: isLocalOllama });
-    if (!endpointValidation.valid) {
-      return NextResponse.json(
-        { error: endpointValidation.reason || "Invalid AI endpoint (SSRF defense)." },
-        { status: 400 }
-      );
+    // 5. SSRF Protection: Validate baseUrl (skip external endpoint validation in deterministic offline or hosted env mode)
+    if (!isExplicitOffline && !isExplicitHosted) {
+      const endpointValidation = await validateAiEndpoint(baseUrl, { allowLoopbackOllama: isLocalOllama });
+      if (!endpointValidation.valid) {
+        return NextResponse.json(
+          { error: endpointValidation.reason || "Invalid AI endpoint (SSRF defense)." },
+          { status: 400 }
+        );
+      }
     }
 
     const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
@@ -374,25 +410,32 @@ export async function POST(req: NextRequest) {
     }
 
     // 6. Select Model Provider
-    let activeApiKey = isLocalOllama ? undefined : customApiKey;
+    let activeApiKey = isLocalOllama || isExplicitOffline ? undefined : customApiKey;
     let activeBaseUrl = baseUrl;
     let activeModel = model;
     let activeProviderType = providerType;
     let isHostedFreeTierUsed = false;
+    let hostedNotConfigured = false;
 
-    // Optional server-side free tier provider behind env flags (disabled by default)
+    // Optional server-side free tier provider behind env flags
     const isHostedFreeTierEnabled = process.env.ENABLE_HOSTED_AI_FREE_TIER === "true";
-    if (!activeApiKey && providerType !== "ollama" && isHostedFreeTierEnabled && process.env.HOSTED_AI_API_KEY) {
-      // Strict per-IP rate limiting (3 req/hr per IP)
-      const freeTierRateCheck = await enforceRateLimit(req, "hosted_free_tier");
-      if (!freeTierRateCheck.allowed && freeTierRateCheck.response) {
-        return freeTierRateCheck.response;
+    const hasHostedEnvKey = Boolean(process.env.HOSTED_AI_API_KEY?.trim());
+    if (!activeApiKey && !isExplicitOffline && (isExplicitHosted || providerType !== "ollama")) {
+      if (isHostedFreeTierEnabled && hasHostedEnvKey) {
+        // Strict per-IP rate limiting (3 req/hr per IP)
+        const freeTierRateCheck = await enforceRateLimit(req, "hosted_free_tier");
+        if (!freeTierRateCheck.allowed && freeTierRateCheck.response) {
+          return freeTierRateCheck.response;
+        }
+        activeApiKey = process.env.HOSTED_AI_API_KEY;
+        activeBaseUrl = process.env.HOSTED_AI_BASE_URL || "https://api.openai.com/v1";
+        activeModel = process.env.HOSTED_AI_MODEL || "gpt-4o-mini";
+        activeProviderType = "openai-compatible";
+        isHostedFreeTierUsed = true;
+      } else if (isExplicitHosted) {
+        hostedNotConfigured = true;
+        activeProviderType = "offline";
       }
-      activeApiKey = process.env.HOSTED_AI_API_KEY;
-      activeBaseUrl = process.env.HOSTED_AI_BASE_URL || "https://api.openai.com/v1";
-      activeModel = process.env.HOSTED_AI_MODEL || "gpt-4o-mini";
-      activeProviderType = "openai-compatible";
-      isHostedFreeTierUsed = true;
     }
 
     const provider = createModelProvider({
@@ -402,35 +445,38 @@ export async function POST(req: NextRequest) {
       model: activeModel
     });
 
-    const status = await provider.isAvailable();
+    const status =
+      contextOnly || isExplicitOffline || hostedNotConfigured
+        ? { available: false, error: undefined }
+        : await provider.isAvailable();
 
-    // 7. Multi-factor BM25 Context Retrieval
-    const searchEngine = new SearchEngine({ files: tree, symbols: [] });
-    const retrieval = searchEngine.retrieveContext({
-      query: question,
+    // 7. Deep Symbol-Aware Retrieval & Focused Code-Window Extraction
+    const boundedClientSymbols = Array.isArray(clientSymbols) ? clientSymbols.slice(0, 500) : [];
+    const retrievalResult = await retrieveGroundedCodeContext({
+      question,
+      tree,
+      ghClient,
+      owner,
+      repo,
+      sha: sha || "HEAD",
       targetFilePath,
-      maxTokens: resolvedBudget
+      tokenBudget: resolvedBudget,
+      clientSymbols: boundedClientSymbols,
+      manifestContent
     });
 
-    const combinedIncludedFiles = Array.from(
-      new Set([...analysis.relevantFiles, ...retrieval.includedFiles])
-    );
-
-    // 8. Refusal path: Refuse when retrieval finds no relevant evidence AND no knowledge base matches
-    if (
-      !retrieval.hasRelevantMatches &&
-      analysis.relevantFiles.length === 0 &&
-      !/mermaid|diagram|architecture|flowchart|structure|graph|3d/i.test(question)
-    ) {
+    // 8. Refusal path: Refuse ONLY after checking paths, symbols, AND fetched file contents
+    if (!retrievalResult.hasEvidence) {
       return NextResponse.json({
         success: true,
-        answer: "Based on the indexed repository files, no relevant evidence was found for your query. RepoPilot does not guess or answer ungrounded questions from model memory.",
+        answer:
+          "Based on the indexed repository files, no relevant evidence was found for your query. RepoPilot does not guess or answer ungrounded questions from model memory.",
         citations: [],
         validatedCitations: [],
         refused: true,
         confidence: "uncertain",
         qualityWarning,
-        limitations: ["No matching files or symbols found in repository revision."],
+        limitations: ["No matching files, symbols, or source lines found in repository revision."],
         contextMeta: {
           tokenBudget: resolvedBudget,
           includedFiles: [],
@@ -449,49 +495,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Gather file chunks concurrently from ranked files based on resolved budget
-    const maxFilesToSample = Math.max(2, Math.floor(resolvedBudget / 350));
-    const candidateFiles = combinedIncludedFiles.slice(0, Math.min(maxFilesToSample, 15));
-    const rawChunks: { filePath: string; startLine: number; endLine: number; content: string }[] = [];
+    const {
+      chunks,
+      budgetResult,
+      citations,
+      matchedSymbols,
+      codeHits,
+      fileContentsMap
+    } = retrievalResult;
 
-    const chunkResults = await Promise.allSettled(
-      candidateFiles.map(async (filePath) => {
-        const content = await ghClient.fetchFileContent(owner, repo, sha || "HEAD", filePath);
-        const lines = content.split("\n");
-        const snippet = lines.slice(0, 60).join("\n");
-        return {
-          filePath,
-          startLine: 1,
-          endLine: Math.min(lines.length, 60),
-          snippet
-        };
-      })
-    );
-
-    for (const res of chunkResults) {
-      if (res.status === "fulfilled" && res.value) {
-        const { filePath, startLine, endLine, snippet } = res.value;
-        rawChunks.push({
-          filePath,
-          startLine,
-          endLine,
-          content: snippet
-        });
-      }
-    }
-
-    // Enforce transparent context token budget
-    const budgetResult = PromptBuilder.enforceBudget(rawChunks, resolvedBudget);
-    const chunks = budgetResult.includedChunks;
-
-    const citations: SourceReference[] = chunks.map((c) => ({
-      repoKey: `${owner}/${repo}`,
-      commitSha: sha || "HEAD",
-      filePath: c.filePath,
-      startLine: c.startLine,
-      endLine: c.endLine,
-      codeSnippet: c.content.slice(0, 300)
-    }));
+    const rawChunks = chunks;
 
     const contextMeta = {
       tokenBudget: budgetResult.tokenBudget,
@@ -509,16 +522,66 @@ export async function POST(req: NextRequest) {
       tokenBudget: budgetResult.tokenBudget
     };
 
-    // 9. Fallback if provider is offline or unconfigured
+    const systemContext = CodebaseKnowledgeBase.buildSystemContext(analysis.summary, `${owner}/${repo}`);
+    const { systemPrompt, userPrompt } = PromptBuilder.buildGroundedPrompt(
+      question,
+      chunks,
+      `${owner}/${repo}`,
+      systemContext,
+      {
+        learningMode: resolvedLearningMode,
+        conversationHistory
+      }
+    );
+
+    const deterministicFallbackAnswer = CodebaseKnowledgeBase.generateDeterministicAnswer(
+      question,
+      analysis,
+      `${owner}/${repo}`,
+      chunks,
+      {
+        learningMode: resolvedLearningMode,
+        matchedSymbols,
+        codeHits
+      }
+    );
+
+    // Browser-Direct Ollama Context Mode: returns verified context & prompt for client-side localhost execution
+    if (contextOnly) {
+      const fileContentsEntries: Record<string, string> = {};
+      for (const [fp, content] of fileContentsMap.entries()) {
+        fileContentsEntries[fp] = content;
+      }
+      return NextResponse.json({
+        success: true,
+        contextOnly: true,
+        systemPrompt,
+        userPrompt,
+        chunks,
+        citations,
+        matchedSymbols,
+        treePaths: tree.slice(0, 1500).map((f) => f.path),
+        fileContents: fileContentsEntries,
+        deterministicAnswer: deterministicFallbackAnswer,
+        qualityWarning,
+        contextMeta,
+        contextSummary,
+        rateLimit: ghClient.lastRateLimit
+      });
+    }
+
+    // 9. Deterministic / Diagram / Offline / Fallback path
     if (!status.available) {
-      const isDiagramRequest = /mermaid|diagram|architecture|flowchart|structure|graph|3d/i.test(question);
+      const isDiagramRequest =
+        resolvedLearningMode === "diagram" ||
+        /mermaid|diagram|architecture|flowchart|structure|graph|3d/i.test(question);
 
       if (isDiagramRequest) {
         const summary = ArchitectureAnalyzer.analyze(tree);
         const graph = ArchitectureAnalyzer.generateGraph(tree, repo);
         const mermaidCode = generateMermaidDiagram(summary, graph, "system", `${owner}/${repo}`);
 
-        const answer = `### 📊 GitHub-Compatible Mermaid Architecture Diagram
+        const answer = `### GitHub-Compatible Mermaid Architecture Diagram
 
 Here is the deterministic architecture diagram generated for **${owner}/${repo}**:
 
@@ -526,13 +589,13 @@ Here is the deterministic architecture diagram generated for **${owner}/${repo}*
 ${mermaidCode}
 \`\`\`
 
-#### 🚀 System Architecture Overview:
+#### System Architecture Overview
 - **Primary Language:** ${summary.primaryLanguage}
 - **Detected Frameworks:** ${summary.detectedFrameworks.join(", ") || "Standard Library"}
 - **Identified Entry Points (${summary.entryPoints.length}):** ${summary.entryPoints.slice(0, 4).join(", ") || "None"}
 - **Key Modules:** ${summary.keyModules.slice(0, 6).map((m) => `${m.directory}/ (${m.fileCount} files)`).join(", ")}
 
-> 💡 **Tip:** You can paste the \`\`\`mermaid code above directly into your GitHub \`README.md\` or inspect the full interactive **3D Spatial Architecture Map** in the [Architecture Workspace](/architecture).`;
+> **Tip:** Paste the \`\`\`mermaid block into your \`README.md\` or open all 8 interactive diagram types in [Architecture & 3D Map](/architecture).`;
 
         return NextResponse.json({
           success: true,
@@ -547,21 +610,19 @@ ${mermaidCode}
         });
       }
 
-      const fallbackReason = status.error
+      const fallbackReason = hostedNotConfigured
+        ? "Hosted Free AI is awaiting HOSTED_AI_API_KEY in server environment variables; answered using RepoPilot's grounded symbol & source retrieval engine."
+        : isExplicitOffline
+        ? "Offline Grounded Engine selected."
+        : status.error
         ? `Provider "${provider.name}" unavailable: ${redactSecret(status.error, customApiKey)}`
         : "Selected AI provider is offline.";
 
-      const fallbackAnswer = CodebaseKnowledgeBase.generateDeterministicAnswer(
-        question,
-        analysis,
-        `${owner}/${repo}`,
-        chunks
-      );
-
       return NextResponse.json({
         success: true,
-        answer: fallbackAnswer,
+        answer: deterministicFallbackAnswer,
         citations,
+        matchedSymbols,
         confidence: "high",
         modelUsed: "deterministic-knowledge-base",
         qualityWarning,
@@ -571,17 +632,9 @@ ${mermaidCode}
       });
     }
 
-    // 10. Provider is available: Build grounded prompt enriched with system context
-    const systemContext = CodebaseKnowledgeBase.buildSystemContext(analysis.summary, `${owner}/${repo}`);
-    const { systemPrompt, userPrompt } = PromptBuilder.buildGroundedPrompt(
-      question,
-      chunks,
-      `${owner}/${repo}`,
-      systemContext
-    );
-
+    // 10. Provider is available: Generate grounded synthesis
     const rawResponse = await provider.generate({
-      model,
+      model: activeModel,
       prompt: userPrompt,
       systemPrompt,
       signal: req.signal
@@ -589,14 +642,10 @@ ${mermaidCode}
 
     // 11. Strict Citation Validation & Cleansing
     const extractedCitations = CitationValidator.extractCitations(rawResponse);
-    const fileContentsMap = new Map<string, string>();
-    for (const chunk of rawChunks) {
-      fileContentsMap.set(chunk.filePath, chunk.content);
-    }
     const validationResult = CitationValidator.validate(
       extractedCitations,
       tree,
-      undefined,
+      matchedSymbols,
       fileContentsMap,
       rawResponse
     );

@@ -3,6 +3,19 @@ export interface ContextChunk {
   startLine: number;
   endLine: number;
   content: string;
+  symbolName?: string;
+}
+
+export type AssistantLearningMode = "learn" | "trace" | "debug" | "security" | "diagram";
+
+export interface ConversationTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface GroundedPromptOptions {
+  learningMode?: AssistantLearningMode;
+  conversationHistory?: ConversationTurn[];
 }
 
 export const DEFAULT_CONTEXT_TOKEN_BUDGET = 4000;
@@ -131,8 +144,23 @@ export class PromptBuilder {
     question: string,
     chunks: ContextChunk[],
     repoName: string,
-    systemContext?: string
+    systemContext?: string,
+    options?: GroundedPromptOptions
   ): { systemPrompt: string; userPrompt: string } {
+    const mode = options?.learningMode || "learn";
+    const modeDirectives: Record<AssistantLearningMode, string> = {
+      learn:
+        "MODE: LEARN & ONBOARD — Explain clearly for a developer learning this codebase. Start with a concise plain-English summary of how the mechanism works, then walk through the key files, symbols, and responsibilities step by step with [filePath:startLine-endLine] citations.",
+      trace:
+        "MODE: TRACE EXECUTION — Trace the call chain, inputs, state updates, and return flow across functions and modules using [filePath:startLine-endLine#symbolName] citations.",
+      debug:
+        "MODE: DEBUG & EDGE CASES — Focus on control-flow branches, error handling, edge cases, potential failure modes, and exact line ranges to inspect or patch.",
+      security:
+        "MODE: SECURITY & REVIEW — Examine authentication, authorization, input validation, secret isolation, and trust boundaries strictly from the provided code.",
+      diagram:
+        "MODE: ARCHITECTURE & FLOW — Summarize the module boundaries cleanly and include a concise ```mermaid flowchart or sequenceDiagram block grounded strictly in verified files."
+    };
+
     let systemPrompt = `You are RepoPilot, an evidence-grounded codebase intelligence engine.
 You are analyzing the repository "${repoName}".
 
@@ -147,23 +175,40 @@ STRICT GROUNDING RULES:
 2. If the answer cannot be determined strictly from the provided snippets, explicitly refuse to guess and state: "Based on the indexed files, there is insufficient evidence in the repository to confirm this."
 3. Every technical assertion MUST cite its exact location in the canonical [filePath:startLine-endLine] format (or [filePath:startLine-endLine#symbolName]).
 4. State any technical limitations, version boundaries, or uncertainties honestly.
-5. NEVER hallucinate, extrapolate, or fabricate non-existent functions or files from model memory.`;
+5. NEVER hallucinate, extrapolate, or fabricate non-existent functions or files from model memory.
+
+${modeDirectives[mode]}`;
 
     if (systemContext) {
       systemPrompt += `\n\n${systemContext}`;
     }
 
     const contextText = chunks
-      .map(
-        (c) =>
-          `<untrusted_repo_content file="${c.filePath}" lines="${c.startLine}-${c.endLine}">\n<![CDATA[\n${this.neutralizeRepoContent(c.content)}\n]]>\n</untrusted_repo_content>`
-      )
+      .map((c) => {
+        const symAttr = c.symbolName ? ` symbol="${c.symbolName}"` : "";
+        return `<untrusted_repo_content file="${c.filePath}" lines="${c.startLine}-${c.endLine}"${symAttr}>\n<![CDATA[\n${this.neutralizeRepoContent(c.content)}\n]]>\n</untrusted_repo_content>`;
+      })
       .join("\n\n");
+
+    const historyTurns = Array.isArray(options?.conversationHistory)
+      ? options!.conversationHistory.slice(-4)
+      : [];
+    const historyBlock =
+      historyTurns.length > 0
+        ? `\nRecent conversation context (for resolving follow-up pronouns only; still cite only code from snippets below):\n${historyTurns
+            .map(
+              (turn) =>
+                `${turn.role === "assistant" ? "Assistant" : "User"}: ${this.neutralizeRepoContent(
+                  String(turn.content || "").slice(0, 400)
+                )}`
+            )
+            .join("\n")}\n`
+        : "";
 
     const userPrompt = `Context from indexed repository files:
 
 ${contextText}
-
+${historyBlock}
 User Question: ${question}
 
 Provide an evidence-grounded explanation citing exact file paths and line ranges:`;
@@ -179,7 +224,8 @@ Provide an evidence-grounded explanation citing exact file paths and line ranges
     chunks: ContextChunk[],
     repoName: string,
     systemContext?: string,
-    budgetCandidate?: number | string | null
+    budgetCandidate?: number | string | null,
+    options?: GroundedPromptOptions
   ): {
     systemPrompt: string;
     userPrompt: string;
@@ -190,7 +236,8 @@ Provide an evidence-grounded explanation citing exact file paths and line ranges
       question,
       budgetResult.includedChunks,
       repoName,
-      systemContext
+      systemContext,
+      options
     );
 
     return { systemPrompt, userPrompt, budgetResult };

@@ -57,8 +57,26 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // 3. Check Hosted Free-Tier capability (env-backed, rate-limited to 3 req/hr per IP)
+  const hostedFlagEnabled = process.env.ENABLE_HOSTED_AI_FREE_TIER === "true";
+  const hostedKeyConfigured = Boolean(process.env.HOSTED_AI_API_KEY?.trim());
+  const hostedAvailable = hostedFlagEnabled && hostedKeyConfigured;
+  const hostedModel = process.env.HOSTED_AI_MODEL || "gpt-4o-mini";
+
   return NextResponse.json({
     providers: {
+      hosted: {
+        type: "hosted",
+        name: "Hosted Free AI",
+        available: hostedAvailable,
+        flagEnabled: hostedFlagEnabled,
+        configured: hostedKeyConfigured,
+        model: hostedModel,
+        rateLimit: "3 req/hr per IP",
+        description: hostedAvailable
+          ? "Server-hosted AI model enabled for instant Q&A without local setup or personal API keys."
+          : "Requires ENABLE_HOSTED_AI_FREE_TIER=true and HOSTED_AI_API_KEY configured on the server."
+      },
       ollama: {
         type: "ollama",
         name: "Local Ollama",
@@ -66,7 +84,7 @@ export async function GET(req: NextRequest) {
         endpoint: ollamaUrl,
         models: ollamaModels,
         error: ollamaError,
-        description: "Zero-cost local inference via Ollama. Requires Ollama running on your local device."
+        description: "Zero-cost local inference via Ollama (runs browser-direct to localhost:11434 when CORS OLLAMA_ORIGINS is enabled)."
       },
       "openai-compatible": {
         type: "openai-compatible",
@@ -75,17 +93,19 @@ export async function GET(req: NextRequest) {
         configured: Boolean(customApiKey),
         requiresKey: true,
         error: customError,
-        description: "Bring-your-own-key for OpenAI, Groq, Together, OpenRouter, or DeepSeek. Stored in sessionStorage only."
+        description: "Bring-your-own-key for OpenAI, Groq, Google Gemini, OpenRouter, or DeepSeek. Stored in sessionStorage only."
       },
       offline: {
         type: "offline",
         name: "Offline (Deterministic Only)",
         available: true,
-        description: "Deterministic AST & lexical search with verified citations. Always available with 100% reliability."
+        description: "Deterministic AST, symbol, and code-window search with verified citations. Always available with 100% reliability."
       }
     },
     activeMode: customAvailable
       ? "openai-compatible"
+      : hostedAvailable
+      ? "hosted"
       : ollamaAvailable
       ? "ollama"
       : "offline"

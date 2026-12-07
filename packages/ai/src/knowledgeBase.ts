@@ -1,5 +1,17 @@
-import type { RepositoryFile, ArchitectureSummary } from "@repopilot/core";
+import type { RepositoryFile, ArchitectureSummary, IndexedSymbol } from "@repopilot/core";
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
+import type { AssistantLearningMode } from "./promptBuilder";
+
+export interface DeterministicAnswerOptions {
+  learningMode?: AssistantLearningMode;
+  matchedSymbols?: IndexedSymbol[];
+  queryTerms?: string[];
+  codeHits?: Array<{
+    filePath: string;
+    lineNumber: number;
+    preview: string;
+  }>;
+}
 
 export type QueryIntent =
   | "architecture"
@@ -307,7 +319,8 @@ export class CodebaseKnowledgeBase {
     question: string,
     analysis: KnowledgeAnalysis,
     repoFullName: string,
-    chunks: { filePath: string; startLine: number; endLine: number; content: string }[] = []
+    chunks: { filePath: string; startLine: number; endLine: number; content: string; symbolName?: string }[] = [],
+    options?: DeterministicAnswerOptions
   ): string {
     const { intent, summary, keyInsights, negativeAssertion, isInjectionAttempt } = analysis;
 
@@ -407,6 +420,54 @@ ${keyInsights.map((k) => `- **${k}**`).join("\n")}
 #### 📖 Documentation & Guidelines:
 ${analysis.relevantFiles.map((p) => `- **[\`${p}\`](/explore?file=${encodeURIComponent(p)}&line=1)**`).join("\n")}`;
 
+      case "general": {
+        const mode = options?.learningMode || "learn";
+        const matchedSymbols = options?.matchedSymbols || [];
+        const codeHits = options?.codeHits || [];
+        const modeHeading: Record<AssistantLearningMode, string> = {
+          learn: "Codebase Guided Explanation",
+          trace: "Execution & Symbol Trace",
+          debug: "Debug & Edge-Case Analysis",
+          security: "Security & Boundary Inspection",
+          diagram: "Structural Code Breakdown"
+        };
+
+        if (chunks.length > 0 || matchedSymbols.length > 0 || codeHits.length > 0) {
+          const symbolLines = matchedSymbols.slice(0, 6).map((s) => {
+            const sig = s.signature ? ` — \`${s.signature.replace(/\s+/g, " ").slice(0, 80)}\`` : "";
+            return `- **\`${s.name}\`** (*${s.kind}*) in [${s.filePath}:${s.startLine}-${s.endLine}#${s.name}]${sig}`;
+          });
+
+          const hitLines = codeHits.slice(0, 6).map(
+            (h) => `- [${h.filePath}:${h.lineNumber}-${h.lineNumber}] \`${h.preview.trim().slice(0, 110)}\``
+          );
+
+          const excerptBlocks = chunks.slice(0, 3).map((c) => {
+            const symTag = c.symbolName ? `#${c.symbolName}` : "";
+            const cite = `[${c.filePath}:${c.startLine}-${c.endLine}${symTag}]`;
+            const previewLines = c.content.split("\n").slice(0, 18).join("\n");
+            const ext = c.filePath.split(".").pop()?.toLowerCase() || "";
+            const lang = ext === "py" ? "python" : ext === "go" ? "go" : ext === "rs" ? "rust" : "typescript";
+            return `#### Relevant Implementation: ${cite}\n\`\`\`${lang}\n${previewLines}\n\`\`\``;
+          });
+
+          const filesSummary = chunks
+            .slice(0, 5)
+            .map((c) => `[${c.filePath}:${c.startLine}-${c.endLine}${c.symbolName ? `#${c.symbolName}` : ""}]`)
+            .join(", ");
+
+          return `### ${modeHeading[mode]} — ${repoFullName}
+
+**Question:** "${question}"
+
+RepoPilot searched indexed files, extracted AST/lexical symbols, and retrieved the highest-relevance code sections in ${filesSummary || `\`${summary.primaryLanguage}\` modules`}.
+
+${symbolLines.length > 0 ? `#### Matched Symbols & Definitions\n${symbolLines.join("\n")}\n\n` : ""}${hitLines.length > 0 ? `#### Direct Source Line Matches\n${hitLines.join("\n")}\n\n` : ""}${excerptBlocks.join("\n\n")}
+
+> **Grounded Engine Note:** This answer was built deterministically from real source files and line ranges. Connect **Hosted Free AI**, **Local Ollama**, or a **BYO API key** above to synthesize multi-file narrative explanations over these exact snippets.`;
+        }
+      }
+      // falls through to architecture summary if no chunks or symbols matched
       case "architecture":
       default:
         return `### 🏗️ Codebase Architecture & Structural Overview

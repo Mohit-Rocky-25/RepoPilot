@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -20,6 +20,7 @@ import {
 import { FourDots } from "@/components/ui/signature/FourDots";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { openCookieSettingsModal } from "@/lib/cookieConsent";
+import { useRepository } from "@/context/RepositoryContext";
 
 interface NavItem {
   name: string;
@@ -30,6 +31,37 @@ interface NavItem {
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
+  const { aiConfig } = useRepository();
+  const [assistantBadge, setAssistantBadge] = useState<string>("Grounded");
+
+  useEffect(() => {
+    const syncBadge = () => {
+      try {
+        const storedProvider = sessionStorage.getItem("REPOPILOT_AI_PROVIDER");
+        const hasByoKey = Boolean(sessionStorage.getItem("REPOPILOT_BYO_AI_KEY"));
+        if (storedProvider === "openai-compatible" && hasByoKey) {
+          setAssistantBadge("BYO AI");
+          return;
+        }
+        if (storedProvider === "hosted" && aiConfig.isAvailable) {
+          setAssistantBadge("Hosted AI");
+          return;
+        }
+      } catch {}
+
+      if (aiConfig.provider === "ollama" && aiConfig.isAvailable) {
+        setAssistantBadge("Ollama");
+      } else if (aiConfig.isAvailable && aiConfig.modelName === "hosted-free-tier") {
+        setAssistantBadge("Hosted AI");
+      } else {
+        setAssistantBadge("Grounded");
+      }
+    };
+
+    syncBadge();
+    window.addEventListener("repopilot-ai-mode-change", syncBadge);
+    return () => window.removeEventListener("repopilot-ai-mode-change", syncBadge);
+  }, [aiConfig.provider, aiConfig.isAvailable, aiConfig.modelName]);
 
   const sections: { title: string; items: NavItem[] }[] = [
     {
@@ -75,7 +107,7 @@ export const Sidebar: React.FC = () => {
           name: "Code Assistant",
           href: "/assistant",
           icon: <Bot className="w-4 h-4" />,
-          badge: "Ollama"
+          badge: assistantBadge
         },
         {
           name: "Bug Investigation",
