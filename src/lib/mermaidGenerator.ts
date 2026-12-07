@@ -224,23 +224,23 @@ function generateSystemDiagram(
   // Subgraph 1: Entry Points
   const entryPoints =
     summary.entryPoints && summary.entryPoints.length > 0
-      ? summary.entryPoints.slice(0, 5)
+      ? summary.entryPoints.slice(0, 4)
       : [summary.primaryLanguage ? `main.${summary.primaryLanguage.toLowerCase().slice(0, 2)}` : "index.ts"];
 
   lines.push('  subgraph EntryPoints["Entry Points & Boot Targets"]');
   lines.push(`    direction ${innerDir}`);
   entryPoints.forEach((ep) => {
     const id = "ep_" + sanitizeId(ep);
-    lines.push(`    ${id}(["Entry<br/>${truncateText(ep, 32)}"]):::entry`);
+    lines.push(`    ${id}(["Entry<br/>${truncateText(ep, 24)}"]):::entry`);
   });
   lines.push("  end");
   lines.push(`  style EntryPoints ${palette.subgraphs.indigo};`);
   lines.push("");
 
-  // Subgraph 2: Core Modules
+  // Subgraph 2: Core Modules (capped at 5 so horizontal rank fits cleanly inside viewport)
   const modules =
     summary.keyModules && summary.keyModules.length > 0
-      ? summary.keyModules.slice(0, 8)
+      ? summary.keyModules.slice(0, 5)
       : [{ directory: "src", description: "Application Source", fileCount: 1 }];
 
   lines.push('  subgraph CoreModules["Core Modules & Subsystems"]');
@@ -250,8 +250,8 @@ function generateSystemDiagram(
     const id = "mod_" + sanitizeId(mod.directory);
     modIds.push(id);
     const cls = resolveModuleClass(mod.directory, idx);
-    const role = truncateText(mod.description || "Module", 24);
-    lines.push(`    ${id}["${sanitizeLabel(mod.directory)}/<br/>${mod.fileCount} files - ${role}"]:::${cls}`);
+    const role = truncateText(mod.description || "Module", 20);
+    lines.push(`    ${id}["${truncateText(mod.directory, 22)}/<br/>${mod.fileCount} files - ${role}"]:::${cls}`);
   });
   lines.push("  end");
   lines.push(`  style CoreModules ${palette.subgraphs.emerald};`);
@@ -261,23 +261,23 @@ function generateSystemDiagram(
   lines.push('  subgraph TechStack["Runtime, Frameworks & Manifests"]');
   lines.push(`    direction ${innerDir}`);
   const langId = "lang_" + sanitizeId(summary.primaryLanguage || "code");
-  lines.push(`    ${langId}(["Language<br/>${sanitizeLabel(summary.primaryLanguage || "TypeScript")}"]):::data`);
+  lines.push(`    ${langId}(["Language<br/>${truncateText(summary.primaryLanguage || "TypeScript", 20)}"]):::data`);
 
   const fwIds: string[] = [];
   if (summary.detectedFrameworks && summary.detectedFrameworks.length > 0) {
-    summary.detectedFrameworks.slice(0, 4).forEach((fw) => {
+    summary.detectedFrameworks.slice(0, 2).forEach((fw) => {
       const id = "fw_" + sanitizeId(fw);
       fwIds.push(id);
-      lines.push(`    ${id}[["Framework<br/>${sanitizeLabel(fw)}"]]:::data`);
+      lines.push(`    ${id}[["Framework<br/>${truncateText(fw, 20)}"]]:::data`);
     });
   }
 
   const mfIds: string[] = [];
   if (summary.manifestFiles && summary.manifestFiles.length > 0) {
-    summary.manifestFiles.slice(0, 3).forEach((mf) => {
+    summary.manifestFiles.slice(0, 2).forEach((mf) => {
       const id = "mf_" + sanitizeId(mf);
       mfIds.push(id);
-      lines.push(`    ${id}[("Manifest<br/>${sanitizeLabel(mf)}")]:::util`);
+      lines.push(`    ${id}[("Manifest<br/>${truncateText(mf, 22)}")]:::util`);
     });
   }
   lines.push("  end");
@@ -285,13 +285,13 @@ function generateSystemDiagram(
   lines.push("");
 
   // Subgraph 4: External Dependencies
-  const topDeps = summary.dependencies && summary.dependencies.length > 0 ? summary.dependencies.slice(0, 5) : [];
+  const topDeps = summary.dependencies && summary.dependencies.length > 0 ? summary.dependencies.slice(0, 4) : [];
   if (topDeps.length > 0) {
     lines.push('  subgraph Dependencies["External Dependencies"]');
     lines.push(`    direction ${innerDir}`);
     topDeps.forEach((dep) => {
       const depId = "dep_" + sanitizeId(dep.name);
-      lines.push(`    ${depId}["${sanitizeLabel(dep.name)}<br/>${dep.isDev ? "dev tool" : "runtime pkg"}"]:::external`);
+      lines.push(`    ${depId}["${truncateText(dep.name, 20)}<br/>${dep.isDev ? "dev tool" : "runtime pkg"}"]:::external`);
     });
     lines.push("  end");
     lines.push(`  style Dependencies ${palette.subgraphs.rose};`);

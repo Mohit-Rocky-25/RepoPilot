@@ -128,6 +128,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [isPanning, setIsPanning] = useState<boolean>(false);
 
+  const rootContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const panStartRef = useRef<{ x: number; y: number; left: number; top: number }>({
     x: 0,
@@ -172,11 +173,14 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
 
   const computeFitZoom = useCallback(
     (dims: { width: number; height: number }) => {
-      const containerWidth = scrollContainerRef.current?.clientWidth || 960;
-      const availableW = Math.max(320, containerWidth - 48);
+      const measuredWidth =
+        scrollContainerRef.current?.clientWidth ||
+        rootContainerRef.current?.clientWidth ||
+        900;
+      const availableW = Math.max(320, measuredWidth - 56);
       const ratio = availableW / Math.max(dims.width, 1);
-      // Fit neatly without enlarging tiny diagrams past 115% or squishing below 55%
-      return Number(Math.min(1.1, Math.max(0.55, ratio)).toFixed(2));
+      // Fit cleanly within card width without exceeding 110% or shrinking below 35%
+      return Number(Math.min(1.05, Math.max(0.35, ratio)).toFixed(2));
     },
     []
   );
@@ -245,10 +249,10 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
           flowchart: {
             htmlLabels: false,
             curve: "basis",
-            nodeSpacing: 44,
-            rankSpacing: 58,
-            padding: 16,
-            wrappingWidth: 240,
+            nodeSpacing: 34,
+            rankSpacing: 52,
+            padding: 14,
+            wrappingWidth: 200,
             useMaxWidth: false
           },
           sequence: {
@@ -525,6 +529,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
 
   return (
     <div
+      ref={rootContainerRef}
       className={`space-y-4 ${
         isFullscreen
           ? "fixed inset-0 z-50 bg-theme-bg/95 backdrop-blur-md p-6 overflow-y-auto"
