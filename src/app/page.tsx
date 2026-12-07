@@ -88,21 +88,21 @@ export default function HomePage() {
               <span className="font-bold text-theme-text">RepoPilot v1.1</span>
               <span className="text-theme-border">·</span>
               <span className="font-medium text-theme-text-muted">
-                Codebase Explorer &amp; Evidence-Grounded Debugger
+                Codebase Explorer, Architecture Maps &amp; Stack-Trace Debugger
               </span>
             </div>
           </div>
 
           {/* Editorial Headline */}
           <h1 className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-theme-text leading-[1.12] max-w-3xl mx-auto">
-            Understand any repo in minutes.
+            See how any codebase works.
             <br />
-            <span className="text-theme-blue">Trace real code, not guesses.</span>
+            <span className="text-theme-blue">Map architecture &amp; debug with real code.</span>
           </h1>
 
-          {/* Clear 1-Sentence Value Proposition */}
+          {/* Clear Value Proposition */}
           <p className="text-base sm:text-lg text-theme-text-muted max-w-2xl mx-auto leading-relaxed font-normal">
-            Paste a public GitHub URL or open a local folder directly in your browser. Inspect Tree-sitter AST symbols, interactive 2D/3D architecture maps, and stack-trace fixes pinned to exact commit SHAs—offline, via local Ollama, or bring your own API keys.
+            Stop reading unfamiliar repositories file by file. Paste any GitHub URL or open a local folder to generate 2D/3D and Mermaid architecture maps, search Tree-sitter AST symbols, and trace stack traces to commit-verified fixes—offline, with local Ollama, or BYO API keys.
           </p>
 
           {/* Hero Repository Input Form */}

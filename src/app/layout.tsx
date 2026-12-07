@@ -38,11 +38,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "RepoPilot — Deterministic Codebase Explorer & Citation-Verified Debugging",
+    default: "RepoPilot — Explore Codebases, Map Architecture & Debug with Real Code",
     template: "%s | RepoPilot"
   },
   description:
-    "Zero-budget open-source developer platform for exploring unfamiliar codebases, 3D architectural dependency mapping, AST symbol search, and evidence-grounded bug investigation.",
+    "Open-source developer workspace for exploring unfamiliar codebases, generating 2D/3D and Mermaid architecture maps, searching Tree-sitter AST symbols, and debugging stack traces with commit-verified code.",
   keywords: [
     "RepoPilot",
     "codebase intelligence",
