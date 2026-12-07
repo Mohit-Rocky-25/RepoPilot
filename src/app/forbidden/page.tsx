@@ -3,10 +3,11 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ShieldAlert, Github, Lock, Home, Clock } from "lucide-react";
+import { ShieldAlert, Lock, Home, Clock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useAuth } from "@/context/AuthContext";
+import { GitHubLoginButton } from "@/components/auth/OAuthButtons";
 
 function ForbiddenContent() {
   const searchParams = useSearchParams();
@@ -53,15 +54,12 @@ function ForbiddenContent() {
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           {isRateLimit && (
-            <Button
-              variant="primary"
+            <GitHubLoginButton
               size="md"
+              quotaLabel="5,000 req/hr"
               className="w-full sm:w-auto"
-              icon={<Github className="w-4 h-4" />}
               onClick={() => void signInWithGitHub("/")}
-            >
-              Sign in with GitHub (5,000 req/hr)
-            </Button>
+            />
           )}
 
           <Link href="/" className="w-full sm:w-auto">

@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useRepository } from "@/context/RepositoryContext";
 import { useAuth } from "@/context/AuthContext";
+import { GitHubLoginButton, GoogleLoginButton } from "@/components/auth/OAuthButtons";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -132,25 +133,15 @@ export default function HomePage() {
               </div>
             ) : (
               <>
-                <button
-                  type="button"
+                <GitHubLoginButton
+                  size="md"
+                  quotaLabel="5,000 req/hr personal quota"
                   onClick={() => signInWithGitHub("/")}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-xs font-semibold text-theme-text shadow-xs transition-all cursor-pointer min-h-[44px]"
-                >
-                  <Github className="w-4 h-4 text-theme-text" />
-                  <span>Sign in with GitHub</span>
-                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-theme-green-surface text-theme-green-text">
-                    5,000 req/hr personal quota
-                  </span>
-                </button>
-                <button
-                  type="button"
+                />
+                <GoogleLoginButton
+                  size="md"
                   onClick={() => signInWithGoogle("/")}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-xs font-semibold text-theme-text shadow-xs transition-all cursor-pointer min-h-[44px]"
-                >
-                  <Lock className="w-3.5 h-3.5 text-theme-blue" />
-                  <span>Sign in with Google</span>
-                </button>
+                />
               </>
             )}
           </div>

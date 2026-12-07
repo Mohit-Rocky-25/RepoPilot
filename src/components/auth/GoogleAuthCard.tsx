@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { useAuth } from "@/context/AuthContext";
+import { GitHubLoginButton, GoogleLoginButton } from "@/components/auth/OAuthButtons";
 
 const GoogleAuthCardInner: React.FC = () => {
   const { user, provider, hasGithubToken, signInWithGitHub, signInWithGoogle, signOut, loading } = useAuth();
@@ -130,20 +131,15 @@ const GoogleAuthCardInner: React.FC = () => {
             Sign in with your Google account to maintain user-specific repository history, custom bookmarks, and workplace drafts across devices.
           </p>
           <div className="flex flex-wrap gap-2.5">
-            <Button
-              variant="secondary"
+            <GitHubLoginButton
               size="sm"
+              quotaLabel="5,000 req/hr"
               onClick={() => void signInWithGitHub("/settings")}
-            >
-              Sign in with GitHub (5,000 req/hr)
-            </Button>
-            <Button
-              variant="secondary"
+            />
+            <GoogleLoginButton
               size="sm"
               onClick={() => void signInWithGoogle("/settings")}
-            >
-              Sign in with Google
-            </Button>
+            />
           </div>
         </div>
       )}

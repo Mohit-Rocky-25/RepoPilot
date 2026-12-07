@@ -37,6 +37,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { GoogleUserNav } from "@/components/auth/GoogleUserNav";
 import { useAuth } from "@/context/AuthContext";
+import { GitHubLoginButton, GoogleLoginButton } from "@/components/auth/OAuthButtons";
 import type { WorkspaceSnapshot } from "@/lib/workspaceStore";
 
 export const dynamic = "force-dynamic";
@@ -223,21 +224,16 @@ export default function WorkplacePage() {
                 Sign in with Google to maintain your drafts and repository history across all devices.
               </span>
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
+            <div className="flex flex-wrap items-center gap-2">
+              <GitHubLoginButton
+                size="sm"
+                quotaLabel="5,000 req/hr"
                 onClick={() => void signInWithGitHub("/workplace")}
-                className="inline-flex items-center gap-1.5 font-semibold text-theme-blue hover:underline whitespace-nowrap cursor-pointer"
-              >
-                Sign in with GitHub &rarr;
-              </button>
-              <button
-                type="button"
+              />
+              <GoogleLoginButton
+                size="sm"
                 onClick={() => void signInWithGoogle("/workplace")}
-                className="inline-flex items-center gap-1.5 font-semibold text-theme-blue hover:underline whitespace-nowrap cursor-pointer"
-              >
-                Sign in with Google &rarr;
-              </button>
+              />
             </div>
           </div>
         )}
