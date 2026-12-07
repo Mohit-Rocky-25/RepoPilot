@@ -79,13 +79,24 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
           );
         }
 
-        // Bold + inline code
-        const inlineParts = chunk.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+        // Bold + inline code + italics (handles nested **`code`** cleanly)
+        const inlineParts = chunk.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
         return inlineParts.map((seg, sIdx) => {
           if (seg.startsWith("**") && seg.endsWith("**") && seg.length > 4) {
+            const inner = seg.slice(2, -2);
+            if (inner.startsWith("`") && inner.endsWith("`") && inner.length > 2) {
+              return (
+                <code
+                  key={`${keyPrefix}-bc-${idx}-${lIdx}-${sIdx}`}
+                  className="px-1.5 py-0.5 rounded bg-theme-surface-alt border border-theme-border text-theme-blue font-mono font-semibold text-[11px]"
+                >
+                  {inner.slice(1, -1)}
+                </code>
+              );
+            }
             return (
               <strong key={`${keyPrefix}-b-${idx}-${lIdx}-${sIdx}`} className="font-semibold text-theme-text">
-                {seg.slice(2, -2)}
+                {inner}
               </strong>
             );
           }
@@ -97,6 +108,13 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
               >
                 {seg.slice(1, -1)}
               </code>
+            );
+          }
+          if (seg.startsWith("*") && seg.endsWith("*") && seg.length > 2) {
+            return (
+              <em key={`${keyPrefix}-i-${idx}-${lIdx}-${sIdx}`} className="italic text-theme-text-muted">
+                {seg.slice(1, -1)}
+              </em>
             );
           }
           return <React.Fragment key={`${keyPrefix}-t-${idx}-${lIdx}-${sIdx}`}>{seg}</React.Fragment>;

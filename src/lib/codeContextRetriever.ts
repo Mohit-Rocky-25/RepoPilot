@@ -363,8 +363,10 @@ export async function retrieveGroundedCodeContext(
   for (const [fp, sc] of contentTermScores.entries()) {
     mergedScoreByFile.set(fp, (mergedScoreByFile.get(fp) || 0) + sc);
   }
-  for (const af of analysis.relevantFiles) {
-    mergedScoreByFile.set(af, (mergedScoreByFile.get(af) || 0) + 45);
+  if (analysis.intent !== "general") {
+    for (const af of analysis.relevantFiles) {
+      mergedScoreByFile.set(af, (mergedScoreByFile.get(af) || 0) + 45);
+    }
   }
 
   const orderedFiles = Array.from(mergedScoreByFile.entries())
