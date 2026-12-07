@@ -112,7 +112,7 @@ const DRAWER_NAV_SECTIONS = [
   {
     title: "Intelligence",
     items: [
-      { name: "Code Assistant", href: "/assistant", icon: Bot, badge: "Ollama" },
+      { name: "Code Assistant", href: "/assistant", icon: Bot, badge: "Grounded" },
       { name: "Bug Investigation", href: "/debugging", icon: Bug },
       { name: "Patch Review", href: "/patches", icon: GitPullRequest }
     ]
@@ -388,8 +388,10 @@ export const Header: React.FC<HeaderProps> = ({
             className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-theme-surface-alt hover:bg-theme-surface border border-theme-border text-[11px] font-mono transition-colors text-theme-text-muted hover:text-theme-text shrink-0"
             title={
               authStatus?.authenticated
-                ? `Authenticated via GitHub Token as @${authStatus.user || "user"} (5,000 req/hr quota). Click to manage settings.`
-                : "Public Unauthenticated Rate Limit. Click to add GitHub Token in Settings."
+                ? `Authenticated via GitHub as ${authStatus.user || "user"} (${rateLimit.limit.toLocaleString()} req/hr quota). Click to manage settings.`
+                : rateLimit.limit >= 5000
+                ? `GitHub App OAuth Quota (${rateLimit.remaining.toLocaleString()}/${rateLimit.limit.toLocaleString()} req/hr). Sign in with GitHub or add a PAT for personal quota.`
+                : "Public Unauthenticated Rate Limit (60 req/hr). Sign in with GitHub or add a Token in Settings."
             }
           >
             <span

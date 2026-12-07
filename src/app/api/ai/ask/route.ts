@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GitHubClient } from "@repopilot/github";
 import {
   PromptBuilder,
   CitationValidator,
@@ -12,6 +11,7 @@ import {
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import { generateMermaidDiagram } from "@/lib/mermaidGenerator";
 import { retrieveGroundedCodeContext } from "@/lib/codeContextRetriever";
+import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 import {
   validateGitHubOwner,
   validateGitHubRepo,
@@ -357,9 +357,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
-    const ghClient = new GitHubClient({ token });
-    const tree = await ghClient.fetchTree(owner, repo, sha || "HEAD");
+    const { client: ghClient } = await createServerGitHubClient(req);
+    let activeSha = sha && sha !== "undefined" && sha !== "null" ? sha : "HEAD";
+    let tree;
+    try {
+      tree = await ghClient.fetchTree(owner, repo, activeSha);
+    } catch (treeErr) {
+      if (activeSha !== "HEAD") {
+        activeSha = "HEAD";
+        tree = await ghClient.fetchTree(owner, repo, "HEAD");
+      } else {
+        throw treeErr;
+      }
+    }
 
     // Quality check for models under 7B
     const isUnder7B = /(1\.5b|0\.5b|1b|3b)/i.test(model);
@@ -372,7 +382,7 @@ export async function POST(req: NextRequest) {
     let manifestContent: string | undefined;
     if (manifestFile) {
       try {
-        manifestContent = await ghClient.fetchFileContent(owner, repo, sha || "HEAD", manifestFile.path);
+        manifestContent = await ghClient.fetchFileContent(owner, repo, activeSha, manifestFile.path);
       } catch {
         // ignore manifest fetch failure
       }
@@ -458,7 +468,7 @@ export async function POST(req: NextRequest) {
       ghClient,
       owner,
       repo,
-      sha: sha || "HEAD",
+      sha: activeSha,
       targetFilePath,
       tokenBudget: resolvedBudget,
       clientSymbols: boundedClientSymbols,

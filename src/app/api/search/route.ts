@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SearchEngine } from "@repopilot/search";
 import { SearchQuerySchema } from "@repopilot/core";
-import { GitHubClient } from "@repopilot/github";
 import {
   validateGitHubOwner,
   validateGitHubRepo,
@@ -9,6 +8,7 @@ import {
   validateFilePath
 } from "@/lib/security";
 import { enforceRateLimit } from "@/lib/rateLimiter";
+import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -50,8 +50,7 @@ export async function POST(req: NextRequest) {
       pathPrefix
     });
 
-    const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
-    const client = new GitHubClient({ token });
+    const { client } = await createServerGitHubClient(req);
     const tree = await client.fetchTree(owner, repo, sha || "HEAD");
 
     const engine = new SearchEngine({

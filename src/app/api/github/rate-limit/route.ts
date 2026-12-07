@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GitHubClient } from "@repopilot/github";
 import { enforceRateLimit } from "@/lib/rateLimiter";
+import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 
 export async function GET(req: NextRequest) {
   try {
@@ -10,22 +10,20 @@ export async function GET(req: NextRequest) {
       return rateCheck.response;
     }
 
-    const clientToken = req.headers.get("x-github-token");
-    const hasUserToken = Boolean(clientToken && clientToken.trim());
-    const token = hasUserToken ? clientToken : process.env.GITHUB_TOKEN;
-
-    const client = new GitHubClient({ token: token || undefined });
+    const { client, auth } = await createServerGitHubClient(req);
     const status = await client.checkRateLimit();
 
+    const isUserSignedIn =
+      auth.authSource === "header-pat" || auth.authSource === "oauth-session";
+
     // PRIVACY & SECURITY SHIELD:
-    // Only expose user identity (@username) if the client provided their OWN personal access token.
-    // Never leak the server owner's GitHub username to random public visitors on the internet.
+    // Only expose user identity (@username) when authenticated as the requesting user.
     return NextResponse.json({
       success: true,
       rateLimit: status.rateLimit,
-      authenticated: hasUserToken ? status.authenticated : false,
-      user: hasUserToken ? status.user : undefined,
-      mode: hasUserToken ? "personal-token" : "public-tier"
+      authenticated: isUserSignedIn ? status.authenticated : false,
+      user: isUserSignedIn ? status.user || auth.sessionUserName : undefined,
+      mode: auth.authSource
     });
   } catch (error: any) {
     return NextResponse.json(

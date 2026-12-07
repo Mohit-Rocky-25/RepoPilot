@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { parseGitHubUrl, GitHubClient } from "@repopilot/github";
+import { parseGitHubUrl } from "@repopilot/github";
 import { enforceRateLimit } from "@/lib/rateLimiter";
 import { sanitizeErrorMessage } from "@/lib/security";
 import { serverIndexCache } from "@/lib/serverIndexCache";
+import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 import { z } from "zod";
 
 // Configures maximum execution budget for serverless runtimes (60 seconds)
@@ -43,8 +44,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
-    const client = new GitHubClient({ token });
+    const { client } = await createServerGitHubClient(req);
 
     // 1. Fetch Repository Metadata and Head Revision concurrently
     const [repository, targetRevision] = await Promise.all([

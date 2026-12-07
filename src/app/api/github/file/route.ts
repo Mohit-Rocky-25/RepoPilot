@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GitHubClient } from "@repopilot/github";
 import {
   validateGitHubOwner,
   validateGitHubRepo,
@@ -8,6 +7,7 @@ import {
   sanitizeErrorMessage
 } from "@/lib/security";
 import { enforceRateLimit } from "@/lib/rateLimiter";
+import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 
 export async function GET(req: NextRequest) {
   try {
@@ -58,8 +58,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
-    const client = new GitHubClient({ token });
+    const { client } = await createServerGitHubClient(req);
     const content = await client.fetchFileContent(owner, repo, sha, path, blobSha || undefined);
 
     return NextResponse.json({

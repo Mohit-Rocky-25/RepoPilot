@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GitHubClient } from "@repopilot/github";
 import { StackTraceParser, HypothesisEngine } from "@repopilot/debugging";
 import { createModelProvider, redactSecret } from "@repopilot/ai";
 import {
@@ -10,6 +9,7 @@ import {
   sanitizeErrorMessage
 } from "@/lib/security";
 import { enforceRateLimit, checkPayloadSize } from "@/lib/rateLimiter";
+import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 
 export async function POST(req: NextRequest) {
   let customApiKey: string | undefined;
@@ -59,8 +59,7 @@ export async function POST(req: NextRequest) {
     const safeTitle = typeof title === "string" ? title.slice(0, 256) : "Runtime Issue";
     const safeDesc = typeof description === "string" ? description.slice(0, 2000) : "";
 
-    const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
-    const client = new GitHubClient({ token });
+    const { client } = await createServerGitHubClient(req);
     const tree = await client.fetchTree(owner, repo, sha || "HEAD");
     const repoFilePaths = tree.map((f) => f.path);
 

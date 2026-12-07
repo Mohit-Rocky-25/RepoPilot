@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import {
   Bot,
@@ -24,7 +24,8 @@ import {
   Sliders,
   Download,
   Trash2,
-  ArrowRight
+  ArrowRight,
+  Loader2
 } from "lucide-react";
 import { useRepository } from "@/context/RepositoryContext";
 import { Card } from "@/components/ui/Card";
@@ -247,12 +248,14 @@ export default function AssistantPage() {
   const [learningMode, setLearningMode] = useState<AssistantLearningMode>("learn");
   const [contextTokenBudget, setContextTokenBudget] = useState<number>(4000);
   const [question, setQuestion] = useState("");
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [history, setHistory] = useState<QAItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSampleMode, setIsSampleMode] = useState(false);
   const [expandedContexts, setExpandedContexts] = useState<Record<string, boolean>>({});
-  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const threadTopRef = useRef<HTMLDivElement | null>(null);
+  const initialOllamaModelRef = useRef(aiConfig.modelName || "qwen2.5-coder:7b");
 
   // Live provider states
   const [hostedCap, setHostedCap] = useState<HostedCapabilityState>({
@@ -282,25 +285,7 @@ export default function AssistantPage() {
   const [copiedMermaidId, setCopiedMermaidId] = useState<string | null>(null);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
 
-  // visualViewport keyboard overlay detection for mobile browsers
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.visualViewport) return;
-    const vv = window.visualViewport;
-    const handleViewportChange = () => {
-      const offset = window.innerHeight - vv.height - vv.offsetTop;
-      setKeyboardOffset(Math.max(0, offset));
-    };
-
-    vv.addEventListener("resize", handleViewportChange);
-    vv.addEventListener("scroll", handleViewportChange);
-
-    return () => {
-      vv.removeEventListener("resize", handleViewportChange);
-      vv.removeEventListener("scroll", handleViewportChange);
-    };
-  }, []);
-
-  const sampleInitRef = React.useRef({ currentRepo, setCurrentRepo, saveRecentRepo });
+  const sampleInitRef = useRef({ currentRepo, setCurrentRepo, saveRecentRepo });
   sampleInitRef.current = { currentRepo, setCurrentRepo, saveRecentRepo };
 
   useEffect(() => {
@@ -349,9 +334,10 @@ export default function AssistantPage() {
     }
   }, [ollamaUrl]);
 
-  // Discover live capabilities on mount (Hosted Tier, BYO Key, Browser Ollama)
+  // Probe capabilities once per base URL without resetting user-picked models
   useEffect(() => {
     let active = true;
+    const defaultModel = initialOllamaModelRef.current;
 
     const initCapabilities = async () => {
       let hasByo = false;
@@ -405,13 +391,13 @@ export default function AssistantPage() {
         setAiConfig({
           provider: "none",
           baseUrl: ollamaUrl,
-          modelName: hostedReady ? "hosted-free-tier" : ollamaModel,
+          modelName: hostedReady ? "hosted-free-tier" : defaultModel,
           isAvailable: hostedReady
         });
       } else if (storedProvider === "ollama" || (!storedProvider && ollamaReady)) {
         setEngineMode("ollama");
         const bestModel =
-          diag.models.find((m) => /qwen|coder|deepseek|llama/i.test(m)) || diag.models[0] || ollamaModel;
+          diag.models.find((m) => /qwen|coder|deepseek|llama/i.test(m)) || diag.models[0] || defaultModel;
         setOllamaModel(bestModel);
         setAiConfig({
           provider: "ollama",
@@ -426,7 +412,7 @@ export default function AssistantPage() {
         setAiConfig({
           provider: "none",
           baseUrl: ollamaUrl,
-          modelName: ollamaModel,
+          modelName: defaultModel,
           isAvailable: false
         });
       }
@@ -437,7 +423,7 @@ export default function AssistantPage() {
     return () => {
       active = false;
     };
-  }, [ollamaUrl, ollamaModel, setAiConfig]);
+  }, [ollamaUrl, setAiConfig]);
 
   const handleSelectEngineMode = (mode: AssistantEngineMode) => {
     setEngineMode(mode);
@@ -524,9 +510,19 @@ export default function AssistantPage() {
   const smartPrompts = useMemo(() => {
     if (!currentRepo) return [];
     const summary = ArchitectureAnalyzer.analyze(files);
-    const entry = summary.entryPoints[0] || "the main entry point";
-    const mod1 = summary.keyModules[0]?.directory || "core";
-    const mod2 = summary.keyModules[1]?.directory || mod1;
+    const codeEntries = summary.entryPoints.filter(
+      (ep) => !/^(license|readme|changelog|contributing)/i.test(ep)
+    );
+    const entry =
+      codeEntries[0] ||
+      files.find((f) => /^(src|core|lib|app)\/.*\.(ts|tsx|js|py|go|rs)$/i.test(f.path))?.path ||
+      summary.entryPoints[0] ||
+      "the main entry point";
+    const sourceModules = summary.keyModules.filter(
+      (m) => !/^(test|tests|__tests__|spec|examples|docs)$/i.test(m.directory)
+    );
+    const mod1 = sourceModules[0]?.directory || summary.keyModules[0]?.directory || "src";
+    const mod2 = sourceModules[1]?.directory || summary.keyModules[1]?.directory || mod1;
     const repoName = `${currentRepo.owner}/${currentRepo.repo}`;
 
     switch (learningMode) {
@@ -582,6 +578,10 @@ export default function AssistantPage() {
 
     setLoading(true);
     setError(null);
+    setPendingQuestion(qText.trim());
+    requestAnimationFrame(() => {
+      threadTopRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
 
     const recentHistory = history
       .slice(0, 2)
@@ -786,6 +786,7 @@ export default function AssistantPage() {
       }
     } finally {
       setLoading(false);
+      setPendingQuestion(null);
       abortControllerRef.current = null;
     }
   };
@@ -1044,13 +1045,8 @@ export default function AssistantPage() {
       )}
 
       {/* Question Composer + Repo-Tailored Smart Prompts */}
-      <div
-        className="sticky bottom-14 md:bottom-2 z-20 pb-safe transition-transform bg-theme-bg/95 backdrop-blur-md pt-1"
-        style={{
-          transform: keyboardOffset > 0 ? `translateY(-${keyboardOffset}px)` : undefined
-        }}
-      >
-        <Card className="p-3.5 sm:p-4 space-y-3 bg-theme-surface border-theme-border shadow-md">
+      <div className="relative z-10">
+        <Card className="p-3.5 sm:p-4 space-y-3 bg-theme-surface border-theme-border shadow-xs">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1158,8 +1154,30 @@ export default function AssistantPage() {
       </div>
 
       {/* Interactive Conversation & Study Thread */}
-      <div className="space-y-4">
-        {history.length === 0 && (
+      <div ref={threadTopRef} className="space-y-4">
+        {loading && pendingQuestion && (
+          <Card className="p-5 space-y-3 bg-theme-surface border-theme-blue/40 shadow-xs">
+            <div className="flex items-center justify-between gap-2 text-xs font-mono">
+              <div className="flex items-center gap-2 text-theme-blue font-semibold">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Analyzing &ldquo;{pendingQuestion}&rdquo;...</span>
+              </div>
+              <Badge variant="primary" size="sm">{engineMode}</Badge>
+            </div>
+            <p className="text-[11px] font-mono text-theme-text-muted">
+              Searching indexed files, extracting AST/lexical symbols, and verifying line ranges in {currentRepo.owner}/{currentRepo.repo}...
+            </p>
+          </Card>
+        )}
+
+        {error && !loading && (
+          <Card className="p-4 bg-theme-danger-surface border-theme-danger/40 text-xs font-mono text-theme-danger flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </Card>
+        )}
+
+        {history.length === 0 && !loading && (
           <Card className="p-8 text-center space-y-3 bg-theme-surface border-theme-border">
             <Bot className="w-8 h-8 text-theme-blue mx-auto opacity-80" />
             <h3 className="text-sm font-mono font-semibold text-theme-text">

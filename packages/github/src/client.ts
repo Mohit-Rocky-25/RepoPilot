@@ -16,11 +16,13 @@ const ALLOWED_TARBALL_HOSTS = new Set(["api.github.com", "codeload.github.com"])
 
 export interface GitHubClientOptions {
   token?: string;
+  authHeader?: string;
   timeoutMs?: number;
 }
 
 export class GitHubClient {
   private token?: string;
+  private authHeader?: string;
   private defaultTimeoutMs: number;
   private apiCallCount = 0;
 
@@ -35,6 +37,7 @@ export class GitHubClient {
   constructor(options?: GitHubClientOptions) {
     const rawToken = options?.token || process.env.GITHUB_TOKEN;
     this.token = rawToken ? rawToken.trim().replace(/^["']|["']$/g, "") : undefined;
+    this.authHeader = options?.authHeader ? options.authHeader.trim() : undefined;
     this.defaultTimeoutMs = options?.timeoutMs || 20000;
   }
 
@@ -52,7 +55,9 @@ export class GitHubClient {
       "User-Agent": "RepoPilot-OSS-Client/1.0",
       ...extraHeaders
     };
-    if (this.token) {
+    if (this.authHeader) {
+      headers["Authorization"] = this.authHeader;
+    } else if (this.token) {
       headers["Authorization"] = this.token.startsWith("ghp_") || this.token.startsWith("github_pat_")
         ? `Bearer ${this.token}`
         : `token ${this.token}`;
@@ -120,9 +125,18 @@ export class GitHubClient {
     authenticated: boolean;
     user?: string;
   }> {
-    const cacheKey = `ratelimit:${this.token ? this.token.slice(-6) : "public"}`;
+    const cacheSuffix = this.authHeader
+      ? this.authHeader.startsWith("Basic ")
+        ? "app-basic"
+        : `bearer-${this.authHeader.slice(-6)}`
+      : this.token
+      ? `tok-${this.token.slice(-6)}`
+      : "public";
+    const cacheKey = `ratelimit:${cacheSuffix}`;
     const cached = gitHubCache.get<{ rateLimit: RateLimitStatus; authenticated: boolean; user?: string }>(cacheKey);
     if (cached) return cached;
+
+    const hasUserToken = Boolean(this.token || (this.authHeader && !this.authHeader.startsWith("Basic ")));
 
     const url = `${GITHUB_API_BASE}/rate_limit`;
     try {
@@ -142,7 +156,7 @@ export class GitHubClient {
 
         const statusResult = {
           rateLimit: { limit, remaining, resetAt },
-          authenticated: Boolean(this.token && limit > 60),
+          authenticated: Boolean(hasUserToken && limit > 60),
           user: data?.resources ? undefined : undefined
         };
 
@@ -155,7 +169,7 @@ export class GitHubClient {
 
     return {
       rateLimit: this.lastRateLimit,
-      authenticated: Boolean(this.token && this.lastRateLimit.limit > 60)
+      authenticated: Boolean(hasUserToken && this.lastRateLimit.limit > 60)
     };
   }
 

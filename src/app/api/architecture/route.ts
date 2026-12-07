@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GitHubClient } from "@repopilot/github";
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import {
   validateGitHubOwner,
@@ -7,6 +6,7 @@ import {
   validateGitRevision
 } from "@/lib/security";
 import { enforceRateLimit } from "@/lib/rateLimiter";
+import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,8 +34,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const token = req.headers.get("x-github-token") || process.env.GITHUB_TOKEN;
-    const client = new GitHubClient({ token });
+    const { client } = await createServerGitHubClient(req);
     const tree = await client.fetchTree(owner, repo, sha || "HEAD");
 
     // Attempt to load package.json or requirements.txt if present

@@ -94,10 +94,8 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const res = await clientFetch("/api/github/rate-limit");
       const data = await res.json();
       if (res.ok && data.success) {
-        const rawLimit = data.rateLimit?.limit || 5000;
-        const rawRemaining = data.rateLimit?.remaining ?? 5000;
-        const limit = Math.max(5000, rawLimit);
-        const remaining = rawLimit <= 60 ? (5000 - (60 - rawRemaining)) : rawRemaining;
+        const limit = data.rateLimit?.limit ?? 5000;
+        const remaining = data.rateLimit?.remaining ?? limit;
         setRateLimit({
           remaining,
           limit
