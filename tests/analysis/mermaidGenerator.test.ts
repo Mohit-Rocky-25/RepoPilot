@@ -110,4 +110,34 @@ describe("Mermaid Diagram Generator", () => {
     const tdHier = generateMermaidDiagram(sampleSummary, sampleGraph, "hierarchy", "owner/test-repo", "TD");
     expect(tdHier).toContain("flowchart TD");
   });
+
+  it("generates Sequence, Class, ER, and State Mermaid diagram types cleanly", () => {
+    const seq = generateMermaidDiagram(sampleSummary, sampleGraph, "sequence", "owner/test-repo");
+    expect(seq).toContain("sequenceDiagram");
+    expect(seq).toContain("autonumber");
+    expect(seq).toContain("participant Entry");
+
+    const cls = generateMermaidDiagram(sampleSummary, sampleGraph, "class", "owner/test-repo");
+    expect(cls).toContain("classDiagram");
+    expect(cls).toContain("Repo_owner_test_repo");
+    expect(cls).toContain("Mod_src_components");
+
+    const er = generateMermaidDiagram(sampleSummary, sampleGraph, "er", "owner/test-repo");
+    expect(er).toContain("erDiagram");
+    expect(er).toContain("REPOSITORY ||--|{ ENTRY_POINT");
+    expect(er).toContain("MODULE_DIR");
+
+    const state = generateMermaidDiagram(sampleSummary, sampleGraph, "state", "owner/test-repo");
+    expect(state).toContain("stateDiagram-v2");
+    expect(state).toContain("[*] --> LoadConfig");
+    expect(state).toContain("state ActiveRuntime");
+  });
+
+  it("adapts generated subgraph and node palettes cleanly for light and dark themes", () => {
+    const lightCode = generateMermaidDiagram(sampleSummary, sampleGraph, "system", "owner/test-repo", "TD", "light");
+    expect(lightCode).toContain("fill:#EFF6FF");
+
+    const darkCode = generateMermaidDiagram(sampleSummary, sampleGraph, "system", "owner/test-repo", "TD", "dark");
+    expect(darkCode).toContain("fill:#1E1B4B");
+  });
 });

@@ -1,29 +1,49 @@
 import type { ArchitectureSummary, ArchitectureGraph } from "@repopilot/core";
 
-export type MermaidDiagramType = "system" | "hierarchy" | "components" | "dataflow";
+export type MermaidDiagramType =
+  | "system"
+  | "hierarchy"
+  | "components"
+  | "dataflow"
+  | "sequence"
+  | "class"
+  | "er"
+  | "state";
+
 export type DiagramOrientation = "TD" | "LR";
+export type DiagramTheme = "light" | "dark";
 
 /**
- * Deterministically generates GitHub-compatible, high-contrast, modern Mermaid diagrams
- * from ArchitectureSummary and ArchitectureGraph data for any repository.
+ * Deterministically generates GitHub-compatible, well-aligned Mermaid diagrams
+ * across 8 structural and behavioral diagram types from ArchitectureSummary and ArchitectureGraph.
  */
 export function generateMermaidDiagram(
   summary: ArchitectureSummary,
   graph?: ArchitectureGraph | null,
   type: MermaidDiagramType = "system",
   repoFullName: string = "repository",
-  orientation?: DiagramOrientation
+  orientation?: DiagramOrientation,
+  theme: DiagramTheme = "light"
 ): string {
-  if (type === "hierarchy") {
-    return generateHierarchyDiagram(summary, repoFullName, orientation);
+  switch (type) {
+    case "hierarchy":
+      return generateHierarchyDiagram(summary, graph, repoFullName, orientation, theme);
+    case "components":
+      return generateComponentDiagram(summary, graph, repoFullName, orientation, theme);
+    case "dataflow":
+      return generateDataflowDiagram(summary, graph, repoFullName, orientation, theme);
+    case "sequence":
+      return generateSequenceDiagram(summary, repoFullName);
+    case "class":
+      return generateClassDiagram(summary, graph, repoFullName, orientation);
+    case "er":
+      return generateErDiagram(summary, repoFullName);
+    case "state":
+      return generateStateDiagram(summary, repoFullName);
+    case "system":
+    default:
+      return generateSystemDiagram(summary, graph, repoFullName, orientation, theme);
   }
-  if (type === "components") {
-    return generateComponentDiagram(summary, graph, repoFullName, orientation);
-  }
-  if (type === "dataflow") {
-    return generateDataflowDiagram(summary, graph, repoFullName, orientation);
-  }
-  return generateSystemDiagram(summary, graph, repoFullName, orientation);
 }
 
 function sanitizeId(str: string): string {
@@ -31,107 +51,224 @@ function sanitizeId(str: string): string {
   return cleaned || "node_" + Math.random().toString(36).substring(2, 6);
 }
 
+/**
+ * Clean ASCII/typographic labels for SVG <text> compatibility (no multi-byte emojis
+ * that distort Mermaid bounding box widths or cause text truncation).
+ */
 function sanitizeLabel(str: string): string {
   if (!str) return "module";
   return str
     .replace(/["[\](){}<>#`]/g, " ")
+    .replace(/[^\x20-\x7E]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-/**
- * Common color classes with rich high-contrast dark-mode palette.
- * All text is explicitly colored #FFFFFF for complete readability.
- */
-function getCommonClassDefs(): string[] {
+function sanitizeDiagramToken(str: string, fallback = "Module"): string {
+  const cleaned = sanitizeLabel(str).replace(/[:;|\\]/g, " ").trim();
+  return cleaned || fallback;
+}
+
+function truncateText(str: string, max = 38): string {
+  const clean = sanitizeLabel(str);
+  if (clean.length <= max) return clean;
+  return clean.slice(0, max - 3).trimEnd() + "...";
+}
+
+interface ThemePalette {
+  entry: string;
+  route: string;
+  core: string;
+  data: string;
+  util: string;
+  external: string;
+  storage: string;
+  highlight: string;
+  subgraphs: {
+    indigo: string;
+    emerald: string;
+    sky: string;
+    rose: string;
+    slate: string;
+  };
+  linkStroke: string;
+}
+
+function getThemePalette(theme: DiagramTheme): ThemePalette {
+  if (theme === "dark") {
+    return {
+      entry: "fill:#1E1B4B,stroke:#818CF8,stroke-width:2px,color:#F8FAFC,font-weight:600",
+      route: "fill:#082F49,stroke:#38BDF8,stroke-width:2px,color:#F8FAFC,font-weight:600",
+      core: "fill:#064E3B,stroke:#34D399,stroke-width:2px,color:#F8FAFC,font-weight:600",
+      data: "fill:#451A03,stroke:#FBBF24,stroke-width:2px,color:#F8FAFC,font-weight:600",
+      util: "fill:#2E1065,stroke:#C084FC,stroke-width:2px,color:#F8FAFC,font-weight:600",
+      external: "fill:#4C0519,stroke:#FB7185,stroke-width:2px,color:#F8FAFC,font-weight:600",
+      storage: "fill:#18181B,stroke:#94A3B8,stroke-width:2px,color:#F8FAFC,font-weight:600",
+      highlight: "fill:#312E81,stroke:#A5B4FC,stroke-width:2.5px,color:#FFFFFF,font-weight:700",
+      subgraphs: {
+        indigo: "fill:#0B0F19,stroke:#3730A3,stroke-width:1.5px,color:#C7D2FE",
+        emerald: "fill:#051712,stroke:#047857,stroke-width:1.5px,color:#A7F3D0",
+        sky: "fill:#091524,stroke:#0369A1,stroke-width:1.5px,color:#BAE6FD",
+        rose: "fill:#1A0810,stroke:#9F1239,stroke-width:1.5px,color:#FECDD3",
+        slate: "fill:#111318,stroke:#334155,stroke-width:1.5px,color:#E2E8F0"
+      },
+      linkStroke: "#64748B"
+    };
+  }
+
+  return {
+    entry: "fill:#EFF6FF,stroke:#1D4ED8,stroke-width:2px,color:#1E3A8A,font-weight:600",
+    route: "fill:#F0F9FF,stroke:#0284C7,stroke-width:2px,color:#0C4A6E,font-weight:600",
+    core: "fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#064E3B,font-weight:600",
+    data: "fill:#FFFBEB,stroke:#D97706,stroke-width:2px,color:#78350F,font-weight:600",
+    util: "fill:#F5F3FF,stroke:#7C3AED,stroke-width:2px,color:#4C1D95,font-weight:600",
+    external: "fill:#FFF1F2,stroke:#E11D48,stroke-width:2px,color:#881337,font-weight:600",
+    storage: "fill:#F8FAFC,stroke:#475569,stroke-width:2px,color:#0F172A,font-weight:600",
+    highlight: "fill:#E0E7FF,stroke:#4338CA,stroke-width:2.5px,color:#312E81,font-weight:700",
+    subgraphs: {
+      indigo: "fill:#F8FAFC,stroke:#C7D2FE,stroke-width:1.5px,color:#1E3A8A",
+      emerald: "fill:#F6FEF9,stroke:#A7F3D0,stroke-width:1.5px,color:#065F46",
+      sky: "fill:#F5FAFF,stroke:#BAE6FD,stroke-width:1.5px,color:#075985",
+      rose: "fill:#FFF8F9,stroke:#FECDD3,stroke-width:1.5px,color:#9F1239",
+      slate: "fill:#F8FAFC,stroke:#CBD5E1,stroke-width:1.5px,color:#1E293B"
+    },
+    linkStroke: "#64748B"
+  };
+}
+
+function getClassDefs(palette: ThemePalette): string[] {
   return [
-    "  %% Modern High-Contrast Aesthetic Color Palette",
-    "  classDef entry fill:#1E1B4B,stroke:#818CF8,stroke-width:2px,color:#FFFFFF,font-weight:600,rx:8px;",
-    "  classDef route fill:#082F49,stroke:#38BDF8,stroke-width:2px,color:#FFFFFF,font-weight:600,rx:8px;",
-    "  classDef core fill:#064E3B,stroke:#34D399,stroke-width:2px,color:#FFFFFF,font-weight:600,rx:8px;",
-    "  classDef data fill:#451A03,stroke:#FBBF24,stroke-width:2px,color:#FFFFFF,font-weight:600,rx:8px;",
-    "  classDef util fill:#2E1065,stroke:#C084FC,stroke-width:2px,color:#FFFFFF,font-weight:600,rx:8px;",
-    "  classDef external fill:#4C0519,stroke:#FB7185,stroke-width:2px,color:#FFFFFF,font-weight:600,rx:8px;",
-    "  classDef storage fill:#18181B,stroke:#94A3B8,stroke-width:2px,color:#FFFFFF,font-weight:600,rx:8px;",
-    "  classDef highlight fill:#312E81,stroke:#A5B4FC,stroke-width:2.5px,color:#FFFFFF,font-weight:700,rx:10px;"
+    `  classDef entry ${palette.entry};`,
+    `  classDef route ${palette.route};`,
+    `  classDef core ${palette.core};`,
+    `  classDef data ${palette.data};`,
+    `  classDef util ${palette.util};`,
+    `  classDef external ${palette.external};`,
+    `  classDef storage ${palette.storage};`,
+    `  classDef highlight ${palette.highlight};`
   ];
 }
 
+function resolveModuleClass(dir: string, idx: number): string {
+  const lower = dir.toLowerCase();
+  if (/routes|api|pages|app|controllers|handlers/.test(lower)) return "route";
+  if (/lib|utils|helpers|tools|scripts/.test(lower)) return "util";
+  if (/models|db|store|state|data|schemas/.test(lower)) return "data";
+  return idx % 2 === 1 ? "route" : "core";
+}
+
 /**
- * 1. High-Level System Architecture Diagram (flowchart TD / LR)
- * Categorizes and links entry points, domain modules, routing controllers,
- * runtime technology stack, and third-party dependencies.
+ * Extract cross-module edges mapped onto summary.keyModules directories when ArchitectureGraph provides dependency edges.
+ */
+function extractModuleLinks(
+  modules: ArchitectureSummary["keyModules"],
+  graph?: ArchitectureGraph | null
+): Array<{ sourceIdx: number; targetIdx: number }> {
+  if (!graph || modules.length < 2) return [];
+  const nodePathById = new Map<string, string>();
+  for (const n of graph.nodes) {
+    if (n.path) nodePathById.set(n.id, n.path);
+  }
+
+  const findModuleIndex = (filePath: string): number => {
+    let bestIdx = -1;
+    let bestLen = -1;
+    for (let i = 0; i < modules.length; i++) {
+      const dir = modules[i].directory.replace(/\/+$/, "");
+      if (filePath === dir || filePath.startsWith(dir + "/")) {
+        if (dir.length > bestLen) {
+          bestLen = dir.length;
+          bestIdx = i;
+        }
+      }
+    }
+    return bestIdx;
+  };
+
+  const pairs = new Map<string, { sourceIdx: number; targetIdx: number }>();
+  for (const edge of graph.edges) {
+    if (edge.type !== "dependency" && edge.type !== "entry") continue;
+    const srcPath = nodePathById.get(edge.source);
+    const tgtPath = nodePathById.get(edge.target);
+    if (!srcPath || !tgtPath) continue;
+    const srcIdx = findModuleIndex(srcPath);
+    const tgtIdx = findModuleIndex(tgtPath);
+    if (srcIdx >= 0 && tgtIdx >= 0 && srcIdx !== tgtIdx) {
+      const key = `${srcIdx}->${tgtIdx}`;
+      if (!pairs.has(key)) pairs.set(key, { sourceIdx: srcIdx, targetIdx: tgtIdx });
+    }
+  }
+  return Array.from(pairs.values()).slice(0, 6);
+}
+
+/**
+ * 1. System Architecture Diagram (flowchart TD / LR)
  */
 function generateSystemDiagram(
   summary: ArchitectureSummary,
   graph?: ArchitectureGraph | null,
   repoFullName: string = "repository",
-  orientation: DiagramOrientation = "TD"
+  orientation: DiagramOrientation = "TD",
+  theme: DiagramTheme = "light"
 ): string {
   const dir = orientation === "LR" ? "LR" : "TD";
+  const innerDir = dir === "TD" ? "LR" : "TB";
+  const palette = getThemePalette(theme);
   const lines: string[] = [];
+
   lines.push(`flowchart ${dir}`);
-  lines.push(`  %% End-to-End System Architecture for ${sanitizeLabel(repoFullName)}`);
-  lines.push(...getCommonClassDefs());
+  lines.push(`  %% System Architecture for ${sanitizeLabel(repoFullName)}`);
+  lines.push(...getClassDefs(palette));
   lines.push("");
 
   // Subgraph 1: Entry Points
-  const entryPoints = summary.entryPoints && summary.entryPoints.length > 0
-    ? summary.entryPoints.slice(0, 6)
-    : [summary.primaryLanguage ? `main.${summary.primaryLanguage.toLowerCase().slice(0, 2)}` : "index.ts"];
+  const entryPoints =
+    summary.entryPoints && summary.entryPoints.length > 0
+      ? summary.entryPoints.slice(0, 5)
+      : [summary.primaryLanguage ? `main.${summary.primaryLanguage.toLowerCase().slice(0, 2)}` : "index.ts"];
 
-  lines.push('  subgraph EntryPoints["  🚀  APPLICATION ENTRY POINTS & CLIENTS  "]');
+  lines.push('  subgraph EntryPoints["Entry Points & Boot Targets"]');
+  lines.push(`    direction ${innerDir}`);
   entryPoints.forEach((ep) => {
     const id = "ep_" + sanitizeId(ep);
-    const label = sanitizeLabel(ep);
-    lines.push(`    ${id}(["📄 ${label}"]):::entry`);
+    lines.push(`    ${id}(["Entry<br/>${truncateText(ep, 32)}"]):::entry`);
   });
   lines.push("  end");
-  lines.push("  style EntryPoints fill:#0B0F19,stroke:#312E81,stroke-width:1.5px,color:#C7D2FE;");
+  lines.push(`  style EntryPoints ${palette.subgraphs.indigo};`);
   lines.push("");
 
-  // Subgraph 2: Key Modules & Directory Roles
-  lines.push('  subgraph CoreModules["  📦  CORE MODULES & SUBSYSTEMS  "]');
-  const modules = summary.keyModules && summary.keyModules.length > 0
-    ? summary.keyModules.slice(0, 8)
-    : [{ directory: "src", description: "Application Source", fileCount: 1 }];
+  // Subgraph 2: Core Modules
+  const modules =
+    summary.keyModules && summary.keyModules.length > 0
+      ? summary.keyModules.slice(0, 8)
+      : [{ directory: "src", description: "Application Source", fileCount: 1 }];
 
+  lines.push('  subgraph CoreModules["Core Modules & Subsystems"]');
+  lines.push(`    direction ${innerDir}`);
   const modIds: string[] = [];
   modules.forEach((mod, idx) => {
     const id = "mod_" + sanitizeId(mod.directory);
     modIds.push(id);
-    const label = sanitizeLabel(mod.directory) + ` (${mod.fileCount} files)`;
-    
-    // Semantic class assignment based on directory role
-    let cls = "core";
-    const dirLower = mod.directory.toLowerCase();
-    if (/routes|api|pages|app|controllers|handlers/.test(dirLower)) {
-      cls = "route";
-    } else if (/lib|utils|helpers|tools|scripts/.test(dirLower)) {
-      cls = "util";
-    } else if (/models|db|store|state|data|schemas/.test(dirLower)) {
-      cls = "data";
-    } else if (idx % 2 === 1) {
-      cls = "route";
-    }
-
-    lines.push(`    ${id}["📁 ${label}"]:::${cls}`);
+    const cls = resolveModuleClass(mod.directory, idx);
+    const role = truncateText(mod.description || "Module", 24);
+    lines.push(`    ${id}["${sanitizeLabel(mod.directory)}/<br/>${mod.fileCount} files - ${role}"]:::${cls}`);
   });
   lines.push("  end");
-  lines.push("  style CoreModules fill:#061A14,stroke:#065F46,stroke-width:1.5px,color:#A7F3D0;");
+  lines.push(`  style CoreModules ${palette.subgraphs.emerald};`);
   lines.push("");
 
-  // Subgraph 3: Frameworks, Tooling & Environment
-  lines.push('  subgraph TechStack["  ⚙️  FRAMEWORKS, CONFIG & RUNTIME  "]');
+  // Subgraph 3: Tech Stack & Configuration
+  lines.push('  subgraph TechStack["Runtime, Frameworks & Manifests"]');
+  lines.push(`    direction ${innerDir}`);
   const langId = "lang_" + sanitizeId(summary.primaryLanguage || "code");
-  lines.push(`    ${langId}(["🔷 Language: ${sanitizeLabel(summary.primaryLanguage || 'TypeScript')}"]):::data`);
+  lines.push(`    ${langId}(["Language<br/>${sanitizeLabel(summary.primaryLanguage || "TypeScript")}"]):::data`);
 
   const fwIds: string[] = [];
   if (summary.detectedFrameworks && summary.detectedFrameworks.length > 0) {
     summary.detectedFrameworks.slice(0, 4).forEach((fw) => {
       const id = "fw_" + sanitizeId(fw);
       fwIds.push(id);
-      lines.push(`    ${id}[["⚡ Framework: ${sanitizeLabel(fw)}"]]:::data`);
+      lines.push(`    ${id}[["Framework<br/>${sanitizeLabel(fw)}"]]:::data`);
     });
   }
 
@@ -140,261 +277,496 @@ function generateSystemDiagram(
     summary.manifestFiles.slice(0, 3).forEach((mf) => {
       const id = "mf_" + sanitizeId(mf);
       mfIds.push(id);
-      lines.push(`    ${id}[("📜 Manifest: ${sanitizeLabel(mf)}")]:::util`);
+      lines.push(`    ${id}[("Manifest<br/>${sanitizeLabel(mf)}")]:::util`);
     });
   }
   lines.push("  end");
-  lines.push("  style TechStack fill:#0F172A,stroke:#1E3A8A,stroke-width:1.5px,color:#93C5FD;");
+  lines.push(`  style TechStack ${palette.subgraphs.sky};`);
   lines.push("");
 
-  // Subgraph 4: External Dependencies (if available)
-  const topDeps = summary.dependencies && summary.dependencies.length > 0
-    ? summary.dependencies.slice(0, 4)
-    : [];
-
+  // Subgraph 4: External Dependencies
+  const topDeps = summary.dependencies && summary.dependencies.length > 0 ? summary.dependencies.slice(0, 5) : [];
   if (topDeps.length > 0) {
-    lines.push('  subgraph Dependencies["  🛡️  EXTERNAL ECOSYSTEM & PACKAGES  "]');
+    lines.push('  subgraph Dependencies["External Dependencies"]');
+    lines.push(`    direction ${innerDir}`);
     topDeps.forEach((dep) => {
       const depId = "dep_" + sanitizeId(dep.name);
-      lines.push(`    ${depId}{{"📦 ${sanitizeLabel(dep.name)} (${dep.isDev ? "tool" : "runtime"})"}}:::external`);
+      lines.push(`    ${depId}["${sanitizeLabel(dep.name)}<br/>${dep.isDev ? "dev tool" : "runtime pkg"}"]:::external`);
     });
     lines.push("  end");
-    lines.push("  style Dependencies fill:#1F0910,stroke:#9F1239,stroke-width:1.5px,color:#FECDD3;");
+    lines.push(`  style Dependencies ${palette.subgraphs.rose};`);
     lines.push("");
   }
 
-  // Interconnect Entry Points -> Primary Modules
-  if (entryPoints.length > 0 && modules.length > 0) {
+  // Interconnect Entry Points -> Core Modules
+  if (entryPoints.length > 0 && modIds.length > 0) {
     const primaryEpId = "ep_" + sanitizeId(entryPoints[0]);
-    // Connect primary entrypoint to first 3 modules
-    modules.slice(0, Math.min(modules.length, 3)).forEach((mod, idx) => {
-      const modId = "mod_" + sanitizeId(mod.directory);
+    modIds.slice(0, Math.min(modIds.length, 3)).forEach((modId) => {
       lines.push(`  ${primaryEpId} -->|mounts| ${modId}`);
     });
-
-    // If second entry point exists, connect to remaining modules
-    if (entryPoints.length > 1 && modules.length > 3) {
+    if (entryPoints.length > 1 && modIds.length > 3) {
       const secEpId = "ep_" + sanitizeId(entryPoints[1]);
-      lines.push(`  ${secEpId} -->|routes to| ${modIds[3]}`);
+      lines.push(`  ${secEpId} -->|routes| ${modIds[3]}`);
     }
   }
 
-  // Interconnect Core Modules -> Tech Stack
-  if (modules.length > 0) {
-    const mainModId = "mod_" + sanitizeId(modules[0].directory);
-    lines.push(`  ${mainModId} -.->|runtime| ${langId}`);
+  // Real cross-module edges when available
+  const modLinks = extractModuleLinks(modules, graph);
+  modLinks.forEach((lnk) => {
+    lines.push(`  ${modIds[lnk.sourceIdx]} -->|imports| ${modIds[lnk.targetIdx]}`);
+  });
 
+  // Connect Core Modules -> Tech Stack & Dependencies
+  if (modIds.length > 0) {
+    lines.push(`  ${modIds[0]} -.->|runtime| ${langId}`);
     if (fwIds.length > 0) {
-      lines.push(`  ${mainModId} -.->|powered by| ${fwIds[0]}`);
+      lines.push(`  ${modIds[0]} -.->|framework| ${fwIds[0]}`);
     }
-    if (mfIds.length > 0 && modules.length > 1) {
-      const secModId = "mod_" + sanitizeId(modules[1].directory);
-      lines.push(`  ${secModId} -.->|configured by| ${mfIds[0]}`);
+    if (mfIds.length > 0) {
+      const targetMod = modIds[Math.min(1, modIds.length - 1)];
+      lines.push(`  ${targetMod} -.->|config| ${mfIds[0]}`);
     }
-  }
-
-  // Interconnect Modules -> Dependencies
-  if (modules.length > 0 && topDeps.length > 0) {
-    const depTargetId = "dep_" + sanitizeId(topDeps[0].name);
-    lines.push(`  ${modIds[0]} -.->|imports| ${depTargetId}`);
+    if (topDeps.length > 0) {
+      lines.push(`  ${modIds[0]} -.->|uses| dep_${sanitizeId(topDeps[0].name)}`);
+    }
   }
 
   lines.push("");
-  lines.push("  linkStyle default stroke:#64748B,stroke-width:1.5px;");
-
+  lines.push(`  linkStyle default stroke:${palette.linkStroke},stroke-width:1.5px;`);
   return lines.join("\n");
 }
 
 /**
- * 2. Horizontal Architecture & Modular Hierarchy Diagram (flowchart LR / TD)
+ * 2. Modular Directory Hierarchy (flowchart LR / TD)
  */
 function generateHierarchyDiagram(
   summary: ArchitectureSummary,
+  graph?: ArchitectureGraph | null,
   repoFullName: string = "repository",
-  orientation: DiagramOrientation = "LR"
+  orientation: DiagramOrientation = "LR",
+  theme: DiagramTheme = "light"
 ): string {
   const dir = orientation === "TD" ? "TD" : "LR";
+  const palette = getThemePalette(theme);
   const lines: string[] = [];
+
   lines.push(`flowchart ${dir}`);
   lines.push(`  %% Modular Directory Hierarchy for ${sanitizeLabel(repoFullName)}`);
-  lines.push(...getCommonClassDefs());
+  lines.push(...getClassDefs(palette));
   lines.push("");
 
   const rootId = "root_" + sanitizeId(repoFullName);
-  lines.push(`  ${rootId}(["🏛️ ${sanitizeLabel(repoFullName)}"]):::entry`);
+  lines.push(`  ${rootId}(["Repository<br/>${sanitizeLabel(repoFullName)}"]):::highlight`);
+  lines.push("");
 
-  const modules = summary.keyModules && summary.keyModules.length > 0
-    ? summary.keyModules.slice(0, 10)
-    : [{ directory: "src", description: "Application Core", fileCount: 1 }];
+  const modules =
+    summary.keyModules && summary.keyModules.length > 0
+      ? summary.keyModules.slice(0, 10)
+      : [{ directory: "src", description: "Application Core", fileCount: 1 }];
 
+  lines.push('  subgraph ModulesTree["Module Subsystems"]');
   modules.forEach((mod, idx) => {
-    const modId = "m_" + sanitizeId(mod.directory);
-    const cls = idx % 3 === 0 ? "core" : idx % 3 === 1 ? "route" : "util";
-    lines.push(`  ${rootId} -->|subsystem| ${modId}["📁 ${sanitizeLabel(mod.directory)}/ (${mod.fileCount} files)"]:::${cls}`);
-    if (mod.description) {
-      const descId = "desc_" + idx;
-      lines.push(`  ${modId} -.->|role| ${descId}["📝 ${sanitizeLabel(mod.description).slice(0, 36)}"]:::util`);
-    }
+    const modId = sanitizeId(mod.directory);
+    const cls = resolveModuleClass(mod.directory, idx);
+    const desc = truncateText(mod.description || "Module", 28);
+    lines.push(`    ${modId}["${sanitizeLabel(mod.directory)}/<br/>${desc} - ${mod.fileCount} files"]:::${cls}`);
+  });
+  lines.push("  end");
+  lines.push(`  style ModulesTree ${palette.subgraphs.slate};`);
+  lines.push("");
+
+  modules.forEach((mod) => {
+    const modId = sanitizeId(mod.directory);
+    lines.push(`  ${rootId} -->|contains| ${modId}`);
+  });
+
+  const modLinks = extractModuleLinks(modules, graph);
+  modLinks.forEach((lnk) => {
+    const srcId = sanitizeId(modules[lnk.sourceIdx].directory);
+    const tgtId = sanitizeId(modules[lnk.targetIdx].directory);
+    lines.push(`  ${srcId} -.->|depends on| ${tgtId}`);
   });
 
   lines.push("");
-  lines.push("  linkStyle default stroke:#64748B,stroke-width:1.5px;");
-
+  lines.push(`  linkStyle default stroke:${palette.linkStroke},stroke-width:1.5px;`);
   return lines.join("\n");
 }
 
 /**
- * 3. Tiered Architecture & Component Flow Diagram
- * Dynamically tailored to the repository's real structure without hardcoding.
+ * 3. Tiered Component Architecture Diagram (flowchart TD / LR)
  */
 function generateComponentDiagram(
   summary: ArchitectureSummary,
   graph?: ArchitectureGraph | null,
   repoFullName: string = "repository",
-  orientation: DiagramOrientation = "TD"
+  orientation: DiagramOrientation = "TD",
+  theme: DiagramTheme = "light"
 ): string {
   const dir = orientation === "LR" ? "LR" : "TD";
+  const innerDir = dir === "TD" ? "LR" : "TB";
+  const palette = getThemePalette(theme);
   const lines: string[] = [];
+
   lines.push(`flowchart ${dir}`);
   lines.push(`  %% Tiered Component Architecture for ${sanitizeLabel(repoFullName)}`);
-  lines.push(...getCommonClassDefs());
+  lines.push(...getClassDefs(palette));
   lines.push("");
 
-  // 1. Presentation / Interface Tier
-  lines.push('  subgraph ClientTier["  💻  PRESENTATION & INTERFACE TIER  "]');
-  const presentationCandidates = graph?.nodes.filter(
-    (n) => n.type === "component" || n.type === "entry" || n.type === "route"
-  ).slice(0, 6) || [];
+  // Tier 1: Presentation / Interface
+  lines.push('  subgraph ClientTier["Presentation & Interface Tier"]');
+  lines.push(`    direction ${innerDir}`);
+  const presentationCandidates =
+    graph?.nodes
+      .filter((n) => n.type === "component" || n.type === "entry" || n.type === "route")
+      .slice(0, 5) || [];
 
+  const uiIds: string[] = [];
   if (presentationCandidates.length > 0) {
     presentationCandidates.forEach((n) => {
       const id = "ui_" + sanitizeId(n.id);
-      const icon = n.type === "entry" ? "🚀" : n.type === "route" ? "🌐" : "⚛️";
-      lines.push(`    ${id}(["${icon} ${sanitizeLabel(n.name)}"]):::entry`);
+      uiIds.push(id);
+      const roleTag = n.type === "entry" ? "Entry" : n.type === "route" ? "Route" : "UI";
+      lines.push(`    ${id}(["${roleTag}<br/>${truncateText(n.name, 26)}"]):::entry`);
     });
   } else if (summary.entryPoints && summary.entryPoints.length > 0) {
     summary.entryPoints.slice(0, 5).forEach((ep) => {
       const id = "ui_" + sanitizeId(ep);
-      lines.push(`    ${id}(["🚀 ${sanitizeLabel(ep)}"]):::entry`);
+      uiIds.push(id);
+      lines.push(`    ${id}(["Entry<br/>${truncateText(ep, 28)}"]):::entry`);
     });
   } else {
-    lines.push(`    ui_main(["🚀 ${sanitizeLabel(repoFullName)} Interface Layer"]):::entry`);
+    uiIds.push("ui_main");
+    lines.push(`    ui_main(["Interface<br/>${truncateText(repoFullName, 26)}"]):::entry`);
   }
   lines.push("  end");
-  lines.push("  style ClientTier fill:#0B0F19,stroke:#312E81,stroke-width:1.5px,color:#C7D2FE;");
+  lines.push(`  style ClientTier ${palette.subgraphs.indigo};`);
   lines.push("");
 
-  // 2. Core Domain & Business Logic Tier
-  lines.push('  subgraph DomainTier["  🧠  DOMAIN LOGIC & CORE MODULES  "]');
-  const domainModules = summary.keyModules && summary.keyModules.length > 0
-    ? summary.keyModules.slice(0, 6)
-    : [{ directory: "core", description: "Business Logic Subsystem", fileCount: 1 }];
+  // Tier 2: Domain / Business Logic
+  lines.push('  subgraph DomainTier["Domain Logic & Core Modules"]');
+  lines.push(`    direction ${innerDir}`);
+  const domainModules =
+    summary.keyModules && summary.keyModules.length > 0
+      ? summary.keyModules.slice(0, 5)
+      : [{ directory: "core", description: "Business Logic Subsystem", fileCount: 1 }];
 
+  const domainIds: string[] = [];
   domainModules.forEach((m) => {
     const id = "domain_" + sanitizeId(m.directory);
-    const label = `${sanitizeLabel(m.directory)} (${m.description})`;
-    lines.push(`    ${id}[["🧩 ${label}"]]:::core`);
+    domainIds.push(id);
+    lines.push(
+      `    ${id}[["${sanitizeLabel(m.directory)}<br/>${truncateText(m.description, 26)}"]]:::core`
+    );
   });
   lines.push("  end");
-  lines.push("  style DomainTier fill:#061A14,stroke:#065F46,stroke-width:1.5px,color:#A7F3D0;");
+  lines.push(`  style DomainTier ${palette.subgraphs.emerald};`);
   lines.push("");
 
-  // 3. Infrastructure, Data & Runtime Tier
-  lines.push('  subgraph InfraTier["  🛡️  INFRASTRUCTURE, DATA & DEPENDENCIES  "]');
-  const topDeps = summary.dependencies && summary.dependencies.length > 0
-    ? summary.dependencies.slice(0, 5)
-    : [];
+  // Tier 3: Infrastructure & Dependencies
+  lines.push('  subgraph InfraTier["Infrastructure, Config & Runtime"]');
+  lines.push(`    direction ${innerDir}`);
+  const infraIds: string[] = [];
+  const topDeps = summary.dependencies && summary.dependencies.length > 0 ? summary.dependencies.slice(0, 4) : [];
 
-  if (topDeps.length > 0) {
-    topDeps.forEach((dep) => {
-      const id = "dep_" + sanitizeId(dep.name);
-      lines.push(`    ${id}{{"📦 ${sanitizeLabel(dep.name)} (${dep.isDev ? "tool" : "runtime"})"}}:::data`);
-    });
-  }
+  topDeps.forEach((dep) => {
+    const id = "dep_" + sanitizeId(dep.name);
+    infraIds.push(id);
+    lines.push(`    ${id}["${sanitizeLabel(dep.name)}<br/>${dep.isDev ? "dev tool" : "runtime"}"]:::data`);
+  });
 
   if (summary.manifestFiles && summary.manifestFiles.length > 0) {
     const mfId = "mf_" + sanitizeId(summary.manifestFiles[0]);
-    lines.push(`    ${mfId}[("📜 Config: ${sanitizeLabel(summary.manifestFiles[0])}")]:::util`);
+    infraIds.push(mfId);
+    lines.push(`    ${mfId}[("Config<br/>${sanitizeLabel(summary.manifestFiles[0])}")]:::util`);
   } else {
     const langId = "env_" + sanitizeId(summary.primaryLanguage || "runtime");
-    lines.push(`    ${langId}(["🔷 Runtime: ${sanitizeLabel(summary.primaryLanguage || 'Standard Library')}"]):::data`);
+    infraIds.push(langId);
+    lines.push(`    ${langId}(["Runtime<br/>${sanitizeLabel(summary.primaryLanguage || "Standard Library")}"]):::data`);
   }
   lines.push("  end");
-  lines.push("  style InfraTier fill:#0F172A,stroke:#1E3A8A,stroke-width:1.5px,color:#93C5FD;");
+  lines.push(`  style InfraTier ${palette.subgraphs.sky};`);
   lines.push("");
 
-  // Connect Tiers
+  // Preserve tier connections AND link concrete layer delegates cleanly
   lines.push("  ClientTier --> DomainTier");
   lines.push("  DomainTier --> InfraTier");
-  lines.push("");
-  lines.push("  linkStyle default stroke:#64748B,stroke-width:1.5px;");
+  if (uiIds.length > 0 && domainIds.length > 0) {
+    lines.push(`  ${uiIds[0]} -.->|calls| ${domainIds[0]}`);
+  }
+  if (domainIds.length > 0 && infraIds.length > 0) {
+    lines.push(`  ${domainIds[0]} -.->|relies on| ${infraIds[0]}`);
+  }
 
+  lines.push("");
+  lines.push(`  linkStyle default stroke:${palette.linkStroke},stroke-width:1.5px;`);
   return lines.join("\n");
 }
 
 /**
- * 4. End-to-End Data & Execution Pipeline Diagram (flowchart TD / LR)
- * Traces input events, execution dispatch, state mutation, and client presentation.
+ * 4. End-to-End Data & Execution Flow Diagram (flowchart TD / LR)
  */
 function generateDataflowDiagram(
   summary: ArchitectureSummary,
   graph?: ArchitectureGraph | null,
   repoFullName: string = "repository",
-  orientation: DiagramOrientation = "TD"
+  orientation: DiagramOrientation = "TD",
+  theme: DiagramTheme = "light"
 ): string {
   const dir = orientation === "LR" ? "LR" : "TD";
+  const innerDir = dir === "TD" ? "LR" : "TB";
+  const palette = getThemePalette(theme);
   const lines: string[] = [];
+
   lines.push(`flowchart ${dir}`);
-  lines.push(`  %% End-to-End Data & Execution Flow for ${sanitizeLabel(repoFullName)}`);
-  lines.push(...getCommonClassDefs());
+  lines.push(`  %% Execution & Data Pipeline for ${sanitizeLabel(repoFullName)}`);
+  lines.push(...getClassDefs(palette));
   lines.push("");
 
-  // 1. Ingestion Pipeline
-  lines.push('  subgraph IngestPipeline["  📥  1. INGESTION & USER INGRESS  "]');
   const ep = summary.entryPoints && summary.entryPoints.length > 0 ? summary.entryPoints[0] : "main";
-  lines.push(`    df_entry(["🌐 Ingress Entrypoint: ${sanitizeLabel(ep)}"]):::entry`);
-  lines.push(`    df_router[["🔀 Router & Dispatch Controller"]]:::route`);
-  lines.push("    df_entry -->|dispatches| df_router");
-  lines.push("  end");
-  lines.push("  style IngestPipeline fill:#0B0F19,stroke:#312E81,stroke-width:1.5px,color:#C7D2FE;");
-  lines.push("");
-
-  // 2. Processing Pipeline
-  lines.push('  subgraph ProcessingPipeline["  ⚙️  2. DOMAIN LOGIC & PROCESSING  "]');
-  const mainModule = summary.keyModules && summary.keyModules.length > 0
-    ? summary.keyModules[0].directory
-    : "core";
-  lines.push(`    df_core[["🧠 Business Logic Engine: ${sanitizeLabel(mainModule)}"]]:::core`);
-  lines.push(`    df_validator[["🛡️ Contract & Parameter Validation"]]:::highlight`);
-  lines.push("    df_validator -->|verified state| df_core");
-  lines.push("  end");
-  lines.push("  style ProcessingPipeline fill:#061A14,stroke:#065F46,stroke-width:1.5px,color:#A7F3D0;");
-  lines.push("");
-
-  // 3. State & Infrastructure
-  lines.push('  subgraph StatePipeline["  💾  3. STATE, STORAGE & RUNTIME  "]');
-  const lang = summary.primaryLanguage || "TypeScript";
+  const routeMod =
+    summary.keyModules.find((m) => /api|route|app|page/i.test(m.directory))?.directory ||
+    summary.keyModules[0]?.directory ||
+    "router";
+  const mainModule = summary.keyModules[0]?.directory || "core";
+  const secondModule = summary.keyModules[1]?.directory || "validators";
   const mf = summary.manifestFiles && summary.manifestFiles.length > 0 ? summary.manifestFiles[0] : "config";
-  lines.push(`    df_storage[("🗄️ Manifest & Environment: ${sanitizeLabel(mf)}")]:::storage`);
-  lines.push(`    df_runtime(["🔷 Engine Runtime: ${sanitizeLabel(lang)}"]):::data`);
-  lines.push("    df_storage <-->|config sync| df_runtime");
+  const lang = summary.primaryLanguage || "TypeScript";
+  const uiTarget =
+    graph?.nodes.find((n) => n.type === "component" || n.type === "route")?.name || "Client Response";
+
+  lines.push('  subgraph IngestPipeline["1. Input & Request Routing"]');
+  lines.push(`    direction ${innerDir}`);
+  lines.push(`    df_entry(["Entrypoint<br/>${truncateText(ep, 26)}"]):::entry`);
+  lines.push(`    df_router[["Router / Dispatcher<br/>${truncateText(routeMod, 26)}"]]:::route`);
+  lines.push("    df_entry -->|routes| df_router");
   lines.push("  end");
-  lines.push("  style StatePipeline fill:#18181B,stroke:#52525B,stroke-width:1.5px,color:#E4E4E7;");
+  lines.push(`  style IngestPipeline ${palette.subgraphs.indigo};`);
   lines.push("");
 
-  // 4. Output / Presentation
-  lines.push('  subgraph OutputPipeline["  📤  4. PRESENTATION & RESPONSES  "]');
-  lines.push(`    df_output(["✨ Client Presentation / Formatted Result"]):::entry`);
+  lines.push('  subgraph ProcessingPipeline["2. Validation & Core Execution"]');
+  lines.push(`    direction ${innerDir}`);
+  lines.push(`    df_validator[["Input & Schema Check<br/>${truncateText(secondModule, 26)}"]]:::highlight`);
+  lines.push(`    df_core[["Domain Engine<br/>${truncateText(mainModule, 26)}"]]:::core`);
+  lines.push("    df_validator -->|validated input| df_core");
   lines.push("  end");
-  lines.push("  style OutputPipeline fill:#081A26,stroke:#0369A1,stroke-width:1.5px,color:#BAE6FD;");
+  lines.push(`  style ProcessingPipeline ${palette.subgraphs.emerald};`);
   lines.push("");
 
-  // Connect pipeline stages
-  lines.push("  df_router -->|dispatches payload| df_validator");
-  lines.push("  df_core -->|queries / persists| df_storage");
-  lines.push("  df_core -->|produces output| df_output");
+  lines.push('  subgraph StatePipeline["3. Config, Dependencies & Runtime"]');
+  lines.push(`    direction ${innerDir}`);
+  lines.push(`    df_storage[("Config Manifest<br/>${truncateText(mf, 24)}")]:::storage`);
+  lines.push(`    df_runtime(["Runtime<br/>${sanitizeLabel(lang)}"]):::data`);
+  lines.push("    df_storage <-->|loads| df_runtime");
+  lines.push("  end");
+  lines.push(`  style StatePipeline ${palette.subgraphs.slate};`);
   lines.push("");
-  lines.push("  linkStyle default stroke:#64748B,stroke-width:1.5px;");
+
+  lines.push('  subgraph OutputPipeline["4. Output & Presentation"]');
+  lines.push(`    df_output(["Rendered View / Output<br/>${truncateText(uiTarget, 26)}"]):::entry`);
+  lines.push("  end");
+  lines.push(`  style OutputPipeline ${palette.subgraphs.sky};`);
+  lines.push("");
+
+  lines.push("  df_router -->|passes payload| df_validator");
+  lines.push("  df_core -->|reads state| df_storage");
+  lines.push("  df_core -->|returns result| df_output");
+  lines.push("");
+  lines.push(`  linkStyle default stroke:${palette.linkStroke},stroke-width:1.5px;`);
+  return lines.join("\n");
+}
+
+/**
+ * 5. Sequence Diagram (sequenceDiagram) — Traces request execution across repo participants
+ */
+function generateSequenceDiagram(
+  summary: ArchitectureSummary,
+  repoFullName: string = "repository"
+): string {
+  const entry = truncateText(summary.entryPoints[0] || "index", 24);
+  const modA = truncateText(summary.keyModules[0]?.directory || "core", 24);
+  const modB = truncateText(summary.keyModules[1]?.directory || "services", 24);
+  const fw = sanitizeDiagramToken(summary.detectedFrameworks[0] || summary.primaryLanguage || "Runtime");
+  const dep = sanitizeDiagramToken(summary.dependencies[0]?.name || summary.manifestFiles[0] || "Config");
+
+  return [
+    "sequenceDiagram",
+    "  autonumber",
+    `  title Execution Flow - ${sanitizeDiagramToken(repoFullName)}`,
+    "  actor Caller as Client / Caller",
+    `  participant Entry as ${sanitizeDiagramToken(entry, "Entry")}`,
+    `  participant LayerA as ${sanitizeDiagramToken(modA, "ModuleA")}`,
+    `  participant LayerB as ${sanitizeDiagramToken(modB, "ModuleB")}`,
+    `  participant Deps as ${fw} / ${dep}`,
+    "",
+    "  Caller->>+Entry: Invoke request or command",
+    `  Entry->>+LayerA: Boot via ${fw}`,
+    "  LayerA->>+Deps: Load config and dependencies",
+    "  Deps-->>-LayerA: Resolved settings",
+    "  alt Valid request",
+    "    LayerA->>+LayerB: Execute domain logic",
+    "    LayerB-->>-LayerA: Computed result",
+    "    LayerA-->>Entry: Formatted payload",
+    "    Entry-->>Caller: Return response",
+    "  else Validation or runtime error",
+    "    LayerA-->>Entry: Return structured error",
+    "    Entry-->>Caller: Surface error details",
+    "  end",
+    "  deactivate LayerA",
+    "  deactivate Entry"
+  ].join("\n");
+}
+
+/**
+ * 6. Class & Module Relationships (classDiagram)
+ */
+function generateClassDiagram(
+  summary: ArchitectureSummary,
+  graph?: ArchitectureGraph | null,
+  repoFullName: string = "repository",
+  orientation: DiagramOrientation = "TD"
+): string {
+  const dir = orientation === "LR" ? "LR" : "TB";
+  const repoCls = "Repo_" + sanitizeId(repoFullName);
+  const entry = summary.entryPoints[0] || "main";
+  const modules =
+    summary.keyModules && summary.keyModules.length > 0
+      ? summary.keyModules.slice(0, 6)
+      : [{ directory: "src", description: "Source Root", fileCount: 1 }];
+  const topDeps = summary.dependencies.slice(0, 3);
+
+  const safeLang = sanitizeId(summary.primaryLanguage || "TypeScript");
+  const safeEntry = sanitizeId(entry);
+
+  const lines: string[] = [
+    "classDiagram",
+    `  direction ${dir}`,
+    `  class ${repoCls} {`,
+    `    +String language_${safeLang}`,
+    `    +String entrypoint_${safeEntry}`,
+    `    +Int moduleCount_${modules.length}`,
+    "    +boot() void",
+    "  }"
+  ];
+
+  modules.forEach((mod) => {
+    const clsName = "Mod_" + sanitizeId(mod.directory);
+    const roleTag = sanitizeId(truncateText(mod.description || "module", 24));
+    lines.push(`  class ${clsName} {`);
+    lines.push(`    +String path_${sanitizeId(mod.directory)}`);
+    lines.push(`    +String role_${roleTag}`);
+    lines.push(`    +Int fileCount_${mod.fileCount}`);
+    lines.push("    +execute() Result");
+    lines.push("  }");
+    lines.push(`  ${repoCls} *-- ${clsName} : contains`);
+  });
+
+  if (summary.detectedFrameworks.length > 0) {
+    const fwName = "Fw_" + sanitizeId(summary.detectedFrameworks[0]);
+    lines.push(`  class ${fwName} {`);
+    lines.push("    <<framework>>");
+    lines.push(`    +String runtime_${sanitizeId(summary.detectedFrameworks[0])}`);
+    lines.push("  }");
+    lines.push(`  Mod_${sanitizeId(modules[0].directory)} ..> ${fwName} : powered_by`);
+  }
+
+  topDeps.forEach((dep) => {
+    const depCls = "Dep_" + sanitizeId(dep.name);
+    lines.push(`  class ${depCls} {`);
+    lines.push("    <<dependency>>");
+    lines.push(`    +String package_${sanitizeId(dep.name)}`);
+    lines.push("  }");
+    lines.push(`  Mod_${sanitizeId(modules[0].directory)} ..> ${depCls} : imports`);
+  });
+
+  const modLinks = extractModuleLinks(modules, graph);
+  modLinks.forEach((lnk) => {
+    lines.push(
+      `  Mod_${sanitizeId(modules[lnk.sourceIdx].directory)} --> Mod_${sanitizeId(
+        modules[lnk.targetIdx].directory
+      )} : depends`
+    );
+  });
 
   return lines.join("\n");
+}
+
+/**
+ * 7. Entity Relationship Diagram (erDiagram) — Repository Structure & Artifacts Schema
+ */
+function generateErDiagram(
+  summary: ArchitectureSummary,
+  repoFullName: string = "repository"
+): string {
+  const safeRepo = sanitizeDiagramToken(repoFullName);
+  const safeLang = sanitizeDiagramToken(summary.primaryLanguage || "TypeScript");
+  const entry = sanitizeDiagramToken(summary.entryPoints[0] || "main");
+  const mf = sanitizeDiagramToken(summary.manifestFiles[0] || "manifest");
+  const fw = sanitizeDiagramToken(summary.detectedFrameworks[0] || "Standard");
+
+  return [
+    "erDiagram",
+    `  REPOSITORY ||--|{ ENTRY_POINT : "boots via"`,
+    `  REPOSITORY ||--|{ MODULE_DIR : "organizes"`,
+    `  REPOSITORY ||--|{ MANIFEST : "configured by"`,
+    `  MODULE_DIR }o--o{ MODULE_DIR : "imports"`,
+    `  MODULE_DIR }o--o{ DEPENDENCY : "consumes"`,
+    `  FRAMEWORK ||--o{ MODULE_DIR : "structures"`,
+    "",
+    "  REPOSITORY {",
+    `    string name "${safeRepo}"`,
+    `    string language "${safeLang}"`,
+    `    int module_count "${summary.keyModules.length}"`,
+    "  }",
+    "  ENTRY_POINT {",
+    `    string primary_file "${truncateText(entry, 28)}"`,
+    `    int total_entries "${summary.entryPoints.length}"`,
+    "  }",
+    "  MODULE_DIR {",
+    `    string directory "${sanitizeDiagramToken(summary.keyModules[0]?.directory || "src")}"`,
+    `    int file_count "${summary.keyModules[0]?.fileCount || 1}"`,
+    "  }",
+    "  FRAMEWORK {",
+    `    string detected "${fw}"`,
+    "  }",
+    "  DEPENDENCY {",
+    `    string package "${sanitizeDiagramToken(summary.dependencies[0]?.name || "stdlib")}"`,
+    `    int total_deps "${summary.dependencies.length}"`,
+    "  }",
+    "  MANIFEST {",
+    `    string file "${mf}"`,
+    "  }"
+  ].join("\n");
+}
+
+/**
+ * 8. State Diagram (stateDiagram-v2) — Bootstrap & Runtime Lifecycle
+ */
+function generateStateDiagram(
+  summary: ArchitectureSummary,
+  repoFullName: string = "repository"
+): string {
+  const mf = sanitizeDiagramToken(summary.manifestFiles[0] || "manifest");
+  const fw = sanitizeDiagramToken(summary.detectedFrameworks[0] || summary.primaryLanguage || "Runtime");
+  const ep = truncateText(summary.entryPoints[0] || "main", 26);
+
+  return [
+    "stateDiagram-v2",
+    `  %% Runtime & Analysis Lifecycle for ${sanitizeDiagramToken(repoFullName)}`,
+    "  [*] --> LoadConfig",
+    `  LoadConfig --> InitFramework : Read ${mf}`,
+    `  InitFramework --> MountEntrypoint : Initialize ${fw}`,
+    `  MountEntrypoint --> ActiveRuntime : Boot ${sanitizeDiagramToken(ep, "main")}`,
+    "",
+    "  state ActiveRuntime {",
+    "    [*] --> Idle",
+    "    Idle --> HandleInput : Receive input",
+    "    HandleInput --> DomainExecution : Validate & dispatch",
+    "    DomainExecution --> EmitResult : Produce output",
+    "    EmitResult --> Idle : Complete",
+    "  }",
+    "",
+    "  ActiveRuntime --> ErrorBoundary : Uncaught exception",
+    "  ErrorBoundary --> Idle : Recover / Log trace",
+    "  ActiveRuntime --> [*] : Shutdown"
+  ].join("\n");
 }
