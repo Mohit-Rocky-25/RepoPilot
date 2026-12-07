@@ -60,6 +60,11 @@ const TYPE_LABELS: Record<ArchitectureGraphNode["type"], string> = {
 
 const NODE_CAP = 50;
 
+// High-contrast SVG cursors visible on both pure white (#FFFFFF) and dark obsidian (#010102) canvas backgrounds
+const HIGH_CONTRAST_MOVE_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M5 3l6.5 16 2.5-5.5L19.5 11 5 3z' fill='%23202124' stroke='%23FFFFFF' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, crosshair`;
+const HIGH_CONTRAST_GRAB_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='7' fill='%231A73E8' fill-opacity='0.22' stroke='%23FFFFFF' stroke-width='2.5'/%3E%3Ccircle cx='12' cy='12' r='6' fill='none' stroke='%23202124' stroke-width='1.75'/%3E%3Ccircle cx='12' cy='12' r='2.2' fill='%231A73E8'/%3E%3C/svg%3E") 12 12, grabbing`;
+const HIGH_CONTRAST_NODE_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M5 3l6.5 16 2.5-5.5L19.5 11 5 3z' fill='%231A73E8' stroke='%23FFFFFF' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, pointer`;
+
 export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -121,6 +126,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
   // Interaction state
   const [hoveredNode, setHoveredNode] = useState<ArchitectureGraphNode | null>(null);
   const [selectedNode, setSelectedNode] = useState<ArchitectureGraphNode | null>(null);
+  const [pointerPos, setPointerPos] = useState<{ x: number; y: number } | null>(null);
   const [filterType, setFilterType] = useState<string>("all");
   const [selectedFolder, setSelectedFolder] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -489,7 +495,44 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
         ctx.fillText(node.name, proj.screenX, proj.screenY + radius + 4);
       }
     });
-  }, [displayNodes, visibleEdges, hoveredNode, selectedNode, distance, is2DMode, project3D, viewFormat, theme, typeColors, isCanvasVisible]);
+
+    // High-contrast interactive cursor reticle so pointer location stays clear over white & dark backgrounds
+    if (pointerPos) {
+      const reticleColor = isDark ? "#828FFF" : "#1A73E8";
+      const reticleOutline = isDark ? "rgba(1, 1, 2, 0.85)" : "rgba(255, 255, 255, 0.9)";
+
+      // Outer high-contrast halo + crisp ring around cursor
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pointerPos.x, pointerPos.y, hoveredNode ? 13 : 9, 0, Math.PI * 2);
+      ctx.strokeStyle = reticleOutline;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(pointerPos.x, pointerPos.y, hoveredNode ? 13 : 9, 0, Math.PI * 2);
+      ctx.strokeStyle = reticleColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Subtle crosshair ticks for exact spatial tracking on light canvas
+      const arm = hoveredNode ? 18 : 14;
+      const gap = hoveredNode ? 10 : 6;
+      ctx.strokeStyle = isDark ? "rgba(130, 143, 255, 0.45)" : "rgba(26, 115, 232, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pointerPos.x - arm, pointerPos.y);
+      ctx.lineTo(pointerPos.x - gap, pointerPos.y);
+      ctx.moveTo(pointerPos.x + gap, pointerPos.y);
+      ctx.lineTo(pointerPos.x + arm, pointerPos.y);
+      ctx.moveTo(pointerPos.x, pointerPos.y - arm);
+      ctx.lineTo(pointerPos.x, pointerPos.y - gap);
+      ctx.moveTo(pointerPos.x, pointerPos.y + gap);
+      ctx.lineTo(pointerPos.x, pointerPos.y + arm);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, [displayNodes, visibleEdges, hoveredNode, selectedNode, pointerPos, distance, is2DMode, project3D, viewFormat, theme, typeColors, isCanvasVisible]);
 
   // Mouse interaction: Hover & Drag
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -513,6 +556,11 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    const rect = canvas.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    setPointerPos({ x: mouseX, y: mouseY });
+
     if (isDragging) {
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
@@ -532,9 +580,6 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
       return;
     }
 
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
 
@@ -939,10 +984,22 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
             aria-label="Interactive architecture graph. Arrow keys pan/orbit, +/- zoom, Enter selects, Esc clears."
             tabIndex={0}
             onKeyDown={handleKeyDown}
-            className="w-full h-full cursor-grab active:cursor-grabbing block focus:outline-none focus:ring-1 focus:ring-theme-blue"
+            style={{
+              cursor: isDragging
+                ? HIGH_CONTRAST_GRAB_CURSOR
+                : hoveredNode
+                ? HIGH_CONTRAST_NODE_CURSOR
+                : HIGH_CONTRAST_MOVE_CURSOR
+            }}
+            className="w-full h-full block focus:outline-none focus:ring-1 focus:ring-theme-blue"
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
+            onMouseLeave={() => {
+              setPointerPos(null);
+              setHoveredNode(null);
+              setIsDragging(false);
+            }}
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}

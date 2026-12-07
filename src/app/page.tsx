@@ -88,7 +88,7 @@ export default function HomePage() {
               <span className="font-bold text-theme-text">RepoPilot v1.1</span>
               <span className="text-theme-border">·</span>
               <span className="font-medium text-theme-text-muted">
-                Code Explorer &amp; Bug Debugger
+                Codebase Explorer &amp; Evidence-Grounded Debugger
               </span>
             </div>
           </div>
@@ -102,7 +102,7 @@ export default function HomePage() {
 
           {/* Clear 1-Sentence Value Proposition */}
           <p className="text-base sm:text-lg text-theme-text-muted max-w-2xl mx-auto leading-relaxed font-normal">
-            Paste a GitHub link or pick a folder from your computer to browse files, map how everything connects, and find bugs with exact line numbers—free and right in your browser.
+            Paste a public GitHub URL or open a local folder directly in your browser. Inspect Tree-sitter AST symbols, interactive 2D/3D architecture maps, and stack-trace fixes pinned to exact commit SHAs—offline, via local Ollama, or bring your own API keys.
           </p>
 
           {/* Hero Repository Input Form */}
@@ -166,13 +166,13 @@ export default function HomePage() {
 
             <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-mono text-theme-text-muted pt-3">
               <span className="flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-theme-green" /> Public GitHub &amp; Local Folders
+                <Check className="w-3.5 h-3.5 text-theme-green" /> Commit-SHA Pinning &amp; Local Folders
               </span>
               <span className="flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-theme-green" /> Safe &amp; Read-Only
+                <Check className="w-3.5 h-3.5 text-theme-green" /> Read-Only Static Analysis
               </span>
               <span className="flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-theme-green" /> 5,000 req/hr with GitHub Sign-In
+                <Check className="w-3.5 h-3.5 text-theme-green" /> 5,000 req/hr with GitHub OAuth
               </span>
             </div>
 
@@ -205,19 +205,19 @@ export default function HomePage() {
             {/* Clear 3-Step Pathway Strip */}
             <div className="pt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
               <div className="p-3 rounded-xl bg-theme-surface border border-theme-border shadow-xs">
-                <div className="text-[11px] font-mono text-theme-blue font-semibold">1. OPEN REPO</div>
-                <div className="text-xs font-semibold text-theme-text mt-0.5">Paste any GitHub link</div>
-                <div className="text-[11px] text-theme-text-muted mt-0.5">Or load a project folder from your device.</div>
+                <div className="text-[11px] font-mono text-theme-blue font-semibold">1. INGEST REPO</div>
+                <div className="text-xs font-semibold text-theme-text mt-0.5">Pin GitHub URL or folder</div>
+                <div className="text-[11px] text-theme-text-muted mt-0.5">Locks one commit SHA directly in-browser.</div>
               </div>
               <div className="p-3 rounded-xl bg-theme-surface border border-theme-border shadow-xs">
-                <div className="text-[11px] font-mono text-theme-green font-semibold">2. SEE STRUCTURE</div>
-                <div className="text-xs font-semibold text-theme-text mt-0.5">Browse files &amp; diagrams</div>
-                <div className="text-[11px] text-theme-text-muted mt-0.5">Jump to functions, classes, and 2D/3D maps.</div>
+                <div className="text-[11px] font-mono text-theme-green font-semibold">2. MAP &amp; SEARCH</div>
+                <div className="text-xs font-semibold text-theme-text mt-0.5">Inspect AST &amp; 2D/3D graphs</div>
+                <div className="text-[11px] text-theme-text-muted mt-0.5">Browse modules, symbols, and ranked matches.</div>
               </div>
               <div className="p-3 rounded-xl bg-theme-surface border border-theme-border shadow-xs">
-                <div className="text-[11px] font-mono text-theme-warning-text font-semibold">3. SOLVE FASTER</div>
-                <div className="text-xs font-semibold text-theme-text mt-0.5">Debug &amp; ask questions</div>
-                <div className="text-[11px] text-theme-text-muted mt-0.5">Get answers backed by real code lines.</div>
+                <div className="text-[11px] font-mono text-theme-warning-text font-semibold">3. AI &amp; DEBUG</div>
+                <div className="text-xs font-semibold text-theme-text mt-0.5">Query code &amp; trace crashes</div>
+                <div className="text-[11px] text-theme-text-muted mt-0.5">Use Ollama, BYO API keys, or offline search.</div>
               </div>
             </div>
           </div>
@@ -289,10 +289,10 @@ export default function HomePage() {
               <div className="flex flex-wrap items-center justify-between gap-2 pb-6 border-b border-theme-border">
                 <div>
                   <span className="text-xs font-mono uppercase tracking-wider text-theme-text-muted block">
-                    Under The Hood
+                    System Architecture Overview
                   </span>
                   <h2 className="text-base font-semibold text-theme-text font-mono mt-0.5">
-                    What happens the moment you open a project
+                    Ingestion, AST Indexing &amp; Grounded Analysis Pipeline
                   </h2>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-theme-surface-alt border border-theme-border text-xs font-sans font-semibold text-theme-text-muted">
@@ -307,10 +307,10 @@ export default function HomePage() {
                     01
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    Locks One Exact Version
+                    Auth &amp; Commit Pinning
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    Loads a clean snapshot of the repo (with 5,000 req/hr quota when signed in) so line numbers never break.
+                    Resolves repositories to an exact Git commit SHA with 5,000 req/hr GitHub OAuth &amp; ETag caching so line links never drift.
                   </p>
                 </AccentCard>
 
@@ -319,10 +319,10 @@ export default function HomePage() {
                     02
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    Built-In Safety Checks
+                    Security &amp; Safe Fetching
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    Blocks unsafe URLs, oversized archives, and bad scripts automatically. Your code is read-only and never executed.
+                    Applies SSRF URL checks, archive size limits (25MB / 1,500 files), SVG XSS sanitization, and zero execution of repo scripts.
                   </p>
                 </AccentCard>
 
@@ -331,10 +331,10 @@ export default function HomePage() {
                     03
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    Reads Functions &amp; Files
+                    Tree-sitter WASM + Search
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    Uses Tree-sitter right in your browser to find classes, functions, and fast text matches offline.
+                    Extracts functions, classes, and imports using in-browser Tree-sitter WASM with fast lexical and symbol ranking.
                   </p>
                 </AccentCard>
 
@@ -343,10 +343,10 @@ export default function HomePage() {
                     04
                   </div>
                   <h3 className="text-xs font-semibold font-mono text-theme-text">
-                    Checks Every Line Link
+                    Grounded Q&amp;A &amp; Diffs
                   </h3>
                   <p className="text-[11px] text-theme-text-muted leading-relaxed">
-                    Verifies every file path, citation, and bug fix diff against real files so nothing is made up.
+                    Checks every cited file path against the pinned commit tree and validates unified diff patches in memory before review.
                   </p>
                 </AccentCard>
               </div>
@@ -465,23 +465,23 @@ export default function HomePage() {
             {[
               {
                 step: "01",
-                title: "Open Any Project",
-                desc: "Paste a public GitHub URL or load a local folder straight from your computer."
+                title: "Ingest & Pin Commit",
+                desc: "Paste any public GitHub URL to resolve its exact commit SHA, or open a local folder via browser IndexedDB."
               },
               {
                 step: "02",
-                title: "Map & Search Files",
-                desc: "See interactive architecture diagrams and search functions offline in milliseconds."
+                title: "Extract AST & Maps",
+                desc: "Parse symbols with Tree-sitter WASM and turn repo manifests into 2D/3D module dependency graphs."
               },
               {
                 step: "03",
-                title: "Ask Grounded Questions",
-                desc: "Get explanations from local Ollama or your own key, backed by verified code citations."
+                title: "Ask With Real Citations",
+                desc: "Use offline search, local Ollama, or Bring Your Own API Key (BYO) with every file citation verified."
               },
               {
                 step: "04",
-                title: "Find & Fix Bugs",
-                desc: "Match stack-trace errors to real code lines and inspect safe unified diff patches."
+                title: "Trace & Verify Diffs",
+                desc: "Map runtime stack traces to exact source lines and inspect candidate unified diffs safely for review."
               }
             ].map((st, i) => (
               <AccentCard key={st.step} index={i} className="p-5 space-y-2">
@@ -513,36 +513,36 @@ export default function HomePage() {
             <AccentCard index={0} className="p-6 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                  1. Instant GitHub &amp; Folder Import
+                  1. Commit-Pinned Import &amp; Auth Quota
                 </span>
-                <Badge variant="success" size="sm">Ready</Badge>
+                <Badge variant="success" size="sm">Implemented</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Loads public GitHub repos (up to 5,000 req/hr when signed in) or private folders from your laptop in read-only mode. Caps large archives at 25MB / 1,500 files so your browser stays fast.
+                Imports public GitHub repos pinned to a commit SHA (up to 5,000 req/hr with Auth.js GitHub OAuth) or private local directories via browser IndexedDB—bounded at 25MB / 1,500 files for speed.
               </p>
             </AccentCard>
 
             <AccentCard index={1} className="p-6 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                  2. Fast Function &amp; Symbol Jump
+                  2. Tree-sitter WASM AST Extraction
                 </span>
-                <Badge variant="success" size="sm">Ready</Badge>
+                <Badge variant="success" size="sm">Implemented</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Uses Tree-sitter in your browser for TypeScript, JavaScript, and Python—with quick pattern matching for Go, Rust, and Java—so you can jump straight to any class or function.
+                Runs Tree-sitter WebAssembly AST parsing right in your browser for TypeScript, JavaScript, and Python, with fast lexical/regex symbol extraction for Go, Rust, and Java.
               </p>
             </AccentCard>
 
             <AccentCard index={2} className="p-6 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                  3. Ranked Code &amp; File Search
+                  3. Deterministic Symbol &amp; Code Search
                 </span>
-                <Badge variant="success" size="sm">Ready</Badge>
+                <Badge variant="success" size="sm">Implemented</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Search exact function names (even camelCase like <code className="text-theme-text">useSWR</code>), file paths, or code lines across the whole loaded repo right in your browser.
+                Ranks exact symbol definitions, camelCase identifiers (such as <code className="text-theme-text">useSWR</code>), file paths, and cached source lines offline with language filters.
               </p>
             </AccentCard>
 
@@ -551,34 +551,34 @@ export default function HomePage() {
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
                   4. 2D &amp; 3D Architecture Maps
                 </span>
-                <Badge variant="success" size="sm">Ready</Badge>
+                <Badge variant="success" size="sm">Implemented</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Reads project config files like <code className="text-theme-text">package.json</code> or <code className="text-theme-text">pyproject.toml</code> to highlight frameworks, entry points, and how folders talk to each other.
+                Analyzes manifests (<code className="text-theme-text">package.json</code>, <code className="text-theme-text">pyproject.toml</code>, <code className="text-theme-text">go.mod</code>) to detect frameworks, entry points, and module dependency graphs.
               </p>
             </AccentCard>
 
             <AccentCard index={0} className="p-6 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                  5. Citation-Checked Code Q&amp;A
+                  5. Local Ollama &amp; BYO API Keys Q&amp;A
                 </span>
                 <Badge variant="cyan" size="sm">Optional AI</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Ask how any feature works. Works offline using smart code search, or connect local Ollama or your own API key—every file citation is checked against the real commit tree.
+                Works offline with heuristic search, or connect local Ollama or Bring Your Own API Key (OpenAI, Groq, OpenRouter). Every file citation is checked against the commit tree.
               </p>
             </AccentCard>
 
             <AccentCard index={1} className="p-6 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                  6. Stack Trace &amp; Diff Checker
+                  6. Stack Trace &amp; Unified Diff Verifier
                 </span>
-                <Badge variant="success" size="sm">Ready</Badge>
+                <Badge variant="success" size="sm">Implemented</Badge>
               </div>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Paste Node or Python error logs to pinpoint likely broken lines and preview clean unified code patches—always reviewed by you before making any change.
+                Parses Node/V8 and Python stack traces, filters vendor frames, ranks bug hypotheses, and verifies candidate unified diffs in memory—never mutating your files.
               </p>
             </AccentCard>
           </div>
@@ -606,10 +606,10 @@ export default function HomePage() {
                 <ShieldCheck className="w-4 h-4" />
               </div>
               <h3 className="text-sm font-semibold text-theme-text font-mono">
-                Core Tools Are 100% Free
+                Zero-Cost Deterministic Core
               </h3>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                File browsing, function jumping, architecture maps, and code search work completely free in your browser without any AI keys.
+                File trees, Tree-sitter AST symbols, 2D/3D dependency maps, and code search run in your browser with $0 mandatory API costs.
               </p>
             </AccentCard>
 
@@ -618,10 +618,10 @@ export default function HomePage() {
                 <Activity className="w-4 h-4" />
               </div>
               <h3 className="text-sm font-semibold text-theme-text font-mono">
-                Private Local AI (Ollama)
+                Local Ollama or Bring Your Own Keys
               </h3>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                Run open models like <code className="text-theme-text">qwen2.5-coder:1.5b</code> on your own laptop via Ollama so your questions and code never leave your machine.
+                Run open models like <code className="text-theme-text">qwen2.5-coder:1.5b</code> via Ollama on your machine, or bring your own OpenAI-compatible API key isolated inside your browser session.
               </p>
             </AccentCard>
 
@@ -630,10 +630,10 @@ export default function HomePage() {
                 <Lock className="w-4 h-4" />
               </div>
               <h3 className="text-sm font-semibold text-theme-text font-mono">
-                Secure Sign-In &amp; Consent
+                Stateless Auth &amp; Privacy Controls
               </h3>
               <p className="text-xs text-theme-text-muted leading-relaxed">
-                GitHub and Google sign-in use encrypted HTTP-only cookies without user tracking databases, and you control browser caching anytime in Cookie Settings.
+                GitHub and Google sign-in use encrypted HTTP-only JWT cookies with zero user databases, and optional IndexedDB caching respects Cookie Settings.
               </p>
             </AccentCard>
           </div>
