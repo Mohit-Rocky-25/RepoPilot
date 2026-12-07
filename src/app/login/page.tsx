@@ -116,7 +116,7 @@ function LoginContent() {
             <GitHubLoginButton
               size="lg"
               fullWidth
-              quotaLabel="5,000 req/hr personal quota"
+              quotaLabel="5,000 req/hr"
               onClick={() => void signInWithGitHub(returnUrl)}
               disabled={loading}
             />

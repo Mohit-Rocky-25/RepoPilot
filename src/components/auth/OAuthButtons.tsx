@@ -67,7 +67,7 @@ export const GitHubLoginButton: React.FC<OAuthWidgetButtonProps> = ({
       } shrink-0 ${className}`}
       {...props}
     >
-      <span className="inline-flex items-center gap-2">
+      <span className="inline-flex items-center gap-2 whitespace-nowrap">
         <Github
           aria-hidden="true"
           className={size === "sm" ? "w-3.5 h-3.5 text-white shrink-0" : "w-4 h-4 text-white shrink-0"}

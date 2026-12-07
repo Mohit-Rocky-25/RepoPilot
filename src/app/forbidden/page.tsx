@@ -66,7 +66,7 @@ function ForbiddenContent() {
             <Button
               variant={isRateLimit ? "secondary" : "primary"}
               size="md"
-              className="w-full"
+              className="w-full whitespace-nowrap"
               icon={<Home className="w-4 h-4" />}
             >
               Return to Home
