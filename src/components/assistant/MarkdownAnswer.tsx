@@ -95,7 +95,10 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
               );
             }
             return (
-              <strong key={`${keyPrefix}-b-${idx}-${lIdx}-${sIdx}`} className="font-semibold text-theme-text">
+              <strong
+                key={`${keyPrefix}-b-${idx}-${lIdx}-${sIdx}`}
+                className="font-semibold text-theme-text"
+              >
                 {inner}
               </strong>
             );
@@ -112,12 +115,17 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
           }
           if (seg.startsWith("*") && seg.endsWith("*") && seg.length > 2) {
             return (
-              <em key={`${keyPrefix}-i-${idx}-${lIdx}-${sIdx}`} className="italic text-theme-text-muted">
+              <em
+                key={`${keyPrefix}-i-${idx}-${lIdx}-${sIdx}`}
+                className="italic text-theme-text-muted"
+              >
                 {seg.slice(1, -1)}
               </em>
             );
           }
-          return <React.Fragment key={`${keyPrefix}-t-${idx}-${lIdx}-${sIdx}`}>{seg}</React.Fragment>;
+          return (
+            <React.Fragment key={`${keyPrefix}-t-${idx}-${lIdx}-${sIdx}`}>{seg}</React.Fragment>
+          );
         });
       });
     });
@@ -149,7 +157,11 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
     }
   }
   if (buffer.length > 0) {
-    blocks.push({ type: inCode ? "code" : "prose", lang: codeLang || "text", text: buffer.join("\n") });
+    blocks.push({
+      type: inCode ? "code" : "prose",
+      lang: codeLang || "text",
+      text: buffer.join("\n")
+    });
   }
 
   return (
@@ -200,14 +212,20 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
 
               if (trimmed.startsWith("### ")) {
                 return (
-                  <h3 key={lIdx} className="text-sm font-bold text-theme-text pt-1.5 flex items-center gap-2">
+                  <h3
+                    key={lIdx}
+                    className="text-sm font-bold text-theme-text pt-1.5 flex items-center gap-2"
+                  >
                     {renderInlineTokens(trimmed.slice(4), `${bIdx}-${lIdx}`)}
                   </h3>
                 );
               }
               if (trimmed.startsWith("#### ")) {
                 return (
-                  <h4 key={lIdx} className="text-xs font-mono font-semibold uppercase tracking-wide text-theme-blue pt-1">
+                  <h4
+                    key={lIdx}
+                    className="text-xs font-mono font-semibold uppercase tracking-wide text-theme-blue pt-1"
+                  >
                     {renderInlineTokens(trimmed.slice(5), `${bIdx}-${lIdx}`)}
                   </h4>
                 );
@@ -236,7 +254,9 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
               if (orderedMatch) {
                 return (
                   <div key={lIdx} className="flex items-start gap-2 text-xs sm:text-[13px] pl-1">
-                    <span className="font-mono font-semibold text-theme-blue shrink-0">{orderedMatch[1]}</span>
+                    <span className="font-mono font-semibold text-theme-blue shrink-0">
+                      {orderedMatch[1]}
+                    </span>
                     <div className="flex-1 break-words">
                       {renderInlineTokens(orderedMatch[2], `${bIdx}-${lIdx}`)}
                     </div>
@@ -244,7 +264,10 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
                 );
               }
               return (
-                <p key={lIdx} className="text-xs sm:text-[13px] text-theme-text break-words leading-relaxed">
+                <p
+                  key={lIdx}
+                  className="text-xs sm:text-[13px] text-theme-text break-words leading-relaxed"
+                >
                   {renderInlineTokens(line, `${bIdx}-${lIdx}`)}
                 </p>
               );

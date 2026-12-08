@@ -299,7 +299,11 @@ export default function AssistantPage() {
         }
         setHistory((prev) =>
           prev.length === 0
-            ? [buildOfflineSampleQA("Where is the main application entry point and how does initialization work?")]
+            ? [
+                buildOfflineSampleQA(
+                  "Where is the main application entry point and how does initialization work?"
+                )
+              ]
             : prev
         );
       }
@@ -382,7 +386,8 @@ export default function AssistantPage() {
         setEngineMode("openai-compatible");
         setAiConfig({
           provider: "none",
-          baseUrl: sessionStorage.getItem("REPOPILOT_BYO_AI_BASE_URL") || "https://api.openai.com/v1",
+          baseUrl:
+            sessionStorage.getItem("REPOPILOT_BYO_AI_BASE_URL") || "https://api.openai.com/v1",
           modelName: savedByoModel,
           isAvailable: true
         });
@@ -397,7 +402,9 @@ export default function AssistantPage() {
       } else if (storedProvider === "ollama" || (!storedProvider && ollamaReady)) {
         setEngineMode("ollama");
         const bestModel =
-          diag.models.find((m) => /qwen|coder|deepseek|llama/i.test(m)) || diag.models[0] || defaultModel;
+          diag.models.find((m) => /qwen|coder|deepseek|llama/i.test(m)) ||
+          diag.models[0] ||
+          defaultModel;
         setOllamaModel(bestModel);
         setAiConfig({
           provider: "ollama",
@@ -490,8 +497,9 @@ export default function AssistantPage() {
       });
       window.dispatchEvent(new Event("repopilot-ai-mode-change"));
       return { ok: true };
-    } catch (e: any) {
-      return { ok: false, error: e?.message || "Verification failed." };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Verification failed.";
+      return { ok: false, error: msg };
     }
   };
 
@@ -703,8 +711,9 @@ export default function AssistantPage() {
           setHistory((prev) => [newItem, ...prev]);
           setQuestion("");
           return;
-        } catch (ollamaErr: any) {
-          if (ollamaErr?.name === "AbortError") throw ollamaErr;
+        } catch (ollamaErr: unknown) {
+          if (ollamaErr instanceof Error && ollamaErr.name === "AbortError") throw ollamaErr;
+          const errMsg = ollamaErr instanceof Error ? ollamaErr.message : "connection interrupted";
           // Fall back cleanly to the retrieved deterministic grounded answer
           const fallbackItem: QAItem = {
             id: "qa-" + Date.now(),
@@ -716,7 +725,7 @@ export default function AssistantPage() {
             timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
             qualityWarning: ctxData.qualityWarning,
             limitations: [
-              `Local Ollama inference failed (${ollamaErr?.message || "connection interrupted"}); answered with grounded symbol retrieval.`
+              `Local Ollama inference failed (${errMsg}); answered with grounded symbol retrieval.`
             ],
             contextSummary: ctxData.contextSummary,
             contextMeta: ctxData.contextMeta,
@@ -775,14 +784,14 @@ export default function AssistantPage() {
 
       setHistory((prev) => [newItem, ...prev]);
       setQuestion("");
-    } catch (err: any) {
-      if (err.name === "AbortError") {
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
         setError("Request was cancelled.");
       } else if (isSampleMode) {
         setHistory((prev) => [buildOfflineSampleQA(qText.trim()), ...prev]);
         setQuestion("");
       } else {
-        setError(err.message || "Failed to process question.");
+        setError(err instanceof Error ? err.message : "Failed to process question.");
       }
     } finally {
       setLoading(false);
@@ -893,12 +902,15 @@ export default function AssistantPage() {
         <div>
           <h2 className="text-base font-semibold text-theme-text">No Active Repository</h2>
           <p className="text-xs text-theme-text-muted mt-1 leading-relaxed">
-            Import any public GitHub repository or try the pre-recorded sample to explore code, trace symbols, and ask questions grounded in real lines.
+            Import any public GitHub repository or try the pre-recorded sample to explore code,
+            trace symbols, and ask questions grounded in real lines.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Link href="/">
-            <Button variant="secondary" size="md">Go Home</Button>
+            <Button variant="secondary" size="md">
+              Go Home
+            </Button>
           </Link>
           <Button
             variant="secondary"
@@ -949,7 +961,9 @@ export default function AssistantPage() {
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-blue/10 border border-theme-blue/30 text-xs font-mono text-theme-blue">
               <Sparkles className="w-3.5 h-3.5 text-theme-blue" />
               <span>
-                {hostedCap.available ? `AI Mode: Hosted Free (${hostedCap.model})` : "AI Mode: Hosted (Needs Key)"}
+                {hostedCap.available
+                  ? `AI Mode: Hosted Free (${hostedCap.model})`
+                  : "AI Mode: Hosted (Needs Key)"}
               </span>
             </div>
           ) : (
@@ -974,10 +988,18 @@ export default function AssistantPage() {
               className="bg-transparent text-theme-text font-mono text-xs focus:outline-none cursor-pointer"
               title="Context Token Budget"
             >
-              <option value={2000} className="bg-theme-surface text-theme-text">2,000 tokens</option>
-              <option value={4000} className="bg-theme-surface text-theme-text">4,000 tokens</option>
-              <option value={8000} className="bg-theme-surface text-theme-text">8,000 tokens</option>
-              <option value={16000} className="bg-theme-surface text-theme-text">16,000 tokens</option>
+              <option value={2000} className="bg-theme-surface text-theme-text">
+                2,000 tokens
+              </option>
+              <option value={4000} className="bg-theme-surface text-theme-text">
+                4,000 tokens
+              </option>
+              <option value={8000} className="bg-theme-surface text-theme-text">
+                8,000 tokens
+              </option>
+              <option value={16000} className="bg-theme-surface text-theme-text">
+                16,000 tokens
+              </option>
             </select>
           </div>
 
@@ -1002,7 +1024,11 @@ export default function AssistantPage() {
           </button>
 
           <Link href="/settings/ai">
-            <Button variant="secondary" size="sm" icon={<Cpu className="w-3.5 h-3.5 text-theme-blue" />}>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Cpu className="w-3.5 h-3.5 text-theme-blue" />}
+            >
               Choose AI Setup
             </Button>
           </Link>
@@ -1032,7 +1058,8 @@ export default function AssistantPage() {
       {isSampleMode && (
         <div className="p-3 rounded-xl bg-theme-warning-surface border border-theme-warning/30 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-theme-warning-text">
           <span>
-            <strong>Sample Mode Active:</strong> Showing pre-recorded citations for <code>vercel/swr</code> (SHA <code>5d80486</code>).
+            <strong>Sample Mode Active:</strong> Showing pre-recorded citations for{" "}
+            <code>vercel/swr</code> (SHA <code>5d80486</code>).
           </span>
           <button
             type="button"
@@ -1061,7 +1088,6 @@ export default function AssistantPage() {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 disabled={loading}
-                autoFocus
               />
             </div>
 
@@ -1162,10 +1188,13 @@ export default function AssistantPage() {
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>Analyzing &ldquo;{pendingQuestion}&rdquo;...</span>
               </div>
-              <Badge variant="primary" size="sm">{engineMode}</Badge>
+              <Badge variant="primary" size="sm">
+                {engineMode}
+              </Badge>
             </div>
             <p className="text-[11px] font-mono text-theme-text-muted">
-              Searching indexed files, extracting AST/lexical symbols, and verifying line ranges in {currentRepo.owner}/{currentRepo.repo}...
+              Searching indexed files, extracting AST/lexical symbols, and verifying line ranges in{" "}
+              {currentRepo.owner}/{currentRepo.repo}...
             </p>
           </Card>
         )}
@@ -1184,7 +1213,9 @@ export default function AssistantPage() {
               Ready to Explore {currentRepo.owner}/{currentRepo.repo}
             </h3>
             <p className="text-xs text-theme-text-muted max-w-lg mx-auto leading-relaxed">
-              Pick an engine &amp; learning goal above, then ask any question — from understanding modules and tracing specific functions to hunting edge-case bugs. Every claim is verified against actual repository lines.
+              Pick an engine &amp; learning goal above, then ask any question — from understanding
+              modules and tracing specific functions to hunting edge-case bugs. Every claim is
+              verified against actual repository lines.
             </p>
           </Card>
         )}
@@ -1193,7 +1224,10 @@ export default function AssistantPage() {
           const hasMermaid = item.answer.includes("```mermaid");
 
           return (
-            <Card key={item.id} className="p-5 space-y-4 bg-theme-surface border-theme-border shadow-card">
+            <Card
+              key={item.id}
+              className="p-5 space-y-4 bg-theme-surface border-theme-border shadow-card"
+            >
               <div className="flex flex-wrap items-center justify-between border-b border-theme-border pb-2.5 gap-2">
                 <span className="text-sm font-semibold text-theme-text font-mono flex items-center gap-2">
                   <span className="text-theme-blue font-bold">Q:</span>
@@ -1215,7 +1249,9 @@ export default function AssistantPage() {
                       {item.modelUsed}
                     </Badge>
                   )}
-                  <span className="text-[11px] font-mono text-theme-text-muted">{item.timestamp}</span>
+                  <span className="text-[11px] font-mono text-theme-text-muted">
+                    {item.timestamp}
+                  </span>
                   <button
                     type="button"
                     onClick={() => handleCopyAnswer(item.id, item.answer)}
@@ -1248,14 +1284,18 @@ export default function AssistantPage() {
                   const isExpanded = !!expandedContexts[item.id];
                   return (
                     <div className="p-2.5 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono text-theme-text-muted space-y-1.5">
-                      <div
-                        onClick={() => setExpandedContexts((prev) => ({ ...prev, [item.id]: !isExpanded }))}
-                        className="flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedContexts((prev) => ({ ...prev, [item.id]: !isExpanded }))
+                        }
+                        className="w-full flex flex-wrap items-center justify-between gap-2 cursor-pointer select-none text-left"
                       >
                         <div className="flex items-center gap-1.5 font-semibold text-theme-text">
                           <FileCode className="w-3.5 h-3.5 text-theme-blue" />
                           <span>
-                            Retrieved Context: {meta.filesIncluded} files ({meta.filesDropped} dropped)
+                            Retrieved Context: {meta.filesIncluded} files ({meta.filesDropped}{" "}
+                            dropped)
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1264,7 +1304,7 @@ export default function AssistantPage() {
                             {isExpanded ? "Hide ▲" : "Details ▼"}
                           </span>
                         </div>
-                      </div>
+                      </button>
                       {isExpanded && (
                         <div className="space-y-1.5 pt-1.5 border-t border-theme-border/60">
                           {meta.includedFiles.length > 0 && (
@@ -1331,7 +1371,9 @@ export default function AssistantPage() {
                 <div className="p-3.5 rounded-lg bg-theme-surface-alt border border-theme-border flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
                   <div className="flex items-center gap-2 text-theme-blue">
                     <GitBranch className="w-4 h-4 shrink-0" />
-                    <span className="font-semibold text-theme-text">GitHub Mermaid Diagram Ready</span>
+                    <span className="font-semibold text-theme-text">
+                      GitHub Mermaid Diagram Ready
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -1344,10 +1386,16 @@ export default function AssistantPage() {
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>{copiedMermaidId === item.id ? "Copied for GitHub!" : "Copy Mermaid"}</span>
+                      <span>
+                        {copiedMermaidId === item.id ? "Copied for GitHub!" : "Copy Mermaid"}
+                      </span>
                     </button>
                     <Link href="/architecture">
-                      <Button variant="secondary" size="sm" icon={<Network className="w-3.5 h-3.5" />}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={<Network className="w-3.5 h-3.5" />}
+                      >
                         Open All 8 Diagrams →
                       </Button>
                     </Link>
@@ -1375,8 +1423,8 @@ export default function AssistantPage() {
                             isUnverified
                               ? "border-theme-danger/40"
                               : isWeak
-                              ? "border-theme-warning/40"
-                              : "border-theme-border hover:border-theme-blue/40"
+                                ? "border-theme-warning/40"
+                                : "border-theme-border hover:border-theme-blue/40"
                           } transition-colors group font-mono text-xs space-y-2`}
                         >
                           <div className="flex items-center justify-between gap-1.5">
@@ -1395,11 +1443,17 @@ export default function AssistantPage() {
                                 L{cit.startLine}-{cit.endLine}
                               </span>
                               {isUnverified ? (
-                                <Badge variant="danger" size="sm">Unverified</Badge>
+                                <Badge variant="danger" size="sm">
+                                  Unverified
+                                </Badge>
                               ) : isWeak ? (
-                                <Badge variant="warning" size="sm">Weak</Badge>
+                                <Badge variant="warning" size="sm">
+                                  Weak
+                                </Badge>
                               ) : (
-                                <Badge variant="success" size="sm">Verified</Badge>
+                                <Badge variant="success" size="sm">
+                                  Verified
+                                </Badge>
                               )}
                             </div>
                           </div>
@@ -1440,7 +1494,8 @@ export default function AssistantPage() {
                   <ul className="space-y-1 list-disc list-inside text-[11px]">
                     {item.uncitedClaims.map((claim, idx) => (
                       <li key={idx}>
-                        &ldquo;{claim.sentence}&rdquo; — <span className="font-semibold underline">{claim.reason}</span>
+                        &ldquo;{claim.sentence}&rdquo; —{" "}
+                        <span className="font-semibold underline">{claim.reason}</span>
                       </li>
                     ))}
                   </ul>
@@ -1456,13 +1511,15 @@ export default function AssistantPage() {
         <div
           role="dialog"
           aria-label={`Code preview for ${previewCitation.filePath}`}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <Card className="max-w-3xl w-full bg-theme-surface border border-theme-border rounded-xl shadow-lg overflow-hidden">
             <div className="px-4 py-3 border-b border-theme-border bg-theme-surface-alt flex items-center justify-between gap-2 font-mono text-xs">
               <div className="flex items-center gap-2 truncate">
                 <FileCode className="w-4 h-4 text-theme-blue shrink-0" />
-                <span className="font-semibold text-theme-text truncate">{previewCitation.filePath}</span>
+                <span className="font-semibold text-theme-text truncate">
+                  {previewCitation.filePath}
+                </span>
                 <Badge variant="primary" size="sm">
                   L{previewCitation.startLine}-{previewCitation.endLine}
                 </Badge>
@@ -1494,7 +1551,9 @@ export default function AssistantPage() {
                   <div
                     key={lineNum}
                     className={`flex gap-4 px-2 py-0.5 rounded ${
-                      isHighlighted ? "bg-theme-blue/10 text-theme-text font-medium" : "text-theme-text-muted"
+                      isHighlighted
+                        ? "bg-theme-blue/10 text-theme-text font-medium"
+                        : "text-theme-text-muted"
                     }`}
                   >
                     <span className="w-10 shrink-0 text-right select-none text-theme-text-subtle">

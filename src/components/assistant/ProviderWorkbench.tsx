@@ -51,7 +51,11 @@ interface ProviderWorkbenchProps {
   probingOllama: boolean;
   byoConfigured: boolean;
   byoModel: string;
-  onSaveByoCredentials: (baseUrl: string, apiKey: string, model: string) => Promise<{ ok: boolean; error?: string }>;
+  onSaveByoCredentials: (
+    baseUrl: string,
+    apiKey: string,
+    model: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   onClearByoCredentials: () => void;
 }
 
@@ -61,17 +65,49 @@ const LEARNING_MODES: Array<{
   hint: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: "learn", label: "Learn Repo", hint: "Onboarding walkthroughs & mental model", icon: BookOpen },
-  { id: "trace", label: "Trace Execution", hint: "Call flow, hooks, & state mutations", icon: GitBranch },
+  {
+    id: "learn",
+    label: "Learn Repo",
+    hint: "Onboarding walkthroughs & mental model",
+    icon: BookOpen
+  },
+  {
+    id: "trace",
+    label: "Trace Execution",
+    hint: "Call flow, hooks, & state mutations",
+    icon: GitBranch
+  },
   { id: "debug", label: "Debug & Fixes", hint: "Error paths, edge cases & root cause", icon: Bug },
-  { id: "security", label: "Security Review", hint: "Auth, validation & trust boundaries", icon: ShieldCheck },
-  { id: "diagram", label: "Architecture Map", hint: "Structured flow & Mermaid blocks", icon: Network }
+  {
+    id: "security",
+    label: "Security Review",
+    hint: "Auth, validation & trust boundaries",
+    icon: ShieldCheck
+  },
+  {
+    id: "diagram",
+    label: "Architecture Map",
+    hint: "Structured flow & Mermaid blocks",
+    icon: Network
+  }
 ];
 
 const BYO_PRESETS = [
-  { label: "Groq (Free Tier)", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
-  { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.0-flash" },
-  { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", model: "qwen/qwen-2.5-coder-32b-instruct" },
+  {
+    label: "Groq (Free Tier)",
+    baseUrl: "https://api.groq.com/openai/v1",
+    model: "llama-3.3-70b-versatile"
+  },
+  {
+    label: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-2.0-flash"
+  },
+  {
+    label: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "qwen/qwen-2.5-coder-32b-instruct"
+  },
   { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" }
 ];
 
@@ -109,7 +145,11 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
     }
     setSavingByo(true);
     setByoError(null);
-    const res = await onSaveByoCredentials(byoBaseUrl.trim(), byoKeyInput.trim(), byoModelInput.trim());
+    const res = await onSaveByoCredentials(
+      byoBaseUrl.trim(),
+      byoKeyInput.trim(),
+      byoModelInput.trim()
+    );
     setSavingByo(false);
     if (res.ok) {
       setByoKeyInput("");
@@ -133,7 +173,11 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
             className="inline-flex items-center gap-1 text-[11px] font-mono text-theme-blue hover:underline cursor-pointer"
           >
             <span>{configOpen ? "Hide Connection Setup" : "Configure Engine / API Key"}</span>
-            {configOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            {configOpen ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
 
@@ -187,16 +231,16 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
                   ollamaDiag?.status === "connected"
                     ? "success"
                     : ollamaDiag?.status === "cors_blocked"
-                    ? "warning"
-                    : "neutral"
+                      ? "warning"
+                      : "neutral"
                 }
                 size="sm"
               >
                 {ollamaDiag?.status === "connected"
                   ? "Connected"
                   : ollamaDiag?.status === "cors_blocked"
-                  ? "CORS Fix"
-                  : "Localhost"}
+                    ? "CORS Fix"
+                    : "Localhost"}
               </Badge>
             </div>
             <p className="text-[10px] font-mono text-theme-text-muted truncate">
@@ -248,7 +292,9 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
                 <Sliders className="w-3.5 h-3.5 text-theme-purple" />
                 <span>Grounded Search</span>
               </span>
-              <Badge variant="success" size="sm">Always On</Badge>
+              <Badge variant="success" size="sm">
+                Always On
+              </Badge>
             </div>
             <p className="text-[10px] font-mono text-theme-text-muted truncate">
               AST symbols & line-window retrieval
@@ -263,7 +309,9 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
           {engineMode === "ollama" && (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-theme-text">Local Ollama Browser Bridge (:11434)</span>
+                <span className="font-semibold text-theme-text">
+                  Local Ollama Browser Bridge (:11434)
+                </span>
                 <Button
                   type="button"
                   variant="secondary"
@@ -327,7 +375,11 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
                         }}
                         className="inline-flex items-center gap-1 text-theme-blue hover:underline cursor-pointer shrink-0"
                       >
-                        {copiedCors ? <Check className="w-3 h-3 text-theme-green" /> : <Copy className="w-3 h-3" />}
+                        {copiedCors ? (
+                          <Check className="w-3 h-3 text-theme-green" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
                         <span>{copiedCors ? "Copied!" : "Copy PowerShell"}</span>
                       </button>
                     </div>
@@ -340,7 +392,9 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
           {engineMode === "openai-compatible" && (
             <form onSubmit={handleSaveByo} className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-theme-text">Connect BYO API Key (sessionStorage only)</span>
+                <span className="font-semibold text-theme-text">
+                  Connect BYO API Key (sessionStorage only)
+                </span>
                 {byoConfigured && (
                   <button
                     type="button"
@@ -397,7 +451,9 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
 
           {engineMode === "hosted" && (
             <div className="text-[11px] text-theme-text-muted space-y-1">
-              <p className="font-semibold text-theme-text">Hosted Free AI Tier ({hostedCap.rateLimit})</p>
+              <p className="font-semibold text-theme-text">
+                Hosted Free AI Tier ({hostedCap.rateLimit})
+              </p>
               <p>
                 {hostedCap.available
                   ? `Server-side ${hostedCap.model} is active and ready. Questions run securely through /api/ai/ask with strict citation validation.`
@@ -408,7 +464,8 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
 
           {engineMode === "offline" && (
             <p className="text-[11px] text-theme-text-muted">
-              Deterministic mode extracts AST/lexical symbols, searches real file contents, and builds cited code walkthroughs with zero external model calls.
+              Deterministic mode extracts AST/lexical symbols, searches real file contents, and
+              builds cited code walkthroughs with zero external model calls.
             </p>
           )}
         </div>
