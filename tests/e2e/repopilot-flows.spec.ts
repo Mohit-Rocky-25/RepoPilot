@@ -11,7 +11,10 @@ import { test, expect } from "@playwright/test";
  */
 
 test.describe("RepoPilot E2E Core Workflows", () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, context }) => {
+    await context.addInitScript(() => {
+      document.cookie = "rp_cookie_consent=all; path=/; SameSite=Lax";
+    });
     // Intercept GitHub import API to provide deterministic mock data
     await page.route("**/api/github/import", async (route) => {
       await route.fulfill({
@@ -59,7 +62,11 @@ test.describe("RepoPilot E2E Core Workflows", () => {
         body: JSON.stringify({
           success: true,
           authenticated: false,
-          rateLimit: { limit: 60, remaining: 58, resetAt: new Date(Date.now() + 3600000).toISOString() }
+          rateLimit: {
+            limit: 60,
+            remaining: 58,
+            resetAt: new Date(Date.now() + 3600000).toISOString()
+          }
         })
       });
     });
@@ -101,7 +108,11 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     await page.goto("/explore?owner=developit&repo=mitt");
 
     // Verify explorer elements exist
-    await expect(page.getByRole("heading", { name: /developit\/mitt|mitt|Code Explorer|Workspace|No Repository Active/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: /developit\/mitt|mitt|Code Explorer|Workspace|No Repository Active/i
+      })
+    ).toBeVisible();
 
     // Verify main content area is visible
     const codeArea = page.locator("main, .flex-1, body");
@@ -126,7 +137,9 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     await expect(page.locator("body")).toBeVisible();
 
     // Verify architecture title or guidance card
-    const title = page.getByRole("heading", { name: /Architecture|Spatial Map|No Active Repository/i });
+    const title = page.getByRole("heading", {
+      name: /Architecture|Spatial Map|No Active Repository/i
+    });
     await expect(title).toBeVisible();
 
     // Verify 2D / 3D mode controls or module overview container
@@ -134,7 +147,9 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     await expect(mapContainer).toBeVisible();
   });
 
-  test("4. Asks the Assistant in offline mode and verifies citation click navigation", async ({ page }) => {
+  test("4. Asks the Assistant in offline mode and verifies citation click navigation", async ({
+    page
+  }) => {
     await page.addInitScript(() => {
       const mockRepo = {
         owner: "developit",
@@ -156,7 +171,8 @@ test.describe("RepoPilot E2E Core Workflows", () => {
         body: JSON.stringify({
           success: true,
           mode: "offline",
-          answer: "The `mitt` event emitter initializes a storage map for event handlers in `src/index.ts:4-9`.",
+          answer:
+            "The `mitt` event emitter initializes a storage map for event handlers in `src/index.ts:4-9`.",
           citations: [
             {
               filePath: "src/index.ts",
@@ -178,10 +194,14 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     });
 
     await page.goto("/assistant");
-    await expect(page.getByRole("heading", { name: /Assistant|Codebase Intelligence|No Repository Active/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Assistant|Codebase Intelligence|No Repository Active/i })
+    ).toBeVisible();
 
     // Ask a question in the prompt input
-    const promptInput = page.locator('textarea, input[placeholder*="Ask"], input[placeholder*="question"]').first();
+    const promptInput = page
+      .locator('textarea, input[placeholder*="Ask"], input[placeholder*="question"]')
+      .first();
     if (await promptInput.isVisible()) {
       await promptInput.fill("How does the event emitter work?");
       const sendBtn = page.getByRole("button", { name: /Send|Ask|Submit/i }).first();
@@ -197,7 +217,9 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     }
   });
 
-  test("5. Investigates runtime error with stack trace and verifies hypothesis diff", async ({ page }) => {
+  test("5. Investigates runtime error with stack trace and verifies hypothesis diff", async ({
+    page
+  }) => {
     await page.addInitScript(() => {
       const mockRepo = {
         owner: "developit",
@@ -237,9 +259,11 @@ test.describe("RepoPilot E2E Core Workflows", () => {
               culpritFile: "src/index.ts",
               startLine: 7,
               title: "Null check emitter instance",
-              explanation: "Null check emitter instance - Matched stack frame at src/index.ts:7 with exact symbol resolution",
+              explanation:
+                "Null check emitter instance - Matched stack frame at src/index.ts:7 with exact symbol resolution",
               confidence: "high",
-              confidenceReason: "Matched stack frame at src/index.ts:7 with exact symbol resolution",
+              confidenceReason:
+                "Matched stack frame at src/index.ts:7 with exact symbol resolution",
               typeCheckStatus: "passed",
               targetFile: "src/index.ts",
               matchedFrame: {
@@ -248,7 +272,8 @@ test.describe("RepoPilot E2E Core Workflows", () => {
                 functionName: "emit"
               },
               changedLines: { start: 6, end: 8 },
-              candidateDiff: "@@ -6,3 +6,4 @@\n- (all.get(type) || []).slice().map((h: any) => h(evt));\n+ const handlers = all.get(type);\n+ if (handlers) handlers.slice().forEach((h: any) => h(evt));"
+              candidateDiff:
+                "@@ -6,3 +6,4 @@\n- (all.get(type) || []).slice().map((h: any) => h(evt));\n+ const handlers = all.get(type);\n+ if (handlers) handlers.slice().forEach((h: any) => h(evt));"
             }
           ],
           candidatePatch: {
@@ -264,7 +289,11 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     });
 
     await page.goto("/debugging");
-    await expect(page.getByRole("heading", { name: /Debugging|Root Cause|Bug Investigation|Stack Trace Analyzer|No Repository Active/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: /Debugging|Root Cause|Bug Investigation|Stack Trace Analyzer|No Repository Active/i
+      })
+    ).toBeVisible();
 
     // Paste sample stack trace
     const textarea = page.locator("textarea").first();
@@ -295,7 +324,9 @@ test.describe("RepoPilot E2E Core Workflows", () => {
 
       // Verify client-only notice and drop area
       await expect(page.locator("body")).toContainText("Client-Only");
-      await expect(page.locator("body")).toContainText(/Drag & drop a local project directory|local project/i);
+      await expect(page.locator("body")).toContainText(
+        /Drag & drop a local project directory|local project/i
+      );
     }
   });
 });

@@ -16,7 +16,10 @@ const ROUTES = [
 ];
 
 test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, context }) => {
+    await context.addInitScript(() => {
+      document.cookie = "rp_cookie_consent=all; path=/; SameSite=Lax";
+    });
     // Intercept GitHub import endpoint with mock repository data
     await page.route("**/api/github/import", async (route) => {
       await route.fulfill({
@@ -121,7 +124,9 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
       // ==========================================
       // TEST B: TOUCH TARGET SIZES (>= 44x44 CSS px)
       // ==========================================
-      test(`Test B: Interactive elements have >= 44x44px touch targets on mobile (${theme})`, async ({ page }) => {
+      test(`Test B: Interactive elements have >= 44x44px touch targets on mobile (${theme})`, async ({
+        page
+      }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/", { waitUntil: "domcontentloaded" });
 
@@ -137,7 +142,9 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
           ).filter((el) => {
             const rect = el.getBoundingClientRect();
             // Only inspect visible elements
-            return rect.width > 0 && rect.height > 0 && window.getComputedStyle(el).display !== "none";
+            return (
+              rect.width > 0 && rect.height > 0 && window.getComputedStyle(el).display !== "none"
+            );
           });
 
           // Check dimensions against 44x44px with allowed exceptions
@@ -170,7 +177,9 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
       // ==========================================
       // TEST C: FORM CONTROL FONT SIZE (>= 16px to prevent iOS auto-zoom)
       // ==========================================
-      test(`Test C: Form controls compute to at least 16px font-size on mobile (${theme})`, async ({ page }) => {
+      test(`Test C: Form controls compute to at least 16px font-size on mobile (${theme})`, async ({
+        page
+      }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/", { waitUntil: "domcontentloaded" });
 
@@ -179,12 +188,12 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
         }, theme);
 
         const sub16Inputs = await page.evaluate(() => {
-          const controls = Array.from(document.querySelectorAll<HTMLElement>("input, select, textarea")).filter(
-            (el) => {
-              const rect = el.getBoundingClientRect();
-              return rect.width > 0 && rect.height > 0;
-            }
-          );
+          const controls = Array.from(
+            document.querySelectorAll<HTMLElement>("input, select, textarea")
+          ).filter((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          });
 
           return controls
             .map((el) => {
@@ -239,9 +248,13 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
     const menuBtn = page.locator('button[aria-label="Open navigation menu"]');
     if (await menuBtn.isVisible()) {
       await menuBtn.click();
-      await expect(page.locator('[role="dialog"][aria-label="Mobile navigation menu"]')).toBeVisible();
+      await expect(
+        page.locator('[role="dialog"][aria-label="Mobile navigation menu"]')
+      ).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.locator('[role="dialog"][aria-label="Mobile navigation menu"]')).not.toBeVisible();
+      await expect(
+        page.locator('[role="dialog"][aria-label="Mobile navigation menu"]')
+      ).not.toBeVisible();
     }
 
     // 4. Test Assistant and offline citation
@@ -252,7 +265,9 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
     const themeBtn = page.locator('button[role="radio"][aria-label="Dark theme"]').first();
     if (await themeBtn.isVisible()) {
       await themeBtn.click();
-      const activeTheme = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      const activeTheme = await page.evaluate(() =>
+        document.documentElement.getAttribute("data-theme")
+      );
       expect(activeTheme).toBe("dark");
     }
   });
