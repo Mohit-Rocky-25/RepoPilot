@@ -406,8 +406,7 @@ export const SAMPLE_SWR_TRIAGE: IssueTriageItem[] = [
 ];
 
 export function getSampleInvestigationReport(issueNumber: number): IssueInvestigationReport {
-  const issue =
-    SAMPLE_SWR_TRIAGE.find((i) => i.number === issueNumber) || SAMPLE_SWR_TRIAGE[0];
+  const issue = SAMPLE_SWR_TRIAGE.find((i) => i.number === issueNumber) || SAMPLE_SWR_TRIAGE[0];
   const tb =
     "TypeError: Cannot read properties of undefined (reading 'data')\n" +
     "    at useSWRHandler (src/core/use-swr.ts:127:28)\n" +
@@ -454,7 +453,8 @@ export function getSampleInvestigationReport(issueNumber: number): IssueInvestig
               file_path: "src/core/use-swr.ts",
               start_line: 118,
               end_line: 136,
-              signature: "export const useSWRHandler = <Data = any, Error = any>(_key: Key, fetcher, config)",
+              signature:
+                "export const useSWRHandler = <Data = any, Error = any>(_key: Key, fetcher, config)",
               calls: ["serialize", "cache.get"]
             },
             source_snippet:
@@ -505,17 +505,21 @@ export async function triageIssues(
     return cached;
   }
 
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github+json"
-  };
+  const useProxy = typeof window !== "undefined";
+  const headers: Record<string, string> = useProxy ? {} : { Accept: "application/vnd.github+json" };
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    if (useProxy) {
+      headers["x-github-token"] = token;
+    } else {
+      headers.Authorization = `Bearer ${token}`;
+    }
   }
 
-  const res = await fetch(
-    `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/issues?state=open&per_page=30&sort=updated`,
-    { headers }
-  );
+  const targetUrl = useProxy
+    ? `/api/github/issues?owner=${encodeURIComponent(parsed.owner)}&repo=${encodeURIComponent(parsed.repo)}`
+    : `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/issues?state=open&per_page=30&sort=updated`;
+
+  const res = await fetch(targetUrl, { headers });
 
   if (res.status === 403 || res.status === 429) {
     const resetHdr = res.headers.get("x-ratelimit-reset");
@@ -595,26 +599,50 @@ export async function investigateIssue(
     throw new Error("Invalid GitHub repository URL.");
   }
 
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github+json"
-  };
+  const useProxy = typeof window !== "undefined";
+  const headers: Record<string, string> = useProxy ? {} : { Accept: "application/vnd.github+json" };
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    if (useProxy) {
+      headers["x-github-token"] = token;
+    } else {
+      headers.Authorization = `Bearer ${token}`;
+    }
   }
 
-  const issueRes = await fetch(
-    `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/issues/${issueNumber}`,
-    { headers }
-  );
-  if (issueRes.status === 403 || issueRes.status === 429) {
-    throw new GitHubTriageRateLimitError(
-      "GitHub API rate limit exceeded while loading issue details. Add an optional GitHub PAT in Settings."
+  let rawIssue: any;
+  let proxyLinkedPrs: Array<{ pr: any; reviewComments: any[] }> | null = null;
+
+  if (useProxy) {
+    const proxyRes = await fetch(
+      `/api/github/issues?owner=${encodeURIComponent(parsed.owner)}&repo=${encodeURIComponent(parsed.repo)}&issue=${issueNumber}`,
+      { headers }
     );
+    if (proxyRes.status === 403 || proxyRes.status === 429) {
+      throw new GitHubTriageRateLimitError(
+        "GitHub API rate limit exceeded while loading issue details. Add an optional GitHub PAT in Settings."
+      );
+    }
+    if (!proxyRes.ok) {
+      throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${proxyRes.status}).`);
+    }
+    const payload = await proxyRes.json();
+    rawIssue = payload?.issue ?? payload;
+    proxyLinkedPrs = Array.isArray(payload?.linkedPrs) ? payload.linkedPrs : [];
+  } else {
+    const issueRes = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/issues/${issueNumber}`,
+      { headers }
+    );
+    if (issueRes.status === 403 || issueRes.status === 429) {
+      throw new GitHubTriageRateLimitError(
+        "GitHub API rate limit exceeded while loading issue details. Add an optional GitHub PAT in Settings."
+      );
+    }
+    if (!issueRes.ok) {
+      throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${issueRes.status}).`);
+    }
+    rawIssue = await issueRes.json();
   }
-  if (!issueRes.ok) {
-    throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${issueRes.status}).`);
-  }
-  const rawIssue = await issueRes.json();
   const labels: string[] = Array.isArray(rawIssue.labels)
     ? rawIssue.labels.map((l: any) => (typeof l === "string" ? l : l?.name)).filter(Boolean)
     : [];
@@ -639,64 +667,88 @@ export async function investigateIssue(
 
   // Lazy linked PRs + review comments fetch
   const linkedPrs: LinkedPRSummary[] = [];
-  try {
-    const searchRes = await fetch(
-      `https://api.github.com/search/issues?q=repo:${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}+type:pr+${issueNumber}&per_page=5`,
-      { headers }
-    );
-    if (searchRes.ok) {
-      const searchData = await searchRes.json();
-      const prItems = Array.isArray(searchData?.items) ? searchData.items : [];
-      const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
 
-      for (let i = 0; i < Math.min(prItems.length, 5); i++) {
-        const pr = prItems[i];
-        if (!pr || typeof pr !== "object") continue;
-        const prUpdated = String(pr.updated_at || "");
-        const updatedMs = Date.parse(prUpdated);
-        const isStale =
-          pr.state === "open" && !Number.isNaN(updatedMs) && Date.now() - updatedMs > fourteenDaysMs;
+  const mapReviewComments = (rawComments: unknown): ReviewCommentInsight[] => {
+    if (!Array.isArray(rawComments)) return [];
+    return rawComments.map((c: any) => ({
+      author: String(c?.user?.login || "reviewer"),
+      body: String(c?.body || ""),
+      path: c?.path ? String(c.path) : null,
+      created_at: String(c?.created_at || ""),
+      html_url: String(c?.html_url || "")
+    }));
+  };
 
-        const reviewComments: ReviewCommentInsight[] = [];
-        if (i < 2) {
-          try {
-            const cRes = await fetch(
-              `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/pulls/${pr.number}/comments?per_page=10`,
-              { headers }
-            );
-            if (cRes.ok) {
-              const rawComments = await cRes.json();
-              if (Array.isArray(rawComments)) {
-                for (const c of rawComments) {
-                  reviewComments.push({
-                    author: String(c?.user?.login || "reviewer"),
-                    body: String(c?.body || ""),
-                    path: c?.path ? String(c.path) : null,
-                    created_at: String(c?.created_at || ""),
-                    html_url: String(c?.html_url || "")
-                  });
-                }
-              }
-            }
-          } catch {
-            // Optional review comment fetch
-          }
-        }
-
-        linkedPrs.push({
-          number: Number(pr.number),
-          title: String(pr.title || ""),
-          state: String(pr.state || "open"),
-          html_url: String(pr.html_url || ""),
-          author: String(pr?.user?.login || "unknown"),
-          updated_at: prUpdated,
-          is_stale: isStale,
-          review_comments: reviewComments
-        });
-      }
+  if (proxyLinkedPrs) {
+    for (const entry of proxyLinkedPrs) {
+      const pr = entry?.pr;
+      if (!pr || typeof pr !== "object") continue;
+      const prUpdated = String(pr.updated_at || "");
+      const updatedMs = Date.parse(prUpdated);
+      const isStale =
+        pr.state === "open" && !Number.isNaN(updatedMs) && Date.now() - updatedMs > fourteenDaysMs;
+      linkedPrs.push({
+        number: Number(pr.number),
+        title: String(pr.title || ""),
+        state: String(pr.state || "open"),
+        html_url: String(pr.html_url || ""),
+        author: String(pr?.user?.login || "unknown"),
+        updated_at: prUpdated,
+        is_stale: isStale,
+        review_comments: mapReviewComments(entry.reviewComments)
+      });
     }
-  } catch {
-    // Non-fatal if PR search fails
+  } else {
+    try {
+      const searchRes = await fetch(
+        `https://api.github.com/search/issues?q=repo:${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}+type:pr+${issueNumber}&per_page=5`,
+        { headers }
+      );
+      if (searchRes.ok) {
+        const searchData = await searchRes.json();
+        const prItems = Array.isArray(searchData?.items) ? searchData.items : [];
+
+        for (let i = 0; i < Math.min(prItems.length, 5); i++) {
+          const pr = prItems[i];
+          if (!pr || typeof pr !== "object") continue;
+          const prUpdated = String(pr.updated_at || "");
+          const updatedMs = Date.parse(prUpdated);
+          const isStale =
+            pr.state === "open" &&
+            !Number.isNaN(updatedMs) &&
+            Date.now() - updatedMs > fourteenDaysMs;
+
+          let reviewComments: ReviewCommentInsight[] = [];
+          if (i < 2) {
+            try {
+              const cRes = await fetch(
+                `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/pulls/${pr.number}/comments?per_page=10`,
+                { headers }
+              );
+              if (cRes.ok) {
+                reviewComments = mapReviewComments(await cRes.json());
+              }
+            } catch {
+              // Optional review comment fetch
+            }
+          }
+
+          linkedPrs.push({
+            number: Number(pr.number),
+            title: String(pr.title || ""),
+            state: String(pr.state || "open"),
+            html_url: String(pr.html_url || ""),
+            author: String(pr?.user?.login || "unknown"),
+            updated_at: prUpdated,
+            is_stale: isStale,
+            review_comments: reviewComments
+          });
+        }
+      }
+    } catch {
+      // Non-fatal if PR search fails
+    }
   }
 
   const openPrs = linkedPrs.filter((p) => p.state === "open");
