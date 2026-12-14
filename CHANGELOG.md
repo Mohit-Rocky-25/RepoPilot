@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [1.1.1] - 2026-12-14
+
+### Improved
+- **Blocking Cookie Consent Modal (`src/components/CookieConsent.tsx`)**: Upgraded consent UI to a centered top-layer `<dialog>.showModal()` gate with frosted backdrop, scroll containment, and clear differentiation between strictly necessary session storage and optional IndexedDB caching.
+- **Landing Motion & UX (`src/app/page.tsx`)**: Added Framer Motion choreography, interactive pipeline preview, capabilities filter tabs, and benchmark count-ups respecting `prefers-reduced-motion`.
+- **Documentation (`README.md`)**: Rewrote project documentation into a concise, accurate engineering guide aligned with `SECURITY.md` and `DESIGN.md`.
+
+### Fixed
+- **Debugging Issue Triage Rate Limits (`src/app/api/github/issues/route.ts`)**: Routed browser issue and linked-PR lookups through the authenticated server OAuth waterfall (`5,000 req/hr`) to eliminate unauthenticated HTTP `403` rate-limit failures on `/debugging`.
+
+---
+
 ## [1.1.0] - 2026-12-06
 
 ### Added
