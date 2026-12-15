@@ -192,7 +192,7 @@ export const InteractiveCapabilitiesGrid: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setFilter(tab.id)}
-              className={`relative px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer border ${
+              className={`relative min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer border inline-flex items-center justify-center ${
                 active
                   ? "text-white border-theme-blue font-semibold"
                   : "bg-theme-surface border-theme-border text-theme-text-muted hover:text-theme-text"
@@ -262,7 +262,7 @@ export const InteractiveBenchmarkSection: React.FC = () => {
             href="https://github.com/Mohit-Rocky-25/RepoPilot/actions"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-theme-blue hover:underline shrink-0"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs font-semibold text-theme-blue hover:underline shrink-0"
           >
             <span>View CI Test Suite</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -270,7 +270,11 @@ export const InteractiveBenchmarkSection: React.FC = () => {
         </RevealBlock>
 
         <RevealBlock delay={0.08}>
-          <div className="overflow-x-auto rounded-2xl border border-theme-border bg-theme-surface shadow-xs">
+          <div
+            tabIndex={0}
+            aria-label="System benchmarks comparison table"
+            className="overflow-x-auto rounded-2xl border border-theme-border bg-theme-surface shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue"
+          >
             <table className="w-full text-left text-xs font-sans">
               <thead className="bg-theme-surface-alt border-b border-theme-border text-theme-text-muted uppercase tracking-wider">
                 <tr>

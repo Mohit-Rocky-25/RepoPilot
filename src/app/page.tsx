@@ -334,7 +334,7 @@ export default function HomePage() {
                   <SpringInteractiveWrapper key={ex.label} className="inline-block">
                     <Link
                       href={`/explore?owner=${ex.owner}&repo=${ex.repo}`}
-                      className="px-3.5 py-1.5 rounded-full bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-theme-text font-semibold transition-colors shadow-xs inline-flex items-center gap-1.5"
+                      className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-full bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-theme-text font-semibold transition-colors shadow-xs inline-flex items-center gap-1.5"
                     >
                       <Github className="w-3.5 h-3.5 text-theme-blue" />
                       <span>{ex.label}</span>
@@ -344,7 +344,7 @@ export default function HomePage() {
                 <SpringInteractiveWrapper className="inline-block">
                   <Link
                     href="/assistant?mode=sample"
-                    className="px-3.5 py-1.5 rounded-full bg-theme-blue-surface hover:bg-theme-blue/15 border border-theme-blue/30 text-theme-blue font-semibold transition-colors shadow-xs inline-flex items-center gap-1.5"
+                    className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-full bg-theme-blue-surface hover:bg-theme-blue/15 border border-theme-blue/30 text-theme-blue font-semibold transition-colors shadow-xs inline-flex items-center gap-1.5"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Sample Q&amp;A</span>

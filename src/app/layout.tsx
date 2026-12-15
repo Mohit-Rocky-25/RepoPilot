@@ -121,25 +121,25 @@ const jsonLd = {
   "@graph": [
     {
       "@type": "SoftwareApplication",
-      "name": "RepoPilot",
-      "headline": "Deterministic Codebase Explorer & Citation-Verified Debugging",
-      "description":
+      name: "RepoPilot",
+      headline: "Deterministic Codebase Explorer & Citation-Verified Debugging",
+      description:
         "Zero-budget open-source developer platform for understanding unfamiliar codebases, 3D architecture visualization, AST symbol search, and evidence-grounded bug investigation.",
-      "applicationCategory": "DeveloperApplication",
-      "operatingSystem": "Web, Windows, macOS, Linux",
-      "offers": {
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Web, Windows, macOS, Linux",
+      offers: {
         "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "USD"
+        price: "0",
+        priceCurrency: "USD"
       },
-      "author": {
+      author: {
         "@type": "Person",
-        "name": "Mohit-Rocky-25",
-        "url": "https://github.com/Mohit-Rocky-25"
+        name: "Mohit-Rocky-25",
+        url: "https://github.com/Mohit-Rocky-25"
       },
-      "codeRepository": "https://github.com/Mohit-Rocky-25/RepoPilot",
-      "license": "https://opensource.org/licenses/MIT",
-      "featureList": [
+      codeRepository: "https://github.com/Mohit-Rocky-25/RepoPilot",
+      license: "https://opensource.org/licenses/MIT",
+      featureList: [
         "Interactive 3D Spatial Architecture Graph",
         "Deterministic AST Symbol Search",
         "Source Evidence Stack Trace Debugging",
@@ -149,11 +149,11 @@ const jsonLd = {
     },
     {
       "@type": "WebSite",
-      "name": "RepoPilot",
-      "url": siteUrl,
-      "potentialAction": {
+      name: "RepoPilot",
+      url: siteUrl,
+      potentialAction: {
         "@type": "SearchAction",
-        "target": `${siteUrl}/search?q={search_term_string}`,
+        target: `${siteUrl}/search?q={search_term_string}`,
         "query-input": "required name=search_term_string"
       }
     }
@@ -163,31 +163,27 @@ const jsonLd = {
 // Inline blocking script to resolve active theme and set data-theme before first paint (eliminates FOUC)
 const themeInitializerScript = `(function(){try{var stored=localStorage.getItem('repopilot-theme');var t='light';if(stored==='dark'||stored==='light'){t=stored;}else if(stored==='system'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);document.documentElement.style.colorScheme=t;}catch(e){document.documentElement.setAttribute('data-theme','light');document.documentElement.style.colorScheme='light';}})();`;
 
-export default function RootLayout({
-  children
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script
-          dangerouslySetInnerHTML={{ __html: themeInitializerScript }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeInitializerScript }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} font-sans text-[15px] leading-relaxed bg-theme-bg text-theme-text antialiased min-h-screen transition-colors duration-150`}>
+      <body
+        className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} font-sans text-[15px] leading-relaxed bg-theme-bg text-theme-text antialiased min-h-screen transition-colors duration-150`}
+      >
         <RepositoryProvider>
           <AuthProvider>
             <WorkspaceProvider>
-            <ShellLayout>{children}</ShellLayout>
-          </WorkspaceProvider>
+              <ShellLayout>{children}</ShellLayout>
+            </WorkspaceProvider>
           </AuthProvider>
         </RepositoryProvider>
-        <Analytics />
+        {process.env.VERCEL === "1" && <Analytics />}
       </body>
     </html>
   );

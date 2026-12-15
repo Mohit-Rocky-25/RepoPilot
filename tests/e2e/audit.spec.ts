@@ -13,6 +13,12 @@ const ROUTES = [
 ];
 
 test.describe("Phase 0: Full Route & Functional Audit", () => {
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(() => {
+      document.cookie = "rp_cookie_consent=all; path=/; SameSite=Lax";
+    });
+  });
+
   test("visits all core routes with HTTP 200, zero pageerrors, zero console.errors, and valid internal links", async ({
     page,
     request
@@ -64,8 +70,8 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
     page
   }) => {
     await page.goto("/assistant?mode=sample", { waitUntil: "load" });
-    await expect(page.getByText(/Sample Analysis Mode Active/i)).toBeVisible();
-    const previewBtn = page.getByRole("button", { name: /Preview Lines/i }).first();
+    await expect(page.getByText(/Sample Mode Active/i)).toBeVisible();
+    const previewBtn = page.getByRole("button", { name: /Inspect Lines/i }).first();
     await expect(previewBtn).toBeVisible();
     await previewBtn.click();
 

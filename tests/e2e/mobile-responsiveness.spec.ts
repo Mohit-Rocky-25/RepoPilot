@@ -259,7 +259,7 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
 
     // 4. Test Assistant and offline citation
     await page.goto("/assistant?mode=sample");
-    await expect(page.locator('input[placeholder*="Ask a question"]')).toBeVisible();
+    await expect(page.locator('input[placeholder*="Ask anything"]')).toBeVisible();
 
     // 5. Switch theme directly from UI
     const themeBtn = page.locator('button[role="radio"][aria-label="Dark theme"]').first();
@@ -279,8 +279,10 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/assistant?mode=sample");
 
-    const input = page.locator('input[placeholder*="Ask a question"]');
+    const input = page.locator('input[placeholder*="Ask anything"]');
     await expect(input).toBeVisible();
+    await input.scrollIntoViewIfNeeded();
+    await input.focus();
 
     // Emulate virtual keyboard opening by shrinking visual viewport height to 450px
     await page.evaluate(() => {

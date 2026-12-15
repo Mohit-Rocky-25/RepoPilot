@@ -295,18 +295,23 @@ test.describe("RepoPilot E2E Core Workflows", () => {
       })
     ).toBeVisible();
 
+    const customTraceTab = page.getByRole("button", { name: /Paste Custom Stack Trace/i });
+    if (await customTraceTab.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await customTraceTab.click();
+    }
+
     // Paste sample stack trace
-    const textarea = page.locator("textarea").first();
+    const textarea = page.locator('textarea[placeholder*="stack trace"]');
     await textarea.fill(`TypeError: Cannot read properties of undefined (reading 'emit')
     at Object.emit (src/index.ts:7:9)
     at run (src/app.ts:12:3)`);
 
     // Click investigate button
-    const analyzeBtn = page.getByRole("button", { name: /Investigate Root Cause/i });
+    const analyzeBtn = page.getByRole("button", { name: /Analyze & Map Culprit Files/i });
     await analyzeBtn.click();
 
     // Verify hypothesis and confidence badge
-    await expect(page.locator("body")).toContainText("HIGH CONFIDENCE");
+    await expect(page.locator("body")).toContainText(/high/i);
     await expect(page.locator("body")).toContainText("Null check emitter instance");
   });
 

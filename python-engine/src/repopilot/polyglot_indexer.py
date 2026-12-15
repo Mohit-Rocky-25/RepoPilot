@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 from typing import Any, Literal
 
-from tree_sitter_language_pack import SupportedLanguage, get_parser
+from tree_sitter import Parser
+from tree_sitter_language_pack import SupportedLanguage, get_language
 
 from repopilot.ast_indexer import index_python_source
 from repopilot.models import RepoIndexSummary, SymbolRecord
@@ -97,7 +98,7 @@ def _extract_treesitter_symbols(
     lang: SupportedLanguage,
     display_lang: str,
 ) -> list[SymbolRecord]:
-    parser = get_parser(lang)
+    parser = Parser(get_language(lang))
     source_bytes = source.encode("utf-8", errors="replace")
     tree = parser.parse(source_bytes)
     symbols: list[SymbolRecord] = []

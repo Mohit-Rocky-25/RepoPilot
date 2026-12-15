@@ -1,7 +1,10 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, context }) => {
+    await context.addInitScript(() => {
+      document.cookie = "rp_cookie_consent=all; path=/; SameSite=Lax";
+    });
     // Clear localStorage before each test to simulate first-time visitors (only on initial load, not on page reloads)
     await page.addInitScript(() => {
       try {
@@ -13,7 +16,9 @@ test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
     });
   });
 
-  test("1. Fresh visit on machine with prefers-color-scheme: dark still defaults to Light theme", async ({ page }) => {
+  test("1. Fresh visit on machine with prefers-color-scheme: dark still defaults to Light theme", async ({
+    page
+  }) => {
     // Emulate OS dark mode
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/");
@@ -30,7 +35,9 @@ test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
     await expect(topBar).toBeVisible();
   });
 
-  test("2. Zero FOUC: inline head script sets data-theme synchronously before rendering body", async ({ page }) => {
+  test("2. Zero FOUC: inline head script sets data-theme synchronously before rendering body", async ({
+    page
+  }) => {
     // Seed dark theme into localStorage before document navigation
     await page.addInitScript(() => {
       window.localStorage.setItem("repopilot-theme", "dark");
@@ -43,7 +50,9 @@ test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
     await expect(html).toHaveAttribute("data-theme", "dark");
   });
 
-  test("3. Selecting Dark via ThemeSwitcher sets html[data-theme='dark'] and persists across reload", async ({ page }) => {
+  test("3. Selecting Dark via ThemeSwitcher sets html[data-theme='dark'] and persists across reload", async ({
+    page
+  }) => {
     await page.goto("/");
 
     // Find and click the Dark option in ThemeSwitcher
@@ -65,7 +74,9 @@ test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
     await expect(reloadedDarkBtn).toHaveAttribute("aria-checked", "true");
   });
 
-  test("4. Selecting Light via ThemeSwitcher sets html[data-theme='light'] and persists across reload", async ({ page }) => {
+  test("4. Selecting Light via ThemeSwitcher sets html[data-theme='light'] and persists across reload", async ({
+    page
+  }) => {
     // Pre-set dark mode on initial load before user interaction
     await page.addInitScript(() => {
       try {
@@ -94,7 +105,9 @@ test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
     await expect(reloadedLightBtn).toHaveAttribute("aria-checked", "true");
   });
 
-  test("5. Selecting System mode dynamically synchronizes with OS preference changes", async ({ page }) => {
+  test("5. Selecting System mode dynamically synchronizes with OS preference changes", async ({
+    page
+  }) => {
     // Emulate light OS initially
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
@@ -185,4 +198,3 @@ test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });
 });
-
