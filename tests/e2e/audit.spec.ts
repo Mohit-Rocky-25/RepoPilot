@@ -13,9 +13,36 @@ const ROUTES = [
 ];
 
 test.describe("Phase 0: Full Route & Functional Audit", () => {
-  test.beforeEach(async ({ context }) => {
+  test.beforeEach(async ({ context, page }) => {
     await context.addInitScript(() => {
       document.cookie = "rp_cookie_consent=all; path=/; SameSite=Lax";
+    });
+    await page.route("**/api/github/rate-limit", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          authenticated: false,
+          rateLimit: {
+            limit: 5000,
+            remaining: 4999,
+            resetAt: new Date(Date.now() + 3600000).toISOString()
+          }
+        })
+      });
+    });
+    await page.route("**/api/ai/capabilities", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ollama: { available: false, models: [], baseUrl: "http://localhost:11434" },
+          byoKey: { supported: true },
+          hostedFreeTier: { available: false, flagEnabled: false, configured: false },
+          offline: { available: true }
+        })
+      });
     });
   });
 
@@ -30,8 +57,17 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
     page.on("console", (msg) => {
       if (msg.type() === "error") {
         const txt = msg.text();
+        const locUrl = msg.location()?.url || "";
         // Ignore browser-level probe failure when optional local Python engine / Ollama is offline
-        if (txt.includes("127.0.0.1:8000") || txt.includes("localhost:11434")) return;
+        if (
+          txt.includes("127.0.0.1:8000") ||
+          txt.includes("localhost:11434") ||
+          locUrl.includes("127.0.0.1:8000") ||
+          locUrl.includes("localhost:11434") ||
+          txt.includes("net::ERR_CONNECTION_REFUSED")
+        ) {
+          return;
+        }
         consoleErrors.push(txt);
       }
     });

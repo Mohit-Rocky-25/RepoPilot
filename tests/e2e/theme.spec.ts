@@ -5,6 +5,21 @@ test.describe("Google/GDG Theme System & Zero-Flash Persistence Specs", () => {
     await context.addInitScript(() => {
       document.cookie = "rp_cookie_consent=all; path=/; SameSite=Lax";
     });
+    await page.route("**/api/github/rate-limit", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          authenticated: false,
+          rateLimit: {
+            limit: 5000,
+            remaining: 4999,
+            resetAt: new Date(Date.now() + 3600000).toISOString()
+          }
+        })
+      });
+    });
     // Clear localStorage before each test to simulate first-time visitors (only on initial load, not on page reloads)
     await page.addInitScript(() => {
       try {
