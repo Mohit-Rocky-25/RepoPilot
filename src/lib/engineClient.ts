@@ -269,14 +269,19 @@ export function extractTracebackFromMarkdown(body: string): string | null {
   const lines = body.split(/\r?\n/);
   const extracted: string[] = [];
   let inPyTrace = false;
+  let inGoPanic = false;
 
   for (const line of lines) {
     const trimmed = line.trim();
     if (trimmed.startsWith("```")) {
-      if (inPyTrace && extracted.length > 0) break;
+      if ((inPyTrace || inGoPanic) && extracted.length > 0) break;
       continue;
     }
-    if (line.includes("Traceback (most recent call last):")) {
+    if (
+      line.includes("Traceback (most recent call last):") ||
+      line.includes("During handling of the above exception") ||
+      line.includes("The above exception was the direct cause")
+    ) {
       inPyTrace = true;
       extracted.push(line);
       continue;
@@ -301,8 +306,44 @@ export function extractTracebackFromMarkdown(body: string): string | null {
       }
       inPyTrace = false;
     }
-    if (/\bat\s+(?:[^\s(]+\s+\()?[^:()\s]+:\d+:\d+\)?/.test(line)) {
+    // Go panic header + stack lines
+    if (trimmed.startsWith("panic:") || trimmed.startsWith("goroutine ")) {
+      inGoPanic = true;
       extracted.push(line);
+      continue;
+    }
+    if (inGoPanic && (/\.go:\d+/.test(line) || /\([^)]*\)$/.test(trimmed))) {
+      extracted.push(line);
+      continue;
+    }
+    if (inGoPanic && !trimmed) {
+      inGoPanic = false;
+    }
+    // Rust panic lines
+    if (trimmed.startsWith("thread '") && trimmed.includes("panicked at")) {
+      extracted.push(line);
+      continue;
+    }
+    if (/\.rs:\d+(?::\d+)?/.test(line) && (trimmed.startsWith("at ") || /^\d+:/.test(trimmed))) {
+      extracted.push(line);
+      continue;
+    }
+    // JS/TS/Java error headers + frames + TS compiler errors
+    if (
+      /^(?:Uncaught\s+)?(?:TypeError|ReferenceError|SyntaxError|RangeError|URIError|EvalError|Error|AssertionError|AggregateError|RuntimeException|NullPointerException):/.test(
+        trimmed
+      )
+    ) {
+      extracted.push(line);
+      continue;
+    }
+    if (/\bat\s+(?:[^\s(]+\s+\()?[^:()\s]+:\d+(?::\d+)?\)?/.test(line)) {
+      extracted.push(line);
+      continue;
+    }
+    if (/^[a-zA-Z0-9_./\\-]+\.tsx?\(\d+,\d+\):\s*error\s+TS\d+:/i.test(trimmed)) {
+      extracted.push(line);
+      continue;
     }
   }
 

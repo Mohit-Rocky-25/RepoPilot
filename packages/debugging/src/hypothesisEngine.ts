@@ -10,6 +10,221 @@ export interface BugAnalysisResult {
   reproducibleReport: string;
   diffValidation?: DiffValidationResult;
   detectedFramework?: string;
+  errorCategory?: string;
+  fixGuidance?: string[];
+  relatedTestFiles?: string[];
+  crashingLineContent?: string;
+}
+
+interface ErrorPatternDiagnosis {
+  category: string;
+  rootCauseHint: string;
+  guidance: string[];
+}
+
+function diagnoseErrorPattern(
+  errorType?: string,
+  errorMessage?: string,
+  crashingLine?: string
+): ErrorPatternDiagnosis {
+  const combined = `${errorType || ""} ${errorMessage || ""}`.toLowerCase();
+  const line = (crashingLine || "").trim();
+
+  if (
+    combined.includes("cannot read propert") ||
+    combined.includes("undefined is not an object") ||
+    combined.includes("null is not an object") ||
+    combined.includes("nonetype") ||
+    combined.includes("nil pointer dereference") ||
+    combined.includes("nullpointerexception")
+  ) {
+    return {
+      category: "Null / Undefined Dereference",
+      rootCauseHint:
+        "An object or value was null/undefined/nil at the point of property access or method invocation.",
+      guidance: [
+        "Guard the receiver with optional chaining / explicit nil check before dereferencing.",
+        "Trace upstream callers to confirm why an uninitialized or empty value crossed this boundary.",
+        line
+          ? `Inspect expression on crashing line: \`${line.slice(0, 140)}\`.`
+          : "Inspect the first chained access on the culprit line."
+      ]
+    };
+  }
+
+  if (combined.includes("is not a function") || combined.includes("not callable")) {
+    return {
+      category: "Invalid Invocation / Export Mismatch",
+      rootCauseHint:
+        "The value being invoked is not callable — commonly a mismatched named/default import, undefined callback, or overwritten method.",
+      guidance: [
+        "Verify the symbol import/export matches (default vs named export) and check optional callback props.",
+        "Add a `typeof fn === 'function'` guard or default no-op when callbacks are optional.",
+        "Check bundler or mock definitions if this only fails under tests."
+      ]
+    };
+  }
+
+  if (combined.includes("is not iterable")) {
+    return {
+      category: "Non-Iterable Collection",
+      rootCauseHint:
+        "A loop, spread, or destructuring statement expected an iterable collection (array/Map/Set) but received null, undefined, or a plain object.",
+      guidance: [
+        "Default the collection parameter/value (e.g., `items ?? []`) or validate with `Array.isArray(...)`.",
+        "Check API/deserialization contracts to confirm error payloads are not passed where arrays are expected."
+      ]
+    };
+  }
+
+  if (
+    combined.includes("keyerror") ||
+    combined.includes("indexerror") ||
+    combined.includes("index out of range") ||
+    combined.includes("slice bounds") ||
+    combined.includes("rangeerror")
+  ) {
+    return {
+      category: "Bounds / Missing Key",
+      rootCauseHint:
+        "A dictionary lookup, slice, or array index accessed a missing key or out-of-range offset.",
+      guidance: [
+        "Use safe lookup (`.get(key, default)` in Python, explicit length checks in Go/JS/Rust).",
+        "Handle empty input collections and off-by-one boundary indices explicitly."
+      ]
+    };
+  }
+
+  if (
+    combined.includes("referenceerror") ||
+    combined.includes("nameerror") ||
+    combined.includes("is not defined")
+  ) {
+    return {
+      category: "Unresolved Symbol / Scope Error",
+      rootCauseHint:
+        "A variable or identifier was referenced before declaration, out of scope, or missing an import.",
+      guidance: [
+        "Check spelling, temporal dead zone ordering (`const`/`let`), and missing imports.",
+        "Verify environment-specific globals (e.g., `window`/`document` accessed during SSR)."
+      ]
+    };
+  }
+
+  if (
+    combined.includes("importerror") ||
+    combined.includes("modulenotfounderror") ||
+    combined.includes("cannot find module")
+  ) {
+    return {
+      category: "Module / Dependency Resolution",
+      rootCauseHint: "A required module path or package could not be resolved at runtime.",
+      guidance: [
+        "Confirm the package is listed in `package.json` / `pyproject.toml` and installed in the active environment.",
+        "Check relative import paths, file casing (Linux CI is case-sensitive), and circular imports."
+      ]
+    };
+  }
+
+  if (
+    combined.includes("syntaxerror") ||
+    combined.includes("unexpected token") ||
+    combined.includes("jsondecodeerror")
+  ) {
+    return {
+      category: "Parse / Syntax Failure",
+      rootCauseHint:
+        "Input text or JSON payload could not be parsed cleanly — commonly an HTML error page or truncated body parsed as JSON.",
+      guidance: [
+        "Check `res.ok` and `Content-Type` header before calling `res.json()` or `json.loads()`.",
+        "Wrap external payload parsing in structured error handling with clear fallback diagnostics."
+      ]
+    };
+  }
+
+  if (
+    combined.includes("401") ||
+    combined.includes("403") ||
+    combined.includes("429") ||
+    combined.includes("econnrefused") ||
+    combined.includes("etimedout") ||
+    combined.includes("fetch failed") ||
+    combined.includes("aborterror") ||
+    combined.includes("timeout")
+  ) {
+    return {
+      category: "Network / Auth / Rate-Limit",
+      rootCauseHint:
+        "An outbound request or upstream service failed due to missing/expired credentials, rate limits, connectivity, or timeout.",
+      guidance: [
+        "Verify endpoint availability, auth token/scope validity, and CORS configuration.",
+        "Add retry-with-backoff for transient 429/5xx responses and show actionable fallback UI on failure."
+      ]
+    };
+  }
+
+  if (
+    combined.includes("deadlock") ||
+    combined.includes("race") ||
+    combined.includes("concurrent map") ||
+    combined.includes("already borrowed")
+  ) {
+    return {
+      category: "Concurrency / State Synchronization",
+      rootCauseHint:
+        "Overlapping async mutations, shared mutable state, or lock ordering caused inconsistent execution.",
+      guidance: [
+        "Guard shared state with cancellation tokens (`AbortController`), sequence IDs, or mutex synchronization.",
+        "Add a regression test firing overlapping requests/updates out of order."
+      ]
+    };
+  }
+
+  if (combined.includes("unwrap()") || combined.includes("panicked at")) {
+    return {
+      category: "Unhandled Panic / Unwrap",
+      rootCauseHint:
+        "An explicit panic or unchecked `.unwrap()`/`.expect()` terminated execution on an unexpected `None` or `Err` value.",
+      guidance: [
+        "Propagate errors explicitly using `?`, `match`, or `if let` instead of panicking in runtime paths.",
+        "Document and test the invariant that triggered the panic."
+      ]
+    };
+  }
+
+  return {
+    category: errorType || "Runtime Failure",
+    rootCauseHint:
+      "Probable boundary violation, violated invariant, or missing input validation at the failing call site.",
+    guidance: [
+      "Inspect input values and preconditions right before the failing line.",
+      "Compare against nearby callers and existing unit tests to isolate the unexpected state."
+    ]
+  };
+}
+
+function findRelatedTestFiles(culpritPath: string, repoFiles: string[]): string[] {
+  if (!culpritPath || repoFiles.length === 0) return [];
+  const baseName = culpritPath.split("/").pop() || "";
+  const stem = baseName.replace(/\.[^.]+$/, "").toLowerCase();
+  if (!stem || stem === "index") return [];
+
+  const matches: string[] = [];
+  for (const file of repoFiles) {
+    const lower = file.toLowerCase();
+    const isTest =
+      lower.includes(".test.") ||
+      lower.includes(".spec.") ||
+      lower.includes("_test.") ||
+      lower.includes("/test_") ||
+      lower.startsWith("test_") ||
+      lower.includes("/__tests__/");
+    if (isTest && lower.includes(stem)) {
+      matches.push(file);
+      if (matches.length >= 4) break;
+    }
+  }
+  return matches;
 }
 
 export class HypothesisEngine {
@@ -28,19 +243,38 @@ export class HypothesisEngine {
 
     // Filter frames that belong to user code in the repository
     const userFrames = parsedTrace.frames.filter((f) => f.isUserCode);
-    const culpritFrame = userFrames[0] || parsedTrace.frames.find((f) => !f.isDependency) || parsedTrace.frames[0];
+    const culpritFrame =
+      userFrames[0] || parsedTrace.frames.find((f) => !f.isDependency) || parsedTrace.frames[0];
+
+    const culpritSnippet = culpritFrame ? fileSnippets.get(culpritFrame.filePath) || "" : "";
+    const culpritLines = culpritSnippet ? culpritSnippet.split(/\r?\n/) : [];
+    const crashingLineContent =
+      culpritFrame && culpritFrame.lineNumber > 0 && culpritFrame.lineNumber <= culpritLines.length
+        ? culpritLines[culpritFrame.lineNumber - 1]?.trim()
+        : undefined;
+
+    const diagnosis = diagnoseErrorPattern(
+      parsedTrace.errorType,
+      parsedTrace.errorMessage,
+      crashingLineContent
+    );
+    const relatedTestFiles = culpritFrame
+      ? findRelatedTestFiles(culpritFrame.filePath, repoFiles)
+      : [];
 
     if (culpritFrame) {
-      const snippet = fileSnippets.get(culpritFrame.filePath) || "";
-
       const citation: SourceReference = {
         repoKey,
         commitSha,
         filePath: culpritFrame.filePath,
         startLine: culpritFrame.lineNumber,
         endLine: culpritFrame.lineNumber + 4,
-        codeSnippet: snippet
+        codeSnippet: culpritSnippet
       };
+
+      const lineContextNote = crashingLineContent
+        ? ` Failing line reads: \`${crashingLineContent.slice(0, 120)}\`.`
+        : "";
 
       hypotheses.push({
         id: "hypo-1",
@@ -51,25 +285,28 @@ export class HypothesisEngine {
         confidence: culpritFrame.isUserCode ? "high" : "low",
         explanation: `Execution failure in "${culpritFrame.filePath}" at line ${culpritFrame.lineNumber}${
           culpritFrame.functionName ? ` inside "${culpritFrame.functionName}()"` : ""
-        }. ${
+        } [${diagnosis.category}]. ${
           parsedTrace.errorMessage
-            ? `Root cause matches: "${parsedTrace.errorMessage}". Probable unhandled null reference or missing guard condition.`
-            : "Probable boundary violation or missing validation."
-        }`,
+            ? `Root cause matches: "${parsedTrace.errorMessage}". ${diagnosis.rootCauseHint}`
+            : diagnosis.rootCauseHint
+        }${lineContextNote}`,
         evidenceCitations: [citation]
       });
 
-      // Secondary hypothesis if caller frame exists
-      if (userFrames.length > 1) {
-        const caller = userFrames[1];
+      // Secondary hypotheses for up to 2 caller frames in user code
+      for (let idx = 1; idx < Math.min(userFrames.length, 3); idx++) {
+        const caller = userFrames[idx];
+        const callerSnippet = fileSnippets.get(caller.filePath) || "";
         hypotheses.push({
-          id: "hypo-2",
-          rank: 2,
+          id: `hypo-${idx + 1}`,
+          rank: idx + 1,
           culpritFile: caller.filePath,
           startLine: caller.lineNumber,
           endLine: caller.lineNumber + 2,
-          confidence: "medium",
-          explanation: `Caller "${caller.filePath}" at line ${caller.lineNumber} passed an unexpected or undefined argument to "${culpritFrame.filePath}".`,
+          confidence: idx === 1 ? "medium" : "low",
+          explanation: `Caller "${caller.filePath}" at line ${caller.lineNumber}${
+            caller.functionName ? ` inside "${caller.functionName}()"` : ""
+          } invoked the failing path upstream — verify arguments and precondition guards passed down to "${culpritFrame.filePath}".`,
           evidenceCitations: [
             {
               repoKey,
@@ -77,7 +314,7 @@ export class HypothesisEngine {
               filePath: caller.filePath,
               startLine: caller.lineNumber,
               endLine: caller.lineNumber,
-              codeSnippet: fileSnippets.get(caller.filePath) || ""
+              codeSnippet: callerSnippet
             }
           ]
         });
@@ -88,7 +325,8 @@ export class HypothesisEngine {
         rank: 1,
         culpritFile: "Unknown",
         confidence: "low",
-        explanation: "No stack frames directly mapped to repository files. Review external dependency versions.",
+        explanation:
+          "No stack frames directly mapped to repository files. Check if paths differ from repo root or inspect external dependency versions.",
         evidenceCitations: []
       });
     }
@@ -197,7 +435,8 @@ fn test_regression() {
             filePath: target,
             diff: aiDiffProposal,
             rationale: `Fixes failure in ${target} (Unverified: review before applying). Validated against in-memory file content.`,
-            suggestedTests: suggestedTests.length > 0 ? suggestedTests : ["Verify reproduction trace resolves."],
+            suggestedTests:
+              suggestedTests.length > 0 ? suggestedTests : ["Verify reproduction trace resolves."],
             verificationStatus: "unverified",
             confidence,
             confidenceReason,
@@ -215,27 +454,39 @@ fn test_regression() {
     }
 
     // Reproducible PR Draft Markdown Report
-    const prDraftMarkdown = `## 🐞 Bug Investigation & Candidate Fix (Unverified: review before applying)
+    const relatedTestsLine =
+      relatedTestFiles.length > 0
+        ? `- **Related Test Files:** ${relatedTestFiles.map((t) => `\`${t}\``).join(", ")}\n`
+        : "";
+    const prDraftMarkdown = `## Bug Investigation & Candidate Fix (Unverified: review before applying)
 
 - **Pinned Commit SHA:** \`${commitSha}\`
 - **Target Repository:** \`${repoKey}\`
+- **Error Category:** ${diagnosis.category}
 - **Suspected Culprit File:** \`${culpritFrame ? culpritFrame.filePath : "Unknown"}\`
 - **Error Signature:** \`${parsedTrace.errorType || "Error"}: ${parsedTrace.errorMessage || "Unknown"}\`
-
-### 🔍 Root Cause Analysis
+${relatedTestsLine}
+### Root Cause Analysis
 ${hypotheses.map((h) => `- **Hypothesis ${h.rank} (${h.confidence} confidence):** ${h.explanation}`).join("\n")}
 
-### 🛡️ Risk Assessment & Human Review Notes
+### Actionable Investigation Checklist
+${diagnosis.guidance.map((g) => `- [ ] ${g}`).join("\n")}
+
+### Risk Assessment & Human Review Notes
 - **Risk Level:** Medium. Automated patch suggestions must be verified with regression tests before merging.
 - **Touched Files:** ${culpritFrame ? `\`${culpritFrame.filePath}\`` : "None"}
 - **Verification Requirement:** Run the regression test skeleton below to verify the fix.
 
-${candidatePatch ? `### 📝 Validated Unified Diff
+${
+  candidatePatch
+    ? `### Validated Unified Diff
 \`\`\`diff
 ${candidatePatch.diff}
-\`\`\`` : `### 📋 Suggestion Scaffold (No automated diff generated)
+\`\`\``
+    : `### Suggestion Scaffold (No automated diff generated)
 ${suggestedTests.join("\n")}
-`}
+`
+}
 `;
 
     return {
@@ -244,7 +495,11 @@ ${suggestedTests.join("\n")}
       diffValidation,
       suggestedTests,
       reproducibleReport: prDraftMarkdown,
-      detectedFramework
+      detectedFramework,
+      errorCategory: diagnosis.category,
+      fixGuidance: diagnosis.guidance,
+      relatedTestFiles,
+      crashingLineContent
     };
   }
 }
@@ -255,7 +510,8 @@ function detectTestFramework(repoFiles: string[]): string | undefined {
   for (const f of fileSet) {
     if (f.endsWith("vitest.config.ts") || f.endsWith("vitest.config.js")) return "vitest";
     if (f.endsWith("jest.config.js") || f.endsWith("jest.config.ts")) return "jest";
-    if (f.endsWith("pytest.ini") || f.endsWith("conftest.py") || f.includes("tests/test_")) return "pytest";
+    if (f.endsWith("pytest.ini") || f.endsWith("conftest.py") || f.includes("tests/test_"))
+      return "pytest";
     if (f.endsWith("_test.go")) return "go";
     if (f.endsWith("cargo.toml")) return "cargo";
   }
