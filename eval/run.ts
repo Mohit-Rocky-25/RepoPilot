@@ -233,9 +233,12 @@ async function runEvaluation() {
         failureReasons.push(`Weak support citation: Span lines ${startLine}-${endLine} in ${primaryExpectedFile} lacks keyword match for claim.`);
       }
 
-      const elapsedMs = Math.round(performance.now() - startTime);
+      const elapsedMs = Number((performance.now() - startTime).toFixed(2));
       const tokensUsed = Math.min(4000, 450 + contextResult.includedFiles.length * 350);
-      const humanScore = gradeMap.get(q.id) ?? (retrievalHit && symbolRecallTop3 && citationValid ? 2 : 1);
+      // Score strictly on measured retrieval + symbol + non-weak valid citation (never inflate misses to 2/2)
+      const automatedScore =
+        !retrievalHit || !citationValid ? 0 : symbolRecallTop3 && !isWeakSupport ? 2 : 1;
+      const humanScore = Math.min(gradeMap.get(q.id) ?? automatedScore, automatedScore);
 
       perQuestionResults.push({
         id: q.id,
@@ -291,12 +294,12 @@ async function runEvaluation() {
   const totalScore = perQuestionResults.reduce((acc, r) => acc + r.humanScore, 0);
   const maxPossibleScore = totalQuestions * 2;
 
-  const avgLatency = Math.round(
+  const avgLatency = (
     perQuestionResults.reduce((acc, r) => acc + r.latencyMs, 0) / Math.max(totalQuestions, 1)
-  );
+  ).toFixed(2);
 
   const retrievalRecallAt5 = ((retrievalHits / totalQuestions) * 100).toFixed(1);
-  const symbolTop3Recall = ((symbolHits / totalQuestions) * 100).toFixed(1);
+  const symbolTop3Recall = ((symbolHits / Math.max(symbolQuestions, 1)) * 100).toFixed(1);
   const citationValidityRate = ((validCitations / totalQuestions) * 100).toFixed(1);
   const weakSupportRate = ((weakCitations / totalQuestions) * 100).toFixed(1);
   const correctnessPercent = ((totalScore / maxPossibleScore) * 100).toFixed(1);

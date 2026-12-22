@@ -241,10 +241,16 @@ export class HypothesisEngine {
     const hypotheses: BugHypothesis[] = [];
     const suggestedTests: string[] = [];
 
-    // Filter frames that belong to user code in the repository
-    const userFrames = parsedTrace.frames.filter((f) => f.isUserCode);
+    // Filter frames that belong to user code in the repository.
+    // Python tracebacks list outermost caller first and the deepest crashing frame last,
+    // so reverse them to rank the true crashing frame as hypothesis #1.
+    const isPythonTrace = parsedTrace.frames.some((f) =>
+      /^\s*File\s+"[^"]+",\s+line\s+\d+/i.test(f.raw)
+    );
+    const orderedFrames = isPythonTrace ? [...parsedTrace.frames].reverse() : parsedTrace.frames;
+    const userFrames = orderedFrames.filter((f) => f.isUserCode);
     const culpritFrame =
-      userFrames[0] || parsedTrace.frames.find((f) => !f.isDependency) || parsedTrace.frames[0];
+      userFrames[0] || orderedFrames.find((f) => !f.isDependency) || orderedFrames[0];
 
     const culpritSnippet = culpritFrame ? fileSnippets.get(culpritFrame.filePath) || "" : "";
     const culpritLines = culpritSnippet ? culpritSnippet.split(/\r?\n/) : [];

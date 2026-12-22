@@ -387,19 +387,19 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-theme-teal-text">
-              Smoke-Bench Fixtures
+              Full-Repo Benchmarks
             </p>
             <h2 className="font-serif text-2xl sm:text-[1.95rem] font-medium tracking-[-0.02em] text-theme-text mt-1">
-              Measured Sample Timings
+              Measured Real-World Results
             </h2>
           </div>
           <a
-            href="https://github.com/Mohit-Rocky-25/RepoPilot/actions"
+            href="https://github.com/Mohit-Rocky-25/RepoPilot/blob/main/docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 text-xs font-semibold text-theme-blue-text hover:underline shrink-0"
           >
-            <span>View CI suite</span>
+            <span>View full report</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
@@ -407,61 +407,72 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
         <div
           tabIndex={0}
           role="region"
-          aria-label="Smoke benchmark fixtures table"
+          aria-label="Full repository benchmark results table"
           className="overflow-x-auto rounded-xl border border-theme-border bg-theme-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue"
         >
           <table className="w-full text-left text-xs border-collapse">
             <caption className="sr-only">
-              Small smoke-bench fixture timings for Tree-sitter WASM and unified diff verification
+              Full-repository benchmark results across live commit-pinned GitHub tarballs and adversarial verification suites
             </caption>
             <thead className="bg-theme-surface-alt border-b border-theme-border text-theme-text-muted uppercase tracking-wider text-[11px]">
               <tr>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Fixture
+                  Suite
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Recorded Result
+                  Measured Result
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Sample Scope
+                  Real-World Scope
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-theme-border text-theme-text">
               <tr>
                 <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
-                  Tree-sitter WASM (flask)
+                  Full-Corpus Retrieval
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  19.57 ms · 153.29 files/s
+                  R@5 92.3% · MRR 0.810
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  3 Python files, 12 AST symbols (smoke fixture)
+                  52 queries across 7 full repos (621 code files, 12,465 symbols)
                 </td>
               </tr>
               <tr>
                 <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
-                  Tree-sitter WASM (swr)
+                  Tree-sitter WASM Index
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  18.70 ms · 160.43 files/s
+                  248.8/s (swr) · 180.1/s (flask)
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  3 TypeScript files, 7 AST symbols (smoke fixture)
+                  266 TS/JS files (1.07s) · 80 Py files (0.44s) from live tarballs
                 </td>
               </tr>
               <tr>
                 <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-theme-green-text shrink-0" />
-                    <span>Unified Diff Verifier</span>
+                    <span>Stack Trace &amp; Culprit</span>
                   </span>
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  4 / 4 fixtures passed
+                  100% frames · 8/8 R@1
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  Clean, fuzzy, mismatch, and invalid hunks
+                  10 messy traces (Node/ANSI, Py chained, Go, Rust, Java, C#)
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
+                  Citation &amp; Diff Guards
+                </th>
+                <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
+                  20/20 cit. · 15/16 diffs
+                </td>
+                <td className="px-4 py-3 text-theme-text-muted">
+                  8 valid / 4 weak / 8 fake claims · 16 patch cases (fuzzFactor=1 limit)
                 </td>
               </tr>
             </tbody>
@@ -469,8 +480,9 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
         </div>
 
         <p className="text-[11.5px] text-theme-text-muted leading-relaxed">
-          Small smoke-bench samples only — real repository latency depends on file count, network
-          speed, and browser hardware.
+          Measured via <code className="font-mono text-[11px]">npm run benchmark</code> against live
+          commit-pinned tarballs (not mini fixtures). Does not measure live LLM prose quality or
+          browser WebGL FPS.
         </p>
       </MotionSectionReveal>
 

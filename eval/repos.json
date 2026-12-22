@@ -4,7 +4,7 @@
     "name": "vercel/swr",
     "owner": "vercel",
     "repo": "swr",
-    "commitSha": "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
+    "commitSha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
     "language": "TypeScript",
     "description": "React Hooks library for remote data fetching"
   },
@@ -13,7 +13,7 @@
     "name": "pallets/flask",
     "owner": "pallets",
     "repo": "flask",
-    "commitSha": "494dc50a255ee9885c490ff452bb193012920211",
+    "commitSha": "49943b5a94413a530761350f04e896f76e8d620e",
     "language": "Python",
     "description": "The Python micro framework for building web applications"
   },
@@ -22,7 +22,7 @@
     "name": "gin-gonic/gin",
     "owner": "gin-gonic",
     "repo": "gin",
-    "commitSha": "8a791a8770c8901ebbe2a7a92df44f6974530467",
+    "commitSha": "fb80bbdcf8d22f4e2fdc49adaae49ea2b58509f7",
     "language": "Go",
     "description": "HTTP web framework written in Go (Golang)"
   },
@@ -31,7 +31,7 @@
     "name": "developit/mitt",
     "owner": "developit",
     "repo": "mitt",
-    "commitSha": "e4a2cf52a13ba5ee756debdc589b2762f0227bb8",
+    "commitSha": "6b41670516ed8e8b738612f60491995470aa63b3",
     "language": "TypeScript",
     "description": "Tiny 200b functional event emitter library"
   },
@@ -40,7 +40,7 @@
     "name": "pallets/itsdangerous",
     "owner": "pallets",
     "repo": "itsdangerous",
-    "commitSha": "77df98ab219dcb64be735ec090e54dcb3e956627",
+    "commitSha": "672971d66a2ef9f85151e53283113f33d642dabd",
     "language": "Python",
     "description": "Data signing and token serialization library for Python"
   },
@@ -49,7 +49,7 @@
     "name": "uber-go/ratelimit",
     "owner": "uber-go",
     "repo": "ratelimit",
-    "commitSha": "3e9be6587445778810e75a896ad2a39a7b9735d4",
+    "commitSha": "9f5703ff800468cde8f76bfad1c3ff944f33b094",
     "language": "Go",
     "description": "Blocking leaky-bucket rate limiter for Go"
   }

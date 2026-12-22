@@ -302,6 +302,11 @@ export class SearchEngine {
       symbolsByFile.set(sym.filePath, list);
     }
 
+    const wantsNonProd =
+      /\b(test|tests|testing|spec|specs|mock|mocks|fixture|fixtures|example|examples|demo|demos|bench|benchmark|benchmarks)\b/i.test(
+        query
+      );
+
     for (const file of this.corpus.files) {
       if (file.isBinary) continue;
 
@@ -309,6 +314,7 @@ export class SearchEngine {
       const reasons: string[] = [];
       const lowerPath = file.path.toLowerCase();
       const fileName = lowerPath.split("/").pop() || "";
+      const fileStem = fileName.replace(/\.[^.]+$/, "");
 
       // 1. Direct Target File boost
       if (targetFilePath && file.path === targetFilePath) {
@@ -316,11 +322,11 @@ export class SearchEngine {
         reasons.push("Explicit target file");
       }
 
-      // 2. Lexical term matches against path
+      // 2. Lexical term matches against path (exact filename stem beats partial/dir matches)
       const pathTokens = splitIdentifier(fileName);
       for (const term of terms) {
-        if (fileName === term) {
-          score += 60;
+        if (fileName === term || fileStem === term) {
+          score += 65;
           reasons.push(`Exact filename match for "${term}"`);
         } else if (pathTokens.includes(term)) {
           score += 35;
@@ -329,27 +335,36 @@ export class SearchEngine {
           score += 30;
           reasons.push(`Partial filename match for "${term}"`);
         } else if (lowerPath.includes(term)) {
-          score += 15;
+          score += 18;
           reasons.push(`Path directory match for "${term}"`);
         }
       }
 
-      // 3. Symbol matches boost (3.0x exact symbol boost + token split matching)
+      // 3. Symbol matches boost (exact definition strongly wins; cap repeated partial hits per term)
       const fileSymbols = symbolsByFile.get(file.path);
       if (fileSymbols) {
+        const partialHitsByTerm = new Map<string, number>();
         for (const sym of fileSymbols) {
           const lowerSym = sym.name.toLowerCase();
           const symTokens = splitIdentifier(sym.name);
           for (const term of terms) {
             if (lowerSym === term) {
-              score += 75; // 3.0x exact-symbol boost
+              score += 85; // Strong exact-symbol definition boost
               reasons.push(`Symbol "${sym.name}" exact match (3.0x boost)`);
             } else if (symTokens.includes(term)) {
-              score += 40;
-              reasons.push(`Symbol "${sym.name}" token match for "${term}"`);
+              const seen = partialHitsByTerm.get(term) ?? 0;
+              if (seen < 3) {
+                score += seen === 0 ? 40 : 12;
+                reasons.push(`Symbol "${sym.name}" token match for "${term}"`);
+              }
+              partialHitsByTerm.set(term, seen + 1);
             } else if (lowerSym.includes(term)) {
-              score += 20;
-              reasons.push(`Symbol "${sym.name}" partial match for "${term}"`);
+              const seen = partialHitsByTerm.get(term) ?? 0;
+              if (seen < 2) {
+                score += 18;
+                reasons.push(`Symbol "${sym.name}" partial match for "${term}"`);
+              }
+              partialHitsByTerm.set(term, seen + 1);
             }
           }
         }
@@ -371,6 +386,26 @@ export class SearchEngine {
       if (isManifest) {
         score *= 1.3;
         if (score > 0) reasons.push("Project manifest boost");
+      }
+
+      // 6. Production vs test/example/benchmark weighting (unless query asks for tests/examples)
+      if (!wantsNonProd && score > 0) {
+        const isTestFile =
+          /(^|\/)(test|tests|__tests__|__mocks__|fixtures?)\//i.test(lowerPath) ||
+          /(_test\.go|\.test\.[a-z0-9]+|\.spec\.[a-z0-9]+|\/test_[^/]+\.py)$/i.test(lowerPath) ||
+          /^test_[^/]+\.py$/i.test(fileName);
+        const isExampleOrBench =
+          /(^|\/)(examples?|demos?|benchmarks?)\//i.test(lowerPath) ||
+          /_bench_test\.go$/i.test(lowerPath);
+        if (isTestFile) {
+          score *= 0.25;
+          reasons.push("Test file down-ranked for implementation query");
+        } else if (isExampleOrBench) {
+          score *= 0.45;
+          reasons.push("Example/benchmark file down-ranked for implementation query");
+        } else if (/(^|\/)src\//i.test(lowerPath) || /^[^/]+\.(go|py|ts|js|rs)$/i.test(lowerPath)) {
+          score *= 1.15;
+        }
       }
 
       if (score > 0) {

@@ -402,7 +402,7 @@
     "id": "ratelimit-7",
     "repo": "uber-go/ratelimit",
     "question": "Where is mutexLimiter struct with sync.Mutex implemented?",
-    "expectedFiles": ["limiter_mutex.go"],
+    "expectedFiles": ["limiter_mutexbased.go", "limiter_mutex.go"],
     "expectedSymbol": "mutexLimiter",
     "category": "implementation"
   },
@@ -410,7 +410,7 @@
     "id": "ratelimit-8",
     "repo": "uber-go/ratelimit",
     "question": "Where is newMutexBased constructor for mutex rate limiting located?",
-    "expectedFiles": ["limiter_mutex.go"],
+    "expectedFiles": ["limiter_mutexbased.go", "limiter_mutex.go"],
     "expectedSymbol": "newMutexBased",
     "category": "constructor"
   }

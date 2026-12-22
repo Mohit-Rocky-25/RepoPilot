@@ -138,10 +138,12 @@ stack backtrace:
     const parsed = StackTraceParser.parse(javaTrace, repoFiles);
     expect(parsed.errorType).toBe("java.lang.NullPointerException");
     expect(parsed.errorMessage).toBe("Cannot invoke method on null");
-    expect(parsed.frames.length).toBe(1); // User frame mapped
-    expect(parsed.frames[0].filePath).toBe("src/main/java/com/example/PaymentService.java");
-    expect(parsed.frames[0].lineNumber).toBe(64);
-    expect(parsed.frames[0].isUserCode).toBe(true);
+    expect(parsed.frames.length).toBe(3); // 1 user frame + 2 JDK module frames
+    const userFrames = parsed.frames.filter((f) => f.isUserCode);
+    expect(userFrames.length).toBe(1);
+    expect(userFrames[0].filePath).toBe("src/main/java/com/example/PaymentService.java");
+    expect(userFrames[0].lineNumber).toBe(64);
+    expect(parsed.frames.filter((f) => f.isDependency).length).toBe(2);
   });
 
   it("parses C# / .NET stack traces with line numbers", () => {

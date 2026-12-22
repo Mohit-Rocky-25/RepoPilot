@@ -22,6 +22,7 @@
     "lint": "next lint",
     "docs:pdf": "node scripts/generate_readme_pdf.js",
     "eval": "npx tsx eval/run.ts",
+    "benchmark": "npx tsx scripts/benchmark.ts",
     "security:scan": "node scripts/secret_scan.js",
     "theme:check": "node scripts/theme_check.js"
   },

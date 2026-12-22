@@ -66,7 +66,7 @@ export class StackTraceParser {
     // Supports: at Object.<anonymous> (src/app/api/auth.ts:42:15), at async fn (file:line:col),
     // at fn (file:line), and anonymous at file:line(:col).
     const nodePattern =
-      /^\s*at\s+(?:async\s+)?(?:new\s+)?(?:([a-zA-Z0-9_$.<>[\]]+)\s+\((?:([a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+)):(\d+)(?::(\d+))?\)|(?:([a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+)):(\d+)(?::(\d+))?)$/;
+      /^\s*at\s+(?:async\s+)?(?:new\s+)?(?:([a-zA-Z0-9_$.<>[\]]+)\s+\((node:[a-zA-Z0-9_\-./\\]+|[a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+):(\d+)(?::(\d+))?\)|(node:[a-zA-Z0-9_\-./\\]+|[a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+):(\d+)(?::(\d+))?)$/;
 
     // 2. Python: File "src/pipeline.py", line 42, in process_data
     const pyPattern = /^\s*File\s+"([^"]+)",\s+line\s+(\d+)(?:,\s+in\s+([a-zA-Z0-9_<>\s]+))?$/;
@@ -77,8 +77,8 @@ export class StackTraceParser {
     // 4. Rust: at src/main.rs:24:5 or panicked at '...', src/main.rs:24:5
     const rustPattern = /(?:at\s+|panicked at[^,\n]*,?\s*)([a-zA-Z0-9_\-./\\]+\.rs):(\d+)(?::(\d+))?/;
 
-    // 5. Java / Kotlin: at com.example.MyService.process(MyService.java:45)
-    const jvmPattern = /^\s*at\s+([a-zA-Z0-9_$.]+)\(([a-zA-Z0-9_\-./\\]+\.(?:java|kt)):(\d+)\)$/;
+    // 5. Java / Kotlin: at com.example.MyService.process(MyService.java:45) or at java.base/java.lang.Thread.run(Thread.java:833)
+    const jvmPattern = /^\s*at\s+(?:[a-zA-Z0-9_.]+\/)?([a-zA-Z0-9_$.]+)\(([a-zA-Z0-9_\-./\\]+\.(?:java|kt)):(\d+)\)$/;
 
     // 6. C# / .NET: at MyNamespace.MyClass.MyMethod() in C:\repo\src\MyClass.cs:line 24
     const dotnetPattern = /^\s*at\s+([a-zA-Z0-9_$.<>]+\(?\)?)\s+in\s+([a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+\.cs):line\s+(\d+)$/;
@@ -322,14 +322,17 @@ export class StackTraceParser {
         const rawFilePath = match[2];
         const lineNum = parseInt(match[3], 10);
         const info = classifyPath(rawFilePath);
+        const isJvmDep =
+          info.isDependency ||
+          /^\s*at\s+(?:java\.base\/|java\.|javax\.|sun\.|jdk\.|org\.springframework\.)/i.test(line);
 
         frames.push({
           raw: line,
           filePath: info.filePath,
           lineNumber: lineNum,
           functionName: fnName,
-          isUserCode: info.isUserCode,
-          isDependency: info.isDependency,
+          isUserCode: isJvmDep ? false : info.isUserCode,
+          isDependency: isJvmDep,
           candidateFiles: info.candidateFiles
         });
         continue;
