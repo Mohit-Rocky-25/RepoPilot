@@ -6,9 +6,8 @@ export interface TopColorBarProps {
 }
 
 /**
- * Signature 4-color top bar (Blue, Red, Yellow, Green)
- * Equal 25% width segments reflecting Google / GDG developer platform identity in Light Mode.
- * Automatically hidden in Dark Mode to preserve the original sleek Obsidian dark theme.
+ * Signature 4-color top bar (Sky Blue, Sea-Teal, Royal Violet, Emerald)
+ * Equal 25% width segments in Light Mode; hidden in Dark Mode.
  */
 export const TopColorBar: React.FC<TopColorBarProps> = ({
   className = "",
@@ -21,7 +20,7 @@ export const TopColorBar: React.FC<TopColorBarProps> = ({
     >
       <div className="w-1/4 h-full bg-theme-blue" />
       <div className="w-1/4 h-full bg-theme-teal" />
-      <div className="w-1/4 h-full bg-theme-yellow" />
+      <div className="w-1/4 h-full bg-theme-purple" />
       <div className="w-1/4 h-full bg-theme-green" />
     </div>
   );

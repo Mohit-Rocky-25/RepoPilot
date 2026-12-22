@@ -31,18 +31,18 @@ export const FourDots: React.FC<FourDotsProps> = ({
       aria-hidden="true"
       className={`inline-flex items-center gap-1.5 shrink-0 select-none ${className}`}
     >
-      {/* Light Theme: Warm editorial 4-dot motif (Terracotta, Teal, Ochre, Sage) */}
+      {/* Light Theme: Sky Blue, Sea-Teal, Royal Violet, Emerald 4-dot motif */}
       <div className="inline-flex items-center gap-1.5 dark:hidden">
         <span className={`${dotSize} rounded-full bg-theme-blue ${animClass}`} />
         <span className={`${dotSize} rounded-full bg-theme-teal ${animClass}`} />
-        <span className={`${dotSize} rounded-full bg-theme-yellow ${animClass}`} />
+        <span className={`${dotSize} rounded-full bg-theme-purple ${animClass}`} />
         <span className={`${dotSize} rounded-full bg-theme-green ${animClass}`} />
       </div>
 
-      {/* Dark Theme: Subtle Terracotta + Teal dual dot */}
+      {/* Dark Theme: Subtle Sky Blue + Sea-Teal dual dot */}
       <span className="hidden dark:inline-flex items-center gap-1">
         <span className="w-2 h-2 rounded-full bg-theme-blue animate-pulse" />
-        <span className="w-1.5 h-1.5 rounded-full bg-theme-teal opacity-80" />
+        <span className="w-1.5 h-1.5 rounded-full bg-theme-teal opacity-85" />
       </span>
     </div>
   );

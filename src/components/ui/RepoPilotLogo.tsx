@@ -62,44 +62,44 @@ export const RepoPilotLogo: React.FC<RepoPilotLogoProps> = ({
         >
           <defs>
             <linearGradient id={bgId} x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#211D19" />
-              <stop offset="100%" stopColor="#141311" />
+              <stop offset="0%" stopColor="#131D2E" />
+              <stop offset="100%" stopColor="#070B12" />
             </linearGradient>
             <radialGradient id={glowId} cx="256" cy="240" r="220" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#D97757" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#D97757" stopOpacity="0" />
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
             </radialGradient>
             <linearGradient id={leftId} x1="100" y1="80" x2="256" y2="360" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#D97757" />
-              <stop offset="100%" stopColor="#B8502A" />
+              <stop offset="0%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#0270B8" />
             </linearGradient>
             <linearGradient id={rightId} x1="256" y1="80" x2="410" y2="360" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#4FA8AB" />
-              <stop offset="100%" stopColor="#1F6E72" />
+              <stop offset="0%" stopColor="#2DD4BF" />
+              <stop offset="100%" stopColor="#0F766E" />
             </linearGradient>
             <linearGradient id={keelId} x1="256" y1="260" x2="256" y2="450" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#EBC473" />
-              <stop offset="100%" stopColor="#C98A1C" />
+              <stop offset="0%" stopColor="#A78BFA" />
+              <stop offset="100%" stopColor="#6D28D9" />
             </linearGradient>
             <linearGradient id={coreId} x1="230" y1="198" x2="282" y2="250" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#7CC8C6" />
-              <stop offset="100%" stopColor="#1F6E72" />
+              <stop offset="0%" stopColor="#7DD3FC" />
+              <stop offset="100%" stopColor="#0F766E" />
             </linearGradient>
           </defs>
 
           <rect width="512" height="512" rx="116" fill={`url(#${bgId})`} />
-          <rect x="1.5" y="1.5" width="509" height="509" rx="114.5" stroke="#322E28" strokeWidth="3" />
+          <rect x="1.5" y="1.5" width="509" height="509" rx="114.5" stroke="#202E44" strokeWidth="3" />
           <circle cx="256" cy="240" r="200" fill={`url(#${glowId})`} />
 
           <path d="M256 68 L100 354 L208 322 L256 220 Z" fill={`url(#${leftId})`} />
           <path d="M256 68 L256 220 L304 322 L412 354 Z" fill={`url(#${rightId})`} />
           <path d="M256 266 L304 322 L256 444 L208 322 Z" fill={`url(#${keelId})`} />
-          <circle cx="256" cy="220" r="26" fill="#FAF9F5" />
+          <circle cx="256" cy="220" r="26" fill="#F8FAFC" />
           <circle cx="256" cy="220" r="14" fill={`url(#${coreId})`} />
-          <circle cx="100" cy="354" r="12" fill="#D97757" />
-          <circle cx="100" cy="354" r="5" fill="#FAF9F5" />
-          <circle cx="412" cy="354" r="12" fill="#7CC8C6" />
-          <circle cx="412" cy="354" r="5" fill="#FAF9F5" />
+          <circle cx="100" cy="354" r="12" fill="#38BDF8" />
+          <circle cx="100" cy="354" r="5" fill="#F8FAFC" />
+          <circle cx="412" cy="354" r="12" fill="#5EEAD4" />
+          <circle cx="412" cy="354" r="5" fill="#F8FAFC" />
         </svg>
       </div>
     );
@@ -148,24 +148,24 @@ export const RepoPilotLogo: React.FC<RepoPilotLogoProps> = ({
     >
       <defs>
         <linearGradient id={leftId} x1="100" y1="80" x2="256" y2="360" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#D97757" />
-          <stop offset="100%" stopColor="#B8502A" />
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#0270B8" />
         </linearGradient>
         <linearGradient id={rightId} x1="256" y1="80" x2="410" y2="360" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#4FA8AB" />
-          <stop offset="100%" stopColor="#1F6E72" />
+          <stop offset="0%" stopColor="#2DD4BF" />
+          <stop offset="100%" stopColor="#0F766E" />
         </linearGradient>
         <linearGradient id={keelId} x1="256" y1="260" x2="256" y2="450" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#EBC473" />
-          <stop offset="100%" stopColor="#C98A1C" />
+          <stop offset="0%" stopColor="#A78BFA" />
+          <stop offset="100%" stopColor="#6D28D9" />
         </linearGradient>
         <linearGradient id={coreId} x1="230" y1="198" x2="282" y2="250" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#7CC8C6" />
-          <stop offset="100%" stopColor="#1F6E72" />
+          <stop offset="0%" stopColor="#7DD3FC" />
+          <stop offset="100%" stopColor="#0F766E" />
         </linearGradient>
         {withGlow && (
           <filter id={glowId} x="40" y="30" width="432" height="432" filterUnits="userSpaceOnUse">
-            <feDropShadow dx="0" dy="6" stdDeviation="14" floodColor="#B8502A" floodOpacity="0.35" />
+            <feDropShadow dx="0" dy="6" stdDeviation="14" floodColor="#0270B8" floodOpacity="0.35" />
           </filter>
         )}
       </defs>
@@ -174,12 +174,12 @@ export const RepoPilotLogo: React.FC<RepoPilotLogoProps> = ({
         <path d="M256 68 L100 354 L208 322 L256 220 Z" fill={`url(#${leftId})`} />
         <path d="M256 68 L256 220 L304 322 L412 354 Z" fill={`url(#${rightId})`} />
         <path d="M256 266 L304 322 L256 444 L208 322 Z" fill={`url(#${keelId})`} />
-        <circle cx="256" cy="220" r="26" fill="#FAF9F5" />
+        <circle cx="256" cy="220" r="26" fill="#F8FAFC" />
         <circle cx="256" cy="220" r="14" fill={`url(#${coreId})`} />
-        <circle cx="100" cy="354" r="12" fill="#D97757" />
-        <circle cx="100" cy="354" r="5" fill="#FAF9F5" />
-        <circle cx="412" cy="354" r="12" fill="#7CC8C6" />
-        <circle cx="412" cy="354" r="5" fill="#FAF9F5" />
+        <circle cx="100" cy="354" r="12" fill="#38BDF8" />
+        <circle cx="100" cy="354" r="5" fill="#F8FAFC" />
+        <circle cx="412" cy="354" r="12" fill="#5EEAD4" />
+        <circle cx="412" cy="354" r="5" fill="#F8FAFC" />
       </g>
     </svg>
   );

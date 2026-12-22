@@ -16,7 +16,7 @@ import { MotionSectionReveal } from "./MotionPrimitives";
 const SPEC_ITEMS = [
   { label: "Analysis", value: "Read-only · zero repo execution", dotClass: "bg-theme-blue" },
   { label: "AST Parsing", value: "Tree-sitter WASM + lexical Go/Rust/Java", dotClass: "bg-theme-teal" },
-  { label: "AI Modes", value: "Offline · Local Ollama · BYO key", dotClass: "bg-theme-yellow" },
+  { label: "AI Modes", value: "Offline · Local Ollama · BYO key", dotClass: "bg-theme-purple" },
   { label: "Privacy", value: "Local-first · optional SHA cache", dotClass: "bg-theme-green" }
 ];
 
@@ -296,7 +296,7 @@ export const FeatureShowcases: React.FC = () => {
       <section className="py-16 lg:py-20">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <MotionSectionReveal className="lg:col-span-5 space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-theme-warning-text">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-purple">
               Stack Trace &amp; Verified Diffs
             </p>
             <h2 className="font-serif text-3xl sm:text-[2.15rem] font-medium tracking-[-0.025em] text-theme-text leading-[1.12]">
@@ -478,7 +478,7 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
       <MotionSectionReveal delay={0.06} className="lg:col-span-5">
         <aside className="rounded-xl border border-theme-border bg-theme-surface p-5 space-y-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-theme-warning-text">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-purple">
               Honest Scope
             </p>
             <h2 className="font-serif text-2xl font-medium tracking-[-0.02em] text-theme-text mt-1">

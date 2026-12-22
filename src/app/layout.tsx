@@ -35,8 +35,8 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://repopilot.dev";
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAF9F5" },
-    { media: "(prefers-color-scheme: dark)", color: "#141311" }
+    { media: "(prefers-color-scheme: light)", color: "#F6F9FC" },
+    { media: "(prefers-color-scheme: dark)", color: "#070B12" }
   ],
   colorScheme: "light dark",
   width: "device-width",

@@ -6,85 +6,86 @@
   :root {
     color-scheme: light;
 
-    /* RepoPilot Semantic Color Tokens (Light Default — Warm Ivory Editorial + Terracotta & Slate-Teal) */
-    --color-bg: #FAF9F5;
+    /* RepoPilot Semantic Color Tokens (Light Default — Cool Cloud + Sky Blue, Sea-Teal & Royal Violet) */
+    --color-bg: #F6F9FC;
     --color-surface: #FFFFFF;
-    --color-surface-alt: #F2EFE7;
-    --color-border: #E3DED3;
-    --color-border-subtle: #ECE8DF;
-    --color-border-hover: #C9C1B3;
-    --color-text: #1A1916;
-    --color-text-secondary: #433F39;
-    --color-text-muted: #625C53;
-    --color-text-subtle: #625C53;
+    --color-surface-alt: #EDF3F9;
+    --color-border: #D5E0EC;
+    --color-border-subtle: #E5EDF5;
+    --color-border-hover: #AEBFD4;
+    --color-text: #0F172A;
+    --color-text-secondary: #283548;
+    --color-text-muted: #516178;
+    --color-text-subtle: #516178;
 
-    /* Primary Brand Accent — Warm Terracotta (white text >= 4.98:1) */
-    --color-blue: #B8502A;
-    --color-blue-hover: #9B4120;
-    --color-primary-hover: #9B4120;
-    --color-blue-text: #9E3E1C;
-    --color-blue-surface: #FBECE5;
+    /* Primary Brand Accent — Sky Blue (white text >= 5.23:1, hover >= 7.02:1) */
+    --color-blue: #0270B8;
+    --color-blue-hover: #025C99;
+    --color-primary-hover: #025C99;
+    --color-blue-text: #025C99;
+    --color-blue-surface: #E0F2FE;
 
-    /* Complementary Second Accent — Deep Slate-Teal */
-    --color-teal: #1F6E72;
-    --color-teal-text: #16595C;
-    --color-teal-surface: #E6F2F1;
+    /* Complementary Accent 1 — Crisp Sea-Teal */
+    --color-teal: #0F766E;
+    --color-teal-text: #0F5C56;
+    --color-teal-surface: #E6F7F5;
 
-    --color-red: #C43B2E;
-    --color-danger-text: #AE2C20;
-    --color-danger-surface: #FCEAE7;
+    --color-red: #E11D48;
+    --color-danger-text: #BE123C;
+    --color-danger-surface: #FFE4E6;
 
-    /* Ochre/Amber accent bar/dot; never use raw yellow for text */
-    --color-yellow: #C98A1C;
-    --color-warning-surface: #FDF3DF;
-    --color-warning-text: #8A5200;
+    /* Amber/Gold accent bar/dot only; never use raw yellow for text */
+    --color-yellow: #EAB308;
+    --color-warning-surface: #FEF9C3;
+    --color-warning-text: #854D0E;
 
-    --color-green: #2F6F4E;
-    --color-green-text: #225C3E;
-    --color-green-surface: #E7F3EC;
+    --color-green: #16A34A;
+    --color-green-text: #166534;
+    --color-green-surface: #E7F6EC;
 
-    --color-purple: #7A4069;
-    --color-purple-surface: #F5EAF1;
+    /* Complementary Accent 2 — Royal Violet */
+    --color-purple: #6D28D9;
+    --color-purple-surface: #F1EBFF;
 
-    /* Code Viewport Tokens (Warm Espresso Dark in both themes) */
-    --code-bg: #171513;
-    --code-header-bg: #201D1A;
-    --code-border: #332E29;
-    --code-text: #F2ECE3;
-    --code-muted: #A69E92;
-    --code-comment: #A69E92;
-    --code-keyword: #E08E6D;
-    --code-string: #8CC49E;
-    --code-number: #EBC473;
-    --code-type: #7CC8C6;
-    --code-fn: #B8A9E3;
-    --code-highlight: rgba(224, 142, 109, 0.16);
-    --code-highlight-border: #E08E6D;
+    /* Code Viewport Tokens (Midnight Slate Navy in both themes) */
+    --code-bg: #0F1722;
+    --code-header-bg: #151F2E;
+    --code-border: #243347;
+    --code-text: #E2E8F0;
+    --code-muted: #94A3B8;
+    --code-comment: #94A3B8;
+    --code-keyword: #C4B5FD;
+    --code-string: #86EFAC;
+    --code-number: #FCD34D;
+    --code-type: #5EEAD4;
+    --code-fn: #7DD3FC;
+    --code-highlight: rgba(125, 211, 252, 0.16);
+    --code-highlight-border: #7DD3FC;
 
     --color-code-bg: var(--code-bg);
     --color-code-text: var(--code-text);
     --color-code-comment: var(--code-comment);
 
     /* Elevation & Shadows */
-    --color-shadow: rgba(26, 25, 22, 0.06);
-    --color-shadow-elevated: rgba(26, 25, 22, 0.13);
+    --color-shadow: rgba(15, 23, 42, 0.06);
+    --color-shadow-elevated: rgba(15, 23, 42, 0.14);
 
     /* Node Taxonomy for Architecture Map (Light) */
-    --node-entry: #B8502A;
-    --node-core: #1F6E72;
-    --node-ui: #AE2C20;
-    --node-config: #8A5200;
-    --node-test: #7A4069;
-    --node-root: #625C53;
-    --node-source: #625C53;
+    --node-entry: #0270B8;
+    --node-core: #0F766E;
+    --node-ui: #BE123C;
+    --node-config: #854D0E;
+    --node-test: #6D28D9;
+    --node-root: #516178;
+    --node-source: #516178;
     --canvas-bg: #FFFFFF;
 
     /* Compatibility Bridge for linear-* and console-* tokens */
     --linear-canvas: var(--color-bg);
     --linear-surface-1: var(--color-surface);
     --linear-surface-2: var(--color-surface-alt);
-    --linear-surface-3: #EAE5DA;
-    --linear-surface-4: #E3DED3;
+    --linear-surface-3: #E5EDF5;
+    --linear-surface-4: #D5E0EC;
     --linear-accent: var(--color-blue);
     --linear-accent-hover: var(--color-primary-hover);
     --linear-text-main: var(--color-text);
@@ -127,59 +128,60 @@
   [data-theme="dark"] {
     color-scheme: dark;
 
-    /* RepoPilot Warm Espresso Dark Palette (Claude-inspired + Luminous Terracotta & Seafoam Teal) */
-    --color-bg: #141311;
-    --color-surface: #1C1A17;
-    --color-surface-alt: #25221E;
-    --color-border: #322E28;
-    --color-border-subtle: #2A2722;
-    --color-border-hover: #464038;
-    --color-text: #F5F2EB;
-    --color-text-secondary: #D6CFC4;
-    --color-text-muted: #A0988C;
-    --color-text-subtle: #A0988C;
+    /* RepoPilot Midnight Slate Dark Palette (Sky Blue + Sea-Teal + Soft Violet) */
+    --color-bg: #070B12;
+    --color-surface: #0D1420;
+    --color-surface-alt: #131D2E;
+    --color-border: #202E44;
+    --color-border-subtle: #1A2638;
+    --color-border-hover: #324666;
+    --color-text: #F1F5F9;
+    --color-text-secondary: #CBD5E1;
+    --color-text-muted: #94A3B8;
+    --color-text-subtle: #94A3B8;
 
-    /* Primary Brand Terracotta (WCAG AA checked: white on #B8502A = 4.98:1, hover #9B4120 = 6.62:1) */
-    --color-blue: #B8502A;
-    --color-blue-hover: #9B4120;
-    --color-primary-hover: #9B4120;
-    --color-blue-text: #EB916E;
-    --color-blue-surface: #38221A;
+    /* Primary Brand Sky Blue (white text on #0270B8 = 5.23:1, hover #025C99 = 7.02:1) */
+    --color-blue: #0270B8;
+    --color-blue-hover: #025C99;
+    --color-primary-hover: #025C99;
+    --color-blue-text: #7DD3FC;
+    --color-blue-surface: #0C2538;
 
-    /* Complementary Seafoam Teal */
-    --color-teal: #4FA8AB;
-    --color-teal-text: #78C7CA;
-    --color-teal-surface: #1A3031;
+    /* Complementary Sea-Teal */
+    --color-teal: #2DD4BF;
+    --color-teal-text: #5EEAD4;
+    --color-teal-surface: #0D2B2A;
 
-    --color-red: #DC6458;
-    --color-danger-text: #F28B7E;
-    --color-danger-surface: rgba(220, 100, 88, 0.16);
+    --color-red: #F43F5E;
+    --color-danger-text: #FDA4AF;
+    --color-danger-surface: rgba(244, 63, 94, 0.16);
 
-    --color-yellow: #D99F38;
-    --color-warning-surface: rgba(217, 159, 56, 0.16);
-    --color-warning-text: #ECC06A;
+    --color-yellow: #FBBF24;
+    --color-warning-surface: rgba(251, 191, 36, 0.16);
+    --color-warning-text: #FDE047;
 
-    --color-green: #429D6E;
-    --color-green-text: #6CC496;
-    --color-green-surface: rgba(66, 157, 110, 0.16);
+    --color-green: #22C55E;
+    --color-green-text: #86EFAC;
+    --color-green-surface: rgba(34, 197, 94, 0.16);
 
-    --color-purple: #D49BC2;
-    --color-purple-surface: rgba(212, 155, 194, 0.16);
+    /* Complementary Soft Violet */
+    --color-purple: #C4B5FD;
+    --color-purple-surface: #1E1736;
 
-    /* Code Viewport Tokens (Warm Espresso) */
-    --code-bg: #12100E;
-    --code-header-bg: #1A1815;
-    --code-border: #2D2924;
-    --code-text: #F2ECE3;
-    --code-muted: #A69E92;
-    --code-comment: #A69E92;
-    --code-keyword: #E08E6D;
-    --code-string: #8CC49E;
-    --code-number: #EBC473;
-    --code-type: #7CC8C6;
-    --code-fn: #B8A9E3;
-    --code-highlight: rgba(224, 142, 109, 0.2);
-    --code-highlight-border: #E08E6D;
+    /* Code Viewport Tokens (Deep Midnight Navy) */
+    --code-bg: #0B111B;
+    --code-header-bg: #111A27;
+    --code-border: #1F2D40;
+    --code-text: #E2E8F0;
+    --code-muted: #94A3B8;
+    --code-comment: #94A3B8;
+    --code-keyword: #C4B5FD;
+    --code-string: #86EFAC;
+    --code-number: #FCD34D;
+    --code-type: #5EEAD4;
+    --code-fn: #7DD3FC;
+    --code-highlight: rgba(125, 211, 252, 0.2);
+    --code-highlight-border: #7DD3FC;
 
     --color-code-bg: var(--code-bg);
     --color-code-text: var(--code-text);
@@ -190,49 +192,49 @@
     --color-shadow-elevated: rgba(0, 0, 0, 0.78);
 
     /* Node Taxonomy for Architecture Map (Dark) */
-    --node-entry: #EB916E;
-    --node-core: #78C7CA;
-    --node-ui: #F28B7E;
-    --node-config: #ECC06A;
-    --node-test: #D49BC2;
-    --node-root: #F5F2EB;
-    --node-source: #A0988C;
-    --canvas-bg: #141311;
+    --node-entry: #7DD3FC;
+    --node-core: #5EEAD4;
+    --node-ui: #FDA4AF;
+    --node-config: #FDE047;
+    --node-test: #C4B5FD;
+    --node-root: #F1F5F9;
+    --node-source: #94A3B8;
+    --canvas-bg: #070B12;
 
     /* Compatibility Bridge for linear-* and console-* tokens in Dark */
-    --linear-canvas: #141311;
-    --linear-surface-1: #1C1A17;
-    --linear-surface-2: #25221E;
-    --linear-surface-3: #2C2924;
-    --linear-surface-4: #322E28;
-    --linear-accent: #B8502A;
-    --linear-accent-hover: #9B4120;
-    --linear-text-main: #F5F2EB;
-    --linear-text-secondary: #D6CFC4;
-    --linear-text-muted: #A0988C;
-    --linear-text-tertiary: #A0988C;
-    --linear-border-subtle: #2A2722;
-    --linear-border-default: #322E28;
-    --linear-border-strong: #464038;
-    --linear-success: #429D6E;
-    --linear-warning: #D99F38;
-    --linear-danger: #DC6458;
+    --linear-canvas: #070B12;
+    --linear-surface-1: #0D1420;
+    --linear-surface-2: #131D2E;
+    --linear-surface-3: #182336;
+    --linear-surface-4: #202E44;
+    --linear-accent: #0270B8;
+    --linear-accent-hover: #025C99;
+    --linear-text-main: #F1F5F9;
+    --linear-text-secondary: #CBD5E1;
+    --linear-text-muted: #94A3B8;
+    --linear-text-tertiary: #94A3B8;
+    --linear-border-subtle: #1A2638;
+    --linear-border-default: #202E44;
+    --linear-border-strong: #324666;
+    --linear-success: #22C55E;
+    --linear-warning: #FBBF24;
+    --linear-danger: #F43F5E;
 
-    --console-bg: #141311;
-    --console-surface: #1C1A17;
-    --console-subtle: #25221E;
-    --console-elevated: #2C2924;
-    --console-border: #322E28;
-    --console-border-hover: #464038;
-    --console-text: #F5F2EB;
-    --console-muted: #A0988C;
-    --console-dim: #A0988C;
-    --console-accent: #B8502A;
-    --console-accent-hover: #9B4120;
-    --console-violet: #D49BC2;
-    --console-success: #429D6E;
-    --console-warning: #D99F38;
-    --console-danger: #DC6458;
+    --console-bg: #070B12;
+    --console-surface: #0D1420;
+    --console-subtle: #131D2E;
+    --console-elevated: #182336;
+    --console-border: #202E44;
+    --console-border-hover: #324666;
+    --console-text: #F1F5F9;
+    --console-muted: #94A3B8;
+    --console-dim: #94A3B8;
+    --console-accent: #0270B8;
+    --console-accent-hover: #025C99;
+    --console-violet: #C4B5FD;
+    --console-success: #22C55E;
+    --console-warning: #FBBF24;
+    --console-danger: #F43F5E;
   }
 
   html {

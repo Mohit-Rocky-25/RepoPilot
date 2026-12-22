@@ -265,7 +265,7 @@ export const InteractivePipelinePreview: React.FC = () => {
                   ? tab.id === "map"
                     ? "border-theme-teal text-theme-teal-text"
                     : tab.id === "trace"
-                      ? "border-theme-yellow text-theme-warning-text"
+                      ? "border-theme-purple text-theme-purple"
                       : "border-theme-blue text-theme-blue-text"
                   : "border-transparent text-theme-text-muted hover:text-theme-text"
               }`}
