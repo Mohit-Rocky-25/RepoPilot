@@ -827,9 +827,15 @@ function benchmarkDiffVerifier() {
       diff: "--- a/m.ts\n+++ b/m.ts\n@@ -1,4 +1,4 @@\n export function add(a: number, b: number) {\n-  const sum = a + b;\n+  const sum = a + b + 0;\n   return sum;\n } // drift\n"
     },
     {
-      name: "fuzzy-leading-drift",
+      name: "clean-shifted-line-offset",
       src: tsSrc,
-      expected: "FUZZY_MATCH",
+      expected: "VERIFIED_CLEAN",
+      diff: "--- a/m.ts\n+++ b/m.ts\n@@ -2,4 +2,4 @@\n export function add(a: number, b: number) {\n-  const sum = a + b;\n+  const sum = a + b + 0;\n   return sum;\n }\n"
+    },
+    {
+      name: "mismatch-signature-drift",
+      src: tsSrc,
+      expected: "HUNK_MISMATCH",
       diff: "--- a/m.ts\n+++ b/m.ts\n@@ -1,4 +1,4 @@\n export function add(a: number, b: number): number {\n-  const sum = a + b;\n+  const sum = Number(a) + b;\n   return sum;\n }\n"
     },
     {

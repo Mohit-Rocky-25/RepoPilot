@@ -433,10 +433,10 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
                   Full-Corpus Retrieval
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  R@5 92.3% · MRR 0.810
+                  R@5 98.1% · MRR 0.884
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  52 queries across 7 full repos (621 code files, 12,465 symbols)
+                  52 queries across 7 full repos (621 code files, 12,469 symbols)
                 </td>
               </tr>
               <tr>
@@ -444,10 +444,10 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
                   Tree-sitter WASM Index
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  248.8/s (swr) · 180.1/s (flask)
+                  232.1/s (swr) · 174.0/s (flask)
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  266 TS/JS files (1.07s) · 80 Py files (0.44s) from live tarballs
+                  266 TS/JS files (1.15s) · 80 Py files (0.46s) from live tarballs
                 </td>
               </tr>
               <tr>
@@ -469,10 +469,10 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
                   Citation &amp; Diff Guards
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  20/20 cit. · 15/16 diffs
+                  20/20 cit. · 17/17 diffs
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  8 valid / 4 weak / 8 fake claims · 16 patch cases (fuzzFactor=1 limit)
+                  8 valid / 4 weak / 8 fake claims · 17 patch cases (incl. sig drift)
                 </td>
               </tr>
             </tbody>

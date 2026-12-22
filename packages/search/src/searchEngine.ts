@@ -36,7 +36,10 @@ const STOP_WORDS = new Set([
   "should", "so", "some", "such", "than", "that", "the", "their", "theirs", "them", "themselves",
   "then", "there", "these", "they", "this", "those", "through", "to", "too", "under", "until",
   "up", "very", "was", "we", "were", "what", "when", "where", "which", "while", "who", "whom",
-  "why", "with", "would", "you", "your", "yours", "yourself", "yourselves"
+  "why", "with", "would", "you", "your", "yours", "yourself", "yourselves",
+  // Question-template verbs/nouns that dilute code retrieval across real repositories
+  "defined", "declared", "implemented", "located", "configured", "definition",
+  "definitions", "helper", "helpers", "setup", "file", "files", "logic", "where"
 ]);
 
 /**
@@ -340,28 +343,38 @@ export class SearchEngine {
         }
       }
 
-      // 3. Symbol matches boost (exact definition strongly wins; cap repeated partial hits per term)
+      // 3. Symbol matches boost (exact definition strongly wins; dedup exact & cap repeated partial hits per term)
       const fileSymbols = symbolsByFile.get(file.path);
       if (fileSymbols) {
+        const exactHitTerms = new Set<string>();
         const partialHitsByTerm = new Map<string, number>();
         for (const sym of fileSymbols) {
           const lowerSym = sym.name.toLowerCase();
           const symTokens = splitIdentifier(sym.name);
+          const isTopLevelKind =
+            sym.kind === "function" ||
+            sym.kind === "class" ||
+            sym.kind === "interface" ||
+            sym.kind === "type" ||
+            sym.kind === "method";
           for (const term of terms) {
             if (lowerSym === term) {
-              score += 85; // Strong exact-symbol definition boost
-              reasons.push(`Symbol "${sym.name}" exact match (3.0x boost)`);
+              if (!exactHitTerms.has(term)) {
+                score += isTopLevelKind ? 95 : 40;
+                reasons.push(`Symbol "${sym.name}" exact match (3.0x boost)`);
+                exactHitTerms.add(term);
+              }
             } else if (symTokens.includes(term)) {
               const seen = partialHitsByTerm.get(term) ?? 0;
               if (seen < 3) {
-                score += seen === 0 ? 40 : 12;
+                score += (seen === 0 ? 40 : 12) * (isTopLevelKind ? 1 : 0.6);
                 reasons.push(`Symbol "${sym.name}" token match for "${term}"`);
               }
               partialHitsByTerm.set(term, seen + 1);
             } else if (lowerSym.includes(term)) {
               const seen = partialHitsByTerm.get(term) ?? 0;
               if (seen < 2) {
-                score += 18;
+                score += 18 * (isTopLevelKind ? 1 : 0.6);
                 reasons.push(`Symbol "${sym.name}" partial match for "${term}"`);
               }
               partialHitsByTerm.set(term, seen + 1);
@@ -370,13 +383,17 @@ export class SearchEngine {
         }
       }
 
-      // 4. Entry point boost (1.5x)
-      const isEntryPoint =
-        /^(index|main|app|server|entry|root)\.[a-z0-9]+$/i.test(fileName) ||
+      // 4. Entry point boost (1.5x for root/src entry points, 1.15x for nested module indexes)
+      const isRootEntryPoint =
+        /^(index|main|app|server|entry|root)\.[a-z0-9]+$/i.test(lowerPath) ||
         /^src\/(index|main|app)\.[a-z0-9]+$/i.test(lowerPath);
-      if (isEntryPoint) {
+      const isNestedIndex = /^(index|main|app|server|entry|root)\.[a-z0-9]+$/i.test(fileName);
+      if (isRootEntryPoint) {
         score *= 1.5;
         if (score > 0) reasons.push("Key entry point boost");
+      } else if (isNestedIndex) {
+        score *= 1.15;
+        if (score > 0) reasons.push("Module entry point boost");
       }
 
       // 5. Manifest boost (1.3x)

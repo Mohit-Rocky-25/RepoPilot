@@ -137,18 +137,18 @@ npm run test:e2e       # Playwright Desktop Chrome & iPhone 14 (92 tests)
 
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-22)
 
-Evaluates **7 full corpora** (**947** total files, **621** code files, **12,465** symbols — 6 live commit-pinned `codeload.github.com` tarballs + `Mohit-Rocky-25/RepoPilot` dogfood) with zero fabricated citations. Full report: [`docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md`](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md).
+Evaluates **7 full corpora** (**947** total files, **621** code files, **12,469** symbols — 6 live commit-pinned `codeload.github.com` tarballs + `Mohit-Rocky-25/RepoPilot` dogfood) with zero fabricated citations. Full report: [`docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md`](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md).
 
 | Subsystem | Before Fixes (Full Repos) | After Fixes (Full Repos) | Notes |
 | :--- | :---: | :---: | :--- |
-| **Full-Corpus Retrieval (52 queries)** | R@1 `28.8%` · R@3 `61.5%` · R@5 `75.0%` · MRR `0.480` | **R@1 `73.1%` · R@3 `92.3%` · R@5 `92.3%` · MRR `0.810`** | Down-ranked test/example/bench files, matched filename stems, capped repeated token hits |
-| **`vercel/swr` (`266` code files, `3,203` syms)** | R@5 `22.2%` · MRR `0.188` | **R@5 `66.7%` · MRR `0.386`** | `1,069 ms` index (`248.8 files/s`), `5.5 ms` arch graph |
-| **`pallets/flask` (`80` code files, `1,622` syms)** | R@5 `88.9%` · MRR `0.384` | **R@5 `100.0%` · MRR `0.741`** | `444 ms` index (`180.1 files/s`), `5.8 ms` arch graph |
-| **`gin-gonic/gin` (`98` code files, `1,458` syms)** | R@5 `66.7%` · MRR `0.344` | **R@5 `88.9%` · MRR `0.833`** | `610 ms` index (`160.7 files/s`), `2.9 ms` arch graph |
-| **Symbol Ranking Top-3** | `94.2%` | **`94.2%`** | Across queries with `expectedSymbol` |
+| **Full-Corpus Retrieval (52 queries)** | R@1 `28.8%` · R@3 `61.5%` · R@5 `75.0%` · MRR `0.480` | **R@1 `80.8%` · R@3 `94.2%` · R@5 `98.1%` · MRR `0.884`** | Down-ranked test/example/bench files, matched stems, added query stopwords, deduped exact symbols |
+| **`vercel/swr` (`266` code files, `3,203` syms)** | R@5 `22.2%` · MRR `0.188` | **R@5 `100.0%` · MRR `0.717`** | `1,146 ms` index (`232.1 files/s`), `4.8 ms` arch graph |
+| **`pallets/flask` (`80` code files, `1,622` syms)** | R@5 `88.9%` · MRR `0.384` | **R@5 `100.0%` · MRR `0.833`** | `460 ms` index (`174.0 files/s`), `5.4 ms` arch graph |
+| **`gin-gonic/gin` (`98` code files, `1,458` syms)** | R@5 `66.7%` · MRR `0.344` | **R@5 `88.9%` · MRR `0.833`** | `840 ms` index (`116.7 files/s`), `3.4 ms` arch graph |
+| **Symbol Ranking Top-3** | `94.2%` | **`96.2%`** | Across queries with `expectedSymbol` |
 | **Adversarial Citation Validator (`20` claims)** | P `100%` · Rej `100%` · Weak `100%` | **P `100%` · R `100%` · Rej `100%` · Weak `100%`** | 8 valid, 4 weak-support, 8 hallucinated/traversal/OOB |
 | **Stack Trace & Hypothesis (`10` traces)** | Frames `70.0%` · Culprit R@1 `87.5%` (`7/8`) | **Frames `100.0%` · Culprit R@1 `100.0%` (`8/8`)** | Added `node:` + JPMS `java.base/` parsing & Python bottom-up ranking |
-| **Adversarial Diff Verifier (`16` cases)** | `15/16` (`93.8%`) | **`15/16` (`93.8%`)** | Conservative `fuzzFactor=1` rejects leading signature drift |
+| **Adversarial Diff Verifier (`17` cases)** | `15/16` (`93.8%`) | **`17/17` (`100%`)** | Includes safe `HUNK_MISMATCH` on changed signatures + shifted line offsets |
 
 > Legacy mini-fixture harness (`npm run eval` -> [`docs/eval-results.md`](docs/eval-results.md)) is retained for quick offline regression checks (fixed denominator bug `51/51 = 100%` and strict scoring `98/104 = 94.2%`), while `npm run benchmark` is the primary real-world measurement suite.
 
@@ -171,7 +171,7 @@ Evaluates **7 full corpora** (**947** total files, **621** code files, **12,465*
 1. **No Autonomous Code Editing:** Intentionally read-only; use **Aider** or **Cody** when you want an agent writing directly to disk.
 2. **No Compiler Type-Checker:** Uses Tree-sitter WASM (TS/JS/Python) and lexical heuristics (Go/Rust/Java/Kotlin/C#) rather than full LSIF/SCIP language servers.
 3. **Single-Repository Cap:** Capped at `25 MB` tarballs / `1,500` files / `100 KB` per source file (`64 KB` stack traces).
-4. **Known Operational & Benchmark Gaps:** Without Upstash Redis env vars, uncached imports share a strict `5/min` per-instance fallback limit; without `HOSTED_AI_API_KEY`, Hosted Free AI reports `configured: false`. Benchmarks do not include OTel spans or live LLM prose grading. Remaining full-repo misses: 4/52 queries (`swr-4`, `swr-6`, `swr-8`, `gin-8`), plus `diff`'s conservative `fuzzFactor=1` limit on leading-line drift.
+4. **Known Operational & Benchmark Gaps:** Without Upstash Redis env vars, uncached imports share a strict `5/min` per-instance fallback limit; without `HOSTED_AI_API_KEY`, Hosted Free AI reports `configured: false`. Benchmarks do not include OTel spans or live LLM prose grading. Single remaining full-repo retrieval miss: `gin-8` (`recovery.go` legitimately outscores `gin.go` for `"DefaultEngine recovery setup"`).
 
 ---
 

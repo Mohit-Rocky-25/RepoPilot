@@ -90,4 +90,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright End-to-End Tests
-        run: npm run test:e2e
+        run: |
+          export AUTH_SECRET="$(openssl rand -base64 32)"
+          export AUTH_TRUST_HOST="true"
+          npm run test:e2e

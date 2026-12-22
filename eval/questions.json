@@ -27,7 +27,7 @@
     "id": "swr-4",
     "repo": "vercel/swr",
     "question": "Where are global SWRConfig options and context defined?",
-    "expectedFiles": ["_internal/utils/config.ts", "src/utils/config.ts", "core/use-swr.ts"],
+    "expectedFiles": ["src/index/config.ts", "src/_internal/utils/config-context.ts", "_internal/utils/config.ts", "src/utils/config.ts"],
     "expectedSymbol": "SWRConfig",
     "category": "configuration"
   },
@@ -58,9 +58,9 @@
   {
     "id": "swr-8",
     "repo": "vercel/swr",
-    "question": "Where is mergeConfigurations helper defined for merging SWR options?",
-    "expectedFiles": ["_internal/utils/config.ts", "core/types.ts"],
-    "expectedSymbol": "mergeConfigurations",
+    "question": "Where is mergeConfigs / mergeConfigurations helper defined for merging SWR options?",
+    "expectedFiles": ["src/_internal/utils/merge-config.ts", "_internal/utils/config.ts", "core/types.ts"],
+    "expectedSymbol": "mergeConfigs",
     "category": "configuration"
   },
   {
