@@ -3,8 +3,8 @@
 import React from "react";
 import { Github } from "lucide-react";
 
-const BASE_BLACK_WIDGET_CLASSES =
-  "inline-flex items-center justify-center rounded-xl font-semibold text-white bg-neutral-950 hover:bg-neutral-900 active:scale-[0.985] border border-neutral-800 hover:border-neutral-700 dark:border-white/15 dark:hover:border-white/25 ring-1 ring-inset ring-white/10 shadow-sm transition-all duration-150 select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue focus-visible:ring-offset-2 focus-visible:ring-offset-theme-bg disabled:opacity-50 disabled:cursor-not-allowed";
+const BASE_WIDGET_CLASSES =
+  "inline-flex items-center justify-center rounded-xl font-semibold text-theme-text bg-theme-surface hover:bg-theme-surface-alt active:scale-[0.985] border border-theme-border hover:border-theme-border-hover shadow-xs transition-all duration-150 select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue focus-visible:ring-offset-2 focus-visible:ring-offset-theme-bg disabled:opacity-50 disabled:cursor-not-allowed";
 
 export interface OAuthWidgetButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -20,7 +20,7 @@ export const GoogleLogoMark: React.FC<{ className?: string }> = ({
 }) => (
   <span
     aria-hidden="true"
-    className={`rounded-full bg-white flex items-center justify-center shrink-0 p-[3px] shadow-xs ${className}`}
+    className={`rounded-full bg-white ring-1 ring-inset ring-theme-border/50 flex items-center justify-center shrink-0 p-[3px] shadow-xs ${className}`}
   >
     <svg className="w-full h-full" viewBox="0 0 24 24" fill="none">
       <path
@@ -62,7 +62,7 @@ export const GitHubLoginButton: React.FC<OAuthWidgetButtonProps> = ({
   return (
     <button
       type="button"
-      className={`${BASE_BLACK_WIDGET_CLASSES} ${sizeClasses} ${
+      className={`${BASE_WIDGET_CLASSES} ${sizeClasses} ${
         fullWidth ? "w-full justify-between" : ""
       } shrink-0 ${className}`}
       {...props}
@@ -70,7 +70,7 @@ export const GitHubLoginButton: React.FC<OAuthWidgetButtonProps> = ({
       <span className="inline-flex items-center gap-2 whitespace-nowrap">
         <Github
           aria-hidden="true"
-          className={size === "sm" ? "w-3.5 h-3.5 text-white shrink-0" : "w-4 h-4 text-white shrink-0"}
+          className={size === "sm" ? "w-3.5 h-3.5 text-theme-text shrink-0" : "w-4 h-4 text-theme-text shrink-0"}
         />
         {children ? (
           children
@@ -88,7 +88,7 @@ export const GitHubLoginButton: React.FC<OAuthWidgetButtonProps> = ({
         <span
           className={`${
             quotaDesktopOnly ? "hidden lg:inline-flex" : "inline-flex"
-          } items-center font-mono text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0`}
+          } items-center font-mono text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full bg-theme-green-surface text-theme-green-text border border-theme-green/30 shrink-0`}
         >
           {quotaLabel}
         </span>
@@ -114,7 +114,7 @@ export const GoogleLoginButton: React.FC<OAuthWidgetButtonProps> = ({
   return (
     <button
       type="button"
-      className={`${BASE_BLACK_WIDGET_CLASSES} ${sizeClasses} ${
+      className={`${BASE_WIDGET_CLASSES} ${sizeClasses} ${
         fullWidth ? "w-full" : ""
       } shrink-0 ${className}`}
       {...props}

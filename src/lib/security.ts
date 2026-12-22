@@ -224,9 +224,14 @@ export function isPrivateOrReservedIp(ipStr: string): boolean {
 
 /**
  * Sanitizes an error message or string before returning it to the client.
- * Prevents leaks of absolute file paths, secret tokens, environment values, or stack traces.
+ * Scrubs secret tokens, credentials, and absolute filesystem paths while preserving
+ * useful debugging context and relative stack frames.
  */
-export function sanitizeErrorMessage(message: unknown, fallback = "An unexpected error occurred."): string {
+export function sanitizeErrorMessage(
+  message: unknown,
+  fallback = "An unexpected error occurred.",
+  maxLength = 1000
+): string {
   if (!message || typeof message !== "string") {
     return fallback;
   }
@@ -253,14 +258,14 @@ export function sanitizeErrorMessage(message: unknown, fallback = "An unexpected
   // Strip potential Unix absolute paths: /home/..., /Users/..., /etc/...
   clean = clean.replace(/(?:\/home|\/Users|\/root|\/etc)[^ \n\r"']+/g, "[REDACTED_PATH]");
 
-  // Remove stack traces if someone threw an error and called String(err)
-  clean = clean.replace(/^\s*at\s+.*$/gm, "").trim();
+  // Preserve relative stack frames for debugging (absolute paths and secrets were redacted above).
+  clean = clean.trim();
 
   if (!clean || clean.length === 0) {
     return fallback;
   }
 
-  return clean.slice(0, 300);
+  return clean.slice(0, maxLength);
 }
 
 /**

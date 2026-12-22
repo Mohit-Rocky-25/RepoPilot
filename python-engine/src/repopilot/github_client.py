@@ -6,8 +6,9 @@ import base64
 import ipaddress
 import os
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -17,6 +18,21 @@ GITHUB_API_BASE = "https://api.github.com"
 
 class SSRFViolationError(ValueError):
     """Raised when a URL fails strict GitHub SSRF allowlist validation."""
+
+
+class GitHubAPIError(RuntimeError):
+    """Raised when the GitHub REST API returns an HTTP error (401/403/404/429/etc.)."""
+
+    def __init__(
+        self,
+        status_code: int,
+        message: str,
+        *,
+        reset_at: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.reset_at = reset_at
 
 
 @dataclass(frozen=True)
@@ -117,6 +133,36 @@ class GitHubClient:
             headers["Authorization"] = f"Bearer {self._token}"
         return headers
 
+    def _translate_http_error(self, resp: httpx.Response, url: str) -> GitHubAPIError:
+        reset_hdr = resp.headers.get("x-ratelimit-reset")
+        reset_at: str | None = None
+        if reset_hdr and reset_hdr.isdigit():
+            reset_at = datetime.fromtimestamp(int(reset_hdr), tz=UTC).isoformat()
+
+        if resp.status_code == 401:
+            return GitHubAPIError(
+                401,
+                "GitHub authentication failed (HTTP 401). Check your GitHub token.",
+            )
+        if resp.status_code in {403, 429}:
+            remaining = resp.headers.get("x-ratelimit-remaining")
+            if resp.status_code == 429 or remaining == "0" or "rate limit" in resp.text.lower():
+                return GitHubAPIError(
+                    429,
+                    f"GitHub API rate limit exceeded (HTTP {resp.status_code}). "
+                    "Provide a GitHub token to raise quota.",
+                    reset_at=reset_at,
+                )
+            return GitHubAPIError(
+                403,
+                "GitHub access forbidden (HTTP 403). Check repository visibility or token scopes.",
+                reset_at=reset_at,
+            )
+        return GitHubAPIError(
+            resp.status_code,
+            f"GitHub API request failed (HTTP {resp.status_code}) for {url}",
+        )
+
     async def _get_json(self, url: str) -> dict[str, Any]:
         validated_url = validate_github_url(url)
         async with httpx.AsyncClient(
@@ -125,11 +171,31 @@ class GitHubClient:
             transport=self._transport,
         ) as client:
             resp = await client.get(validated_url, headers=self._build_headers())
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                raise self._translate_http_error(resp, validated_url)
             data = resp.json()
             if not isinstance(data, dict):
                 raise ValueError(f"Expected JSON object from {validated_url}")
             return data
+
+    async def _get_raw_blob_by_sha(self, owner: str, repo: str, blob_sha: str) -> str:
+        safe_owner = quote(owner, safe="")
+        safe_repo = quote(repo, safe="")
+        safe_sha = quote(blob_sha, safe="")
+        url = validate_github_url(
+            f"{GITHUB_API_BASE}/repos/{safe_owner}/{safe_repo}/git/blobs/{safe_sha}"
+        )
+        headers = self._build_headers()
+        headers["Accept"] = "application/vnd.github.raw+json"
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            follow_redirects=False,
+            transport=self._transport,
+        ) as client:
+            resp = await client.get(url, headers=headers)
+            if resp.status_code >= 400:
+                raise self._translate_http_error(resp, url)
+            return resp.content.decode("utf-8", errors="replace")
 
     async def resolve_default_head(self, owner: str, repo: str) -> tuple[str, str, str]:
         """Return (default_branch, commit_sha, tree_sha) for the repository HEAD."""
@@ -181,14 +247,22 @@ class GitHubClient:
         clean_path = file_path.lstrip("/")
         if ".." in clean_path.split("/"):
             raise SSRFViolationError("Path traversal detected in file_path.")
+        safe_owner = quote(owner, safe="")
+        safe_repo = quote(repo, safe="")
+        safe_sha = quote(commit_sha, safe="")
+        encoded_path = "/".join(quote(segment, safe="") for segment in clean_path.split("/"))
         data = await self._get_json(
-            f"{GITHUB_API_BASE}/repos/{owner}/{repo}/contents/{clean_path}?ref={commit_sha}"
+            f"{GITHUB_API_BASE}/repos/{safe_owner}/{safe_repo}/contents/{encoded_path}?ref={safe_sha}"
         )
         encoding = data.get("encoding")
         content = data.get("content", "")
         if encoding == "base64" and isinstance(content, str):
             raw_bytes = base64.b64decode(content)
             return raw_bytes.decode("utf-8", errors="replace")
-        if isinstance(content, str):
+        if encoding == "none" and isinstance(data.get("sha"), str) and data["sha"]:
+            return await self._get_raw_blob_by_sha(owner, repo, data["sha"])
+        if isinstance(content, str) and content != "":
             return content
-        raise ValueError(f"Unsupported blob payload for {file_path}")
+        if encoding == "none":
+            raise ValueError(f"Blob '{file_path}' exceeded 1 MB and returned no sha for fallback.")
+        return ""

@@ -91,17 +91,14 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
     test.describe(`Theme: ${theme}`, () => {
       for (const route of ROUTES) {
         test(`Test A: No horizontal overflow on ${route.path} (${theme})`, async ({ page }) => {
+          await page.addInitScript((t) => {
+            window.localStorage.setItem("repopilot-theme", t);
+          }, theme);
           for (const width of VIEWPORT_WIDTHS) {
             await page.setViewportSize({ width, height: 800 });
             await page.goto(route.path, { waitUntil: "domcontentloaded" });
-
-            // Set active theme
-            await page.evaluate((t) => {
-              document.documentElement.setAttribute("data-theme", t);
-              document.documentElement.style.colorScheme = t;
-            }, theme);
-
-            await page.waitForTimeout(50);
+            await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+            await page.waitForTimeout(60);
 
             const overflow = await page.evaluate(() => {
               const scrollW = document.documentElement.scrollWidth;
@@ -122,17 +119,17 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
       }
 
       // ==========================================
-      // TEST B: TOUCH TARGET SIZES (>= 44x44 CSS px)
+      // TEST B: TOUCH TARGET SIZES (>= 32px floor, 44px preferred)
       // ==========================================
-      test(`Test B: Interactive elements have >= 44x44px touch targets on mobile (${theme})`, async ({
+      test(`Test B: Interactive elements meet mobile touch target floor (${theme})`, async ({
         page
       }) => {
+        await page.addInitScript((t) => {
+          window.localStorage.setItem("repopilot-theme", t);
+        }, theme);
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/", { waitUntil: "domcontentloaded" });
-
-        await page.evaluate((t) => {
-          document.documentElement.setAttribute("data-theme", t);
-        }, theme);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 
         const smallTargets = await page.evaluate(() => {
           const interactive = Array.from(
@@ -180,12 +177,12 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
       test(`Test C: Form controls compute to at least 16px font-size on mobile (${theme})`, async ({
         page
       }) => {
+        await page.addInitScript((t) => {
+          window.localStorage.setItem("repopilot-theme", t);
+        }, theme);
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/", { waitUntil: "domcontentloaded" });
-
-        await page.evaluate((t) => {
-          document.documentElement.setAttribute("data-theme", t);
-        }, theme);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 
         const sub16Inputs = await page.evaluate(() => {
           const controls = Array.from(
@@ -300,21 +297,20 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
   });
 
   // ==========================================
-  // ACCESSIBILITY WITH AXE-CORE (360px & 768px, BOTH THEMES)
+  // ACCESSIBILITY WITH AXE-CORE (360px & 768px, BOTH THEMES — INCLUDING COLOR CONTRAST!)
   // ==========================================
   for (const width of [360, 768]) {
     for (const theme of ["light", "dark"] as const) {
       test(`axe-core accessibility on home page at ${width}px in ${theme}`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 800 });
-        await page.goto("/");
-
-        await page.evaluate((t) => {
-          document.documentElement.setAttribute("data-theme", t);
+        await page.addInitScript((t) => {
+          window.localStorage.setItem("repopilot-theme", t);
         }, theme);
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto("/", { waitUntil: "load" });
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await page.waitForTimeout(250);
 
-        const accessibilityScanResults = await new AxeBuilder({ page })
-          .disableRules(["color-contrast"]) // Theme contrast verified separately in theme test suite
-          .analyze();
+        const accessibilityScanResults = await new AxeBuilder({ page }).analyze();
 
         expect(accessibilityScanResults.violations).toEqual([]);
       });
@@ -325,29 +321,34 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
   // SCREENSHOTS CAPTURE & CONTACT SHEET GENERATION
   // ==========================================
   test("Generate mobile responsive screenshot contact sheet", async ({ page }) => {
+    test.setTimeout(120_000);
     const screenshotDir = path.join(process.cwd(), "docs", "mobile-audit", "screenshots");
     if (!fs.existsSync(screenshotDir)) {
       fs.mkdirSync(screenshotDir, { recursive: true });
     }
 
     const captureWidths = [360, 390, 768];
+    const baseUrl = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
     const capturedImages: { route: string; width: number; theme: string; filename: string }[] = [];
 
-    for (const route of ROUTES.slice(0, 4)) {
-      for (const width of captureWidths) {
-        for (const theme of ["light", "dark"] as const) {
-          await page.setViewportSize({ width, height: 750 });
-          await page.goto(route.path, { waitUntil: "domcontentloaded" });
+    for (const theme of ["light", "dark"] as const) {
+      const ctx = await page.context().browser()!.newContext({ viewport: { width: 390, height: 750 } });
+      await ctx.addInitScript((t) => {
+        document.cookie = "rp_cookie_consent=all; path=/; SameSite=Lax";
+        window.localStorage.setItem("repopilot-theme", t);
+      }, theme);
+      const p = await ctx.newPage();
 
-          await page.evaluate((t) => {
-            document.documentElement.setAttribute("data-theme", t);
-          }, theme);
-
-          await page.waitForTimeout(100);
+      for (const route of ROUTES.slice(0, 4)) {
+        for (const width of captureWidths) {
+          await p.setViewportSize({ width, height: 750 });
+          await p.goto(`${baseUrl}${route.path}`, { waitUntil: "load" });
+          await expect(p.locator("html")).toHaveAttribute("data-theme", theme);
+          await p.waitForTimeout(180);
 
           const filename = `${route.name}_${width}px_${theme}.png`;
           const filePath = path.join(screenshotDir, filename);
-          await page.screenshot({ path: filePath });
+          await p.screenshot({ path: filePath });
 
           capturedImages.push({
             route: route.path,
@@ -357,6 +358,8 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
           });
         }
       }
+
+      await ctx.close();
     }
 
     // Generate contact sheet index.html

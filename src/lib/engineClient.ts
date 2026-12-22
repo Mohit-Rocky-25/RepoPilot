@@ -88,14 +88,64 @@ export async function probePythonEngineHealth(timeoutMs = 1000): Promise<boolean
   }
 }
 
-async function postPythonEngine<T>(
+export class PythonEngineHttpError extends Error {
+  public readonly status: number;
+  public readonly endpoint: string;
+  public readonly detail: string;
+
+  constructor(endpoint: string, status: number, detail: string) {
+    super(`Python engine ${endpoint} failed (HTTP ${status}): ${detail}`);
+    this.name = "PythonEngineHttpError";
+    this.status = status;
+    this.endpoint = endpoint;
+    this.detail = detail;
+  }
+}
+
+export interface PythonEngineResponse<T> {
+  data: T | null;
+  status?: number;
+  error?: string;
+  networkError?: boolean;
+}
+
+let lastPythonEngineError: string | null = null;
+
+export function getLastPythonEngineError(): string | null {
+  return lastPythonEngineError;
+}
+
+async function readErrorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const contentType = res.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const json = await res.json();
+      if (json && typeof json === "object") {
+        const msg = (json as any).detail || (json as any).error || (json as any).message;
+        if (typeof msg === "string" && msg.trim()) return msg.trim();
+      }
+    } else {
+      const text = (await res.text()).trim();
+      if (text) return text.slice(0, 300);
+    }
+  } catch {
+    // Fall back to default message
+  }
+  return fallback;
+}
+
+export async function postPythonEngineDetailed<T>(
   endpoint: string,
   payload: Record<string, unknown>,
   timeoutMs = 5000
-): Promise<T | null> {
-  if (typeof fetch === "undefined") return null;
+): Promise<PythonEngineResponse<T>> {
+  if (typeof fetch === "undefined") {
+    return { data: null, error: "Fetch API unavailable.", networkError: true };
+  }
   const baseUrl = getPythonEngineBaseUrl();
-  if (shouldSkipLoopbackProbe(baseUrl)) return null;
+  if (shouldSkipLoopbackProbe(baseUrl)) {
+    return { data: null, error: "Loopback Python engine skipped on remote host.", networkError: true };
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -106,13 +156,29 @@ async function postPythonEngine<T>(
       body: JSON.stringify(payload),
       signal: controller.signal
     });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
+    if (!res.ok) {
+      const detail = await readErrorDetail(res, `HTTP ${res.status}`);
+      lastPythonEngineError = `${endpoint} returned HTTP ${res.status}: ${detail}`;
+      return { data: null, status: res.status, error: detail, networkError: false };
+    }
+    lastPythonEngineError = null;
+    return { data: (await res.json()) as T, status: res.status };
+  } catch (err: any) {
+    const msg = err?.name === "AbortError" ? `Request timed out after ${timeoutMs}ms` : err?.message || "Network error";
+    lastPythonEngineError = msg;
+    return { data: null, error: msg, networkError: true };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function postPythonEngine<T>(
+  endpoint: string,
+  payload: Record<string, unknown>,
+  timeoutMs = 5000
+): Promise<T | null> {
+  const result = await postPythonEngineDetailed<T>(endpoint, payload, timeoutMs);
+  return result.data;
 }
 
 export async function indexWithPythonEngine(
@@ -519,7 +585,7 @@ export function getSampleInvestigationReport(issueNumber: number): IssueInvestig
 export async function triageIssues(
   repoUrl: string,
   githubToken?: string,
-  options?: { sampleMode?: boolean }
+  options?: { sampleMode?: boolean; forceRefresh?: boolean }
 ): Promise<IssueTriageItem[]> {
   if (options?.sampleMode) {
     return SAMPLE_SWR_TRIAGE;
@@ -528,12 +594,29 @@ export async function triageIssues(
   const token = getBrowserGitHubToken(githubToken);
   const engineOnline = await probePythonEngineHealth(1000);
   if (engineOnline) {
-    const pyItems = await postPythonEngine<IssueTriageItem[]>(
+    const pyRes = await postPythonEngineDetailed<IssueTriageItem[]>(
       "/issues/triage",
-      { repo_url: repoUrl, github_token: token ?? null },
+      {
+        repo_url: repoUrl,
+        github_token: token ?? null,
+        force_refresh: Boolean(options?.forceRefresh)
+      },
       12000
     );
-    if (pyItems) return pyItems;
+    if (pyRes.data) return pyRes.data;
+    if (!pyRes.networkError && pyRes.status) {
+      if (pyRes.status === 429) {
+        throw new GitHubTriageRateLimitError(
+          pyRes.error ||
+            "GitHub API rate limit exceeded. Add an optional GitHub PAT in Settings to raise your quota."
+        );
+      }
+      throw new PythonEngineHttpError(
+        "/issues/triage",
+        pyRes.status,
+        pyRes.error || `HTTP ${pyRes.status}`
+      );
+    }
   }
 
   const parsed = parseGitHubOwnerRepo(repoUrl);
@@ -541,9 +624,11 @@ export async function triageIssues(
     throw new Error("Invalid GitHub repository URL.");
   }
 
-  const cached = await getTriageFromIndexedDB<IssueTriageItem>(parsed.owner, parsed.repo);
-  if (cached) {
-    return cached;
+  if (!options?.forceRefresh) {
+    const cached = await getTriageFromIndexedDB<IssueTriageItem>(parsed.owner, parsed.repo);
+    if (cached) {
+      return cached;
+    }
   }
 
   const useProxy = typeof window !== "undefined";
@@ -557,7 +642,7 @@ export async function triageIssues(
   }
 
   const targetUrl = useProxy
-    ? `/api/github/issues?owner=${encodeURIComponent(parsed.owner)}&repo=${encodeURIComponent(parsed.repo)}`
+    ? `/api/github/issues?owner=${encodeURIComponent(parsed.owner)}&repo=${encodeURIComponent(parsed.repo)}${options?.forceRefresh ? "&refresh=1" : ""}`
     : `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/issues?state=open&per_page=30&sort=updated`;
 
   const res = await fetch(targetUrl, { headers });
@@ -565,14 +650,16 @@ export async function triageIssues(
   if (res.status === 403 || res.status === 429) {
     const resetHdr = res.headers.get("x-ratelimit-reset");
     const resetAt = resetHdr ? new Date(parseInt(resetHdr, 10) * 1000).toISOString() : undefined;
-    throw new GitHubTriageRateLimitError(
-      "GitHub API rate limit exceeded (60 req/hr unauthenticated). Add an optional GitHub PAT in Settings to raise your quota to 5,000 req/hr.",
-      resetAt
+    const detail = await readErrorDetail(
+      res,
+      "GitHub API rate limit exceeded (60 req/hr unauthenticated). Add an optional GitHub PAT in Settings to raise your quota to 5,000 req/hr."
     );
+    throw new GitHubTriageRateLimitError(detail, resetAt);
   }
 
   if (!res.ok) {
-    throw new Error(`Failed to fetch issues from GitHub (HTTP ${res.status}).`);
+    const detail = await readErrorDetail(res, `HTTP ${res.status}`);
+    throw new Error(`Failed to fetch issues from GitHub (HTTP ${res.status}): ${detail}`);
   }
 
   const rawItems = await res.json();
@@ -623,7 +710,7 @@ export async function investigateIssue(
   const token = getBrowserGitHubToken(options?.githubToken);
   const engineOnline = await probePythonEngineHealth(1000);
   if (engineOnline) {
-    const pyReport = await postPythonEngine<IssueInvestigationReport>(
+    const pyRes = await postPythonEngineDetailed<IssueInvestigationReport>(
       `/issues/${issueNumber}/investigate`,
       {
         repo_url: repoUrl,
@@ -632,7 +719,20 @@ export async function investigateIssue(
       },
       15000
     );
-    if (pyReport) return pyReport;
+    if (pyRes.data) return pyRes.data;
+    if (!pyRes.networkError && pyRes.status) {
+      if (pyRes.status === 429) {
+        throw new GitHubTriageRateLimitError(
+          pyRes.error ||
+            "GitHub API rate limit exceeded while loading issue details. Add an optional GitHub PAT in Settings."
+        );
+      }
+      throw new PythonEngineHttpError(
+        `/issues/${issueNumber}/investigate`,
+        pyRes.status,
+        pyRes.error || `HTTP ${pyRes.status}`
+      );
+    }
   }
 
   const parsed = parseGitHubOwnerRepo(repoUrl);
@@ -659,12 +759,15 @@ export async function investigateIssue(
       { headers }
     );
     if (proxyRes.status === 403 || proxyRes.status === 429) {
-      throw new GitHubTriageRateLimitError(
+      const detail = await readErrorDetail(
+        proxyRes,
         "GitHub API rate limit exceeded while loading issue details. Add an optional GitHub PAT in Settings."
       );
+      throw new GitHubTriageRateLimitError(detail);
     }
     if (!proxyRes.ok) {
-      throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${proxyRes.status}).`);
+      const detail = await readErrorDetail(proxyRes, `HTTP ${proxyRes.status}`);
+      throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${proxyRes.status}): ${detail}`);
     }
     const payload = await proxyRes.json();
     rawIssue = payload?.issue ?? payload;
@@ -675,12 +778,15 @@ export async function investigateIssue(
       { headers }
     );
     if (issueRes.status === 403 || issueRes.status === 429) {
-      throw new GitHubTriageRateLimitError(
+      const detail = await readErrorDetail(
+        issueRes,
         "GitHub API rate limit exceeded while loading issue details. Add an optional GitHub PAT in Settings."
       );
+      throw new GitHubTriageRateLimitError(detail);
     }
     if (!issueRes.ok) {
-      throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${issueRes.status}).`);
+      const detail = await readErrorDetail(issueRes, `HTTP ${issueRes.status}`);
+      throw new Error(`Failed to fetch issue #${issueNumber} (HTTP ${issueRes.status}): ${detail}`);
     }
     rawIssue = await issueRes.json();
   }

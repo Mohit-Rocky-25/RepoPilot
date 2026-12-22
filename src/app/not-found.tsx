@@ -1,12 +1,11 @@
 import React from "react";
 import Link from "next/link";
-import { Compass, ArrowRight, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Compass, Home, FolderTree, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 
 export default function NotFound() {
   return (
-    <div className="min-h-[85vh] bg-theme-bg flex items-center justify-center p-6 text-theme-text">
+    <div className="min-h-[60vh] bg-theme-bg flex items-center justify-center p-6 text-theme-text">
       <Card className="max-w-lg w-full p-8 text-center space-y-6 bg-theme-surface border border-theme-border shadow-card">
         <div className="w-14 h-14 rounded-2xl bg-theme-blue-surface border border-theme-blue/30 flex items-center justify-center text-theme-blue mx-auto shadow-xs">
           <Compass className="w-7 h-7" />
@@ -24,27 +23,29 @@ export default function NotFound() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Link href="/" className="w-full sm:w-auto">
-            <Button
-              variant="primary"
-              size="md"
-              className="w-full"
-              icon={<ArrowRight className="w-4 h-4" />}
-            >
-              Return to Explorer
-            </Button>
+        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-2">
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-10 px-4 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-sm font-medium transition-colors"
+          >
+            <Home className="w-4 h-4" />
+            <span>Return Home</span>
           </Link>
 
-          <Link href="/explore?owner=vercel&repo=swr" className="w-full sm:w-auto">
-            <Button
-              variant="secondary"
-              size="md"
-              className="w-full"
-              icon={<Sparkles className="w-4 h-4 text-theme-blue" />}
-            >
-              Open Demo (vercel/swr)
-            </Button>
+          <Link
+            href="/explore"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-10 px-4 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border text-theme-text text-sm font-medium transition-colors"
+          >
+            <FolderTree className="w-4 h-4 text-theme-blue" />
+            <span>Open Explorer</span>
+          </Link>
+
+          <Link
+            href="/explore?owner=vercel&repo=swr"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-10 px-4 rounded-lg bg-theme-surface-alt hover:bg-theme-surface border border-theme-border text-theme-text text-sm font-medium transition-colors"
+          >
+            <Sparkles className="w-4 h-4 text-theme-blue" />
+            <span>Open Demo (vercel/swr)</span>
           </Link>
         </div>
       </Card>

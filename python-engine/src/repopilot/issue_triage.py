@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import time
@@ -32,7 +33,22 @@ _FILE_REF_RE = re.compile(
     r"\b(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\.(?:py|ts|tsx|js|jsx|go|rs|java)\b"
 )
 _PY_TRACE_LINE_RE = re.compile(r'File\s+"[^"]+",\s+line\s+\d+')
-_V8_TRACE_LINE_RE = re.compile(r"\bat\s+(?:[^\s(]+\s+\()?[^:()\s]+:\d+:\d+\)?")
+_V8_TRACE_LINE_RE = re.compile(r"\bat\s+(?:async\s+)?(?:[^\s(]+\s+\()?[^:()\s]+:\d+(?::\d+)?\)?")
+_GO_FRAME_LINE_RE = re.compile(r"\.go:\d+(?:\s+\+0x[0-9a-fA-F]+)?")
+_RUST_FRAME_LINE_RE = re.compile(r"\.rs:\d+(?::\d+)?")
+_JVM_FRAME_LINE_RE = re.compile(
+    r"^\s*at\s+[a-zA-Z0-9_$.]+\([a-zA-Z0-9_\-./\\]+\.(?:java|kt):\d+\)\s*$"
+)
+_DOTNET_FRAME_LINE_RE = re.compile(
+    r"^\s*at\s+[a-zA-Z0-9_$.<>]+\(?\)?\s+in\s+.+\.cs:line\s+\d+\s*$"
+)
+_TS_ERROR_LINE_RE = re.compile(
+    r"^[a-zA-Z0-9_./\\-]+\.tsx?\(\d+,\d+\):\s*error\s+TS\d+:", re.IGNORECASE
+)
+_ERROR_HEADER_RE = re.compile(
+    r'^(?:Uncaught\s+)?(?:Exception in thread "[^"]*"\s+)?'
+    r"(?:[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception)|AggregateError):"
+)
 
 _CRITICAL_KEYWORDS: tuple[str, ...] = (
     "crash",
@@ -107,9 +123,17 @@ def parse_owner_repo(repo_url_or_slug: str) -> tuple[str, str]:
     )
 
 
-def _build_headers(token: str | None = None, etag: str | None = None) -> dict[str, str]:
+def _resolve_token_scope(token: str | None) -> tuple[str | None, str]:
     raw_token = token if token is not None else os.environ.get("GITHUB_TOKEN")
     clean_token = raw_token.strip() if raw_token and raw_token.strip() else None
+    if not clean_token:
+        return None, "anon"
+    digest = hashlib.sha256(clean_token.encode("utf-8")).hexdigest()[:16]
+    return clean_token, f"tok:{digest}"
+
+
+def _build_headers(token: str | None = None, etag: str | None = None) -> dict[str, str]:
+    clean_token, _scope = _resolve_token_scope(token)
     headers: dict[str, str] = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "RepoPilot-IssueTriage/0.1",
@@ -166,22 +190,27 @@ def classify_difficulty(
 
 
 def extract_traceback_from_markdown(body: str) -> str | None:
-    """Extract Python or Node/V8 stack trace blocks from an issue body."""
+    """Extract Python, V8/TS, Go, Rust, Java/Kotlin, and C# stack trace blocks from markdown."""
     if not body or not body.strip():
         return None
 
     lines = body.splitlines()
     extracted: list[str] = []
     in_py_trace = False
+    in_go_panic = False
 
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("```"):
-            if in_py_trace and extracted:
+            if (in_py_trace or in_go_panic) and extracted:
                 break
             continue
 
-        if "Traceback (most recent call last):" in line:
+        if (
+            "Traceback (most recent call last):" in line
+            or "During handling of the above exception" in line
+            or "The above exception was the direct cause" in line
+        ):
             in_py_trace = True
             extracted.append(line)
             continue
@@ -203,7 +232,39 @@ def extract_traceback_from_markdown(body: str) -> str | None:
                 continue
             in_py_trace = False
 
-        if _V8_TRACE_LINE_RE.search(line):
+        # Go panic header and stack lines
+        if stripped.startswith("panic:") or stripped.startswith("goroutine "):
+            in_go_panic = True
+            extracted.append(line)
+            continue
+        if in_go_panic:
+            if _GO_FRAME_LINE_RE.search(line) or stripped.endswith(")"):
+                extracted.append(line)
+                continue
+            if not stripped:
+                in_go_panic = False
+
+        # Rust panic lines
+        if stripped.startswith("thread '") and "panicked at" in stripped:
+            extracted.append(line)
+            continue
+        if _RUST_FRAME_LINE_RE.search(line) and (
+            stripped.startswith("at ") or re.match(r"^\d+:", stripped)
+        ):
+            extracted.append(line)
+            continue
+
+        # Java/Kotlin and C#/.NET frames
+        if _JVM_FRAME_LINE_RE.match(line) or _DOTNET_FRAME_LINE_RE.match(line):
+            extracted.append(line)
+            continue
+
+        # Multi-language exception header + JS/TS V8 frames + TypeScript compiler errors
+        if (
+            _ERROR_HEADER_RE.match(stripped)
+            or _V8_TRACE_LINE_RE.search(line)
+            or _TS_ERROR_LINE_RE.match(stripped)
+        ):
             extracted.append(line)
 
     if not extracted:
@@ -264,46 +325,63 @@ async def fetch_triage_issues(
     repo_url: str,
     *,
     github_token: str | None = None,
+    force_refresh: bool = False,
     transport: httpx.AsyncBaseTransport | None = None,
     timeout: float = 15.0,
 ) -> list[IssueTriageItem]:
-    """Fetch and classify top 30 open issues in a single API call with ETag/TTL caching."""
+    """Fetch and classify up to 30 open non-PR issues with token-scoped ETag/TTL caching."""
     owner, repo = parse_owner_repo(repo_url)
-    cache_key = f"{owner.lower()}/{repo.lower()}"
+    clean_token, token_scope = _resolve_token_scope(github_token)
+    cache_key = f"{owner.lower()}/{repo.lower()}::{token_scope}"
     now = time.monotonic()
 
-    cached = _TRIAGE_CACHE.get(cache_key)
+    cached = None if force_refresh else _TRIAGE_CACHE.get(cache_key)
     cached_etag: str | None = None
     if cached is not None:
         ts, cached_etag, cached_items = cached
         if (now - ts) < _CACHE_TTL_SECONDS:
             return cached_items
 
-    url = validate_github_url(
-        f"{GITHUB_API_BASE}/repos/{owner}/{repo}/issues?state=open&per_page=30&sort=updated"
-    )
+    issues: list[IssueTriageItem] = []
+    new_etag: str | None = None
+    target_count = 30
+    max_pages = 3
+    per_page = 50
+
     async with httpx.AsyncClient(
         timeout=timeout,
         follow_redirects=False,
         transport=transport,
     ) as client:
-        resp = await client.get(url, headers=_build_headers(github_token, etag=cached_etag))
-        if resp.status_code == 304 and cached is not None:
-            _TRIAGE_CACHE[cache_key] = (now, cached_etag, cached[2])
-            return cached[2]
+        for page in range(1, max_pages + 1):
+            url = validate_github_url(
+                f"{GITHUB_API_BASE}/repos/{owner}/{repo}/issues"
+                f"?state=open&per_page={per_page}&page={page}&sort=updated"
+            )
+            page_etag = cached_etag if page == 1 else None
+            resp = await client.get(url, headers=_build_headers(clean_token, etag=page_etag))
+            if page == 1 and resp.status_code == 304 and cached is not None:
+                _TRIAGE_CACHE[cache_key] = (now, cached_etag, cached[2])
+                return cached[2]
 
-        _check_rate_limit_response(resp)
-        resp.raise_for_status()
-        raw_items = resp.json()
+            _check_rate_limit_response(resp)
+            resp.raise_for_status()
+            if page == 1:
+                new_etag = resp.headers.get("etag")
+            raw_items = resp.json()
+            if not isinstance(raw_items, list) or not raw_items:
+                break
 
-    issues: list[IssueTriageItem] = []
-    if isinstance(raw_items, list):
-        for item in raw_items:
-            if not isinstance(item, dict) or "pull_request" in item:
-                continue
-            issues.append(_build_issue_item(item))
+            for item in raw_items:
+                if not isinstance(item, dict) or "pull_request" in item:
+                    continue
+                issues.append(_build_issue_item(item))
+                if len(issues) >= target_count:
+                    break
 
-    new_etag = resp.headers.get("etag")
+            if len(issues) >= target_count or len(raw_items) < per_page:
+                break
+
     _TRIAGE_CACHE[cache_key] = (now, new_etag, issues)
     return issues
 
@@ -332,7 +410,7 @@ def _build_pr_draft_markdown(
             )
             lines.append(f"- `{frame.file_path}:{frame.crash_line}` inside `{sym_name}`")
     else:
-        lines.append("- Verified target modules via repository symbol index.")
+        lines.append("- No stack trace frames were mapped to local repository symbols.")
 
     if linked_prs:
         lines.extend(["", "### Prior PR Context"])
@@ -397,15 +475,25 @@ async def investigate_issue(
                     extracted_tb, summary.symbols, repo_root=root
                 )
 
-        # Fetch linked PRs lazily
+        # Fetch linked PRs lazily and filter strictly to PRs referencing #<issue_number>
         linked_prs: list[LinkedPRSummary] = []
+        issue_ref_re = re.compile(rf"(?:^|[^\w])#{issue_number}\b")
         pr_resp = await client.get(search_url, headers=_build_headers(github_token))
         if pr_resp.status_code == 200:
             pr_data = pr_resp.json()
             pr_items = pr_data.get("items", []) if isinstance(pr_data, dict) else []
-            for idx, pr_raw in enumerate(pr_items[:5]):
+            for pr_raw in pr_items[:10]:
                 if not isinstance(pr_raw, dict) or "number" not in pr_raw:
                     continue
+                pr_title = str(pr_raw.get("title", ""))
+                pr_body = str(pr_raw.get("body") or "")
+                # Ignore false-positive numeric matches (e.g. #12 matching #120 or years).
+                if (pr_body or "#" in pr_title) and not (
+                    issue_ref_re.search(pr_title) or issue_ref_re.search(pr_body)
+                ):
+                    continue
+                if len(linked_prs) >= 5:
+                    break
                 pr_num = int(pr_raw["number"])
                 pr_state = str(pr_raw.get("state", "open"))
                 pr_updated = str(pr_raw.get("updated_at", ""))
@@ -418,7 +506,7 @@ async def investigate_issue(
                 )
 
                 comments: list[ReviewCommentInsight] = []
-                if idx < 2:
+                if len(linked_prs) < 2:
                     comments_url = validate_github_url(
                         f"{GITHUB_API_BASE}/repos/{owner}/{repo}/pulls/{pr_num}/comments?per_page=10"
                     )
@@ -448,7 +536,7 @@ async def investigate_issue(
                 linked_prs.append(
                     LinkedPRSummary(
                         number=pr_num,
-                        title=str(pr_raw.get("title", "")),
+                        title=pr_title,
                         state=pr_state,
                         html_url=str(pr_raw.get("html_url", "")),
                         author=author,

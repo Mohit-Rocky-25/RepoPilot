@@ -1,5 +1,8 @@
+"use client";
+
 import React, { useState, useEffect, useRef } from "react";
 import { Copy, Check, ZoomIn, ZoomOut } from "lucide-react";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 export interface CodeViewerProps {
   code: string;
@@ -8,6 +11,7 @@ export interface CodeViewerProps {
   highlightLines?: [number, number];
   onLineClick?: (line: number) => void;
   maxHeight?: string;
+  autoScroll?: boolean;
 }
 
 const TOKEN_REGEX =
@@ -35,51 +39,44 @@ function renderHighlightedTokens(line: string): React.ReactNode {
     }
 
     if (match[1]) {
-      // Comment
       elements.push(
         <span key={`comm-${matchIndex}`} className="text-theme-code-comment italic">
           {matchText}
         </span>
       );
     } else if (match[2]) {
-      // String
       elements.push(
-        <span key={`str-${matchIndex}`} className="text-theme-green">
+        <span key={`str-${matchIndex}`} className="text-theme-code-string">
           {matchText}
         </span>
       );
     } else if (match[3]) {
-      // Keyword
       elements.push(
-        <span key={`kw-${matchIndex}`} className="text-theme-purple font-medium">
+        <span key={`kw-${matchIndex}`} className="text-theme-code-keyword font-medium">
           {matchText}
         </span>
       );
     } else if (match[4]) {
-      // Boolean / Null
       elements.push(
-        <span key={`bool-${matchIndex}`} className="text-theme-yellow font-medium">
+        <span key={`bool-${matchIndex}`} className="text-theme-code-number font-medium">
           {matchText}
         </span>
       );
     } else if (match[5]) {
-      // Number
       elements.push(
-        <span key={`num-${matchIndex}`} className="text-theme-yellow">
+        <span key={`num-${matchIndex}`} className="text-theme-code-number">
           {matchText}
         </span>
       );
     } else if (match[6]) {
-      // Type / Class
       elements.push(
-        <span key={`type-${matchIndex}`} className="text-theme-blue font-medium">
+        <span key={`type-${matchIndex}`} className="text-theme-code-type font-medium">
           {matchText}
         </span>
       );
     } else if (match[7]) {
-      // Function call
       elements.push(
-        <span key={`fn-${matchIndex}`} className="text-theme-blue">
+        <span key={`fn-${matchIndex}`} className="text-theme-code-fn">
           {matchText}
         </span>
       );
@@ -112,18 +109,22 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
   language,
   highlightLines,
   onLineClick,
-  maxHeight = "500px"
+  maxHeight = "500px",
+  autoScroll = true
 }) => {
   const [copied, setCopied] = useState(false);
-  const [fontSizeIndex, setFontSizeIndex] = useState(1); // Default to 12px (text-xs)
+  const [fontSizeIndex, setFontSizeIndex] = useState(1);
   const [flashHighlight, setFlashHighlight] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const lines = code ? code.split("\n") : [];
+  const fillContainer = maxHeight === "100%";
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    const ok = await copyTextToClipboard(code);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   const isHighlighted = (lineNum: number) => {
@@ -131,85 +132,83 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
     return lineNum >= highlightLines[0] && lineNum <= highlightLines[1];
   };
 
-  // Scroll citation jumps smoothly into view and flash highlight
   useEffect(() => {
-    if (!highlightLines || !highlightLines[0]) return;
+    if (!autoScroll || !highlightLines || !highlightLines[0]) return;
     const targetLine = highlightLines[0];
-    const el = document.getElementById(`L${targetLine}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const rowEl = containerRef.current?.querySelector<HTMLElement>(
+      `[data-code-line="${targetLine}"]`
+    );
+    if (rowEl && typeof rowEl.scrollIntoView === "function") {
+      rowEl.scrollIntoView({ behavior: "smooth", block: "center" });
       setFlashHighlight(true);
-      const timer = setTimeout(() => setFlashHighlight(false), 1800);
-      return () => clearTimeout(timer);
+      const timer = window.setTimeout(() => setFlashHighlight(false), 1800);
+      return () => window.clearTimeout(timer);
     }
-  }, [highlightLines, code]);
-
-  const decreaseFontSize = () => {
-    setFontSizeIndex((prev) => Math.max(0, prev - 1));
-  };
-
-  const increaseFontSize = () => {
-    setFontSizeIndex((prev) => Math.min(FONT_SIZES.length - 1, prev + 1));
-  };
+  }, [autoScroll, highlightLines, code]);
 
   const currentFont = FONT_SIZES[fontSizeIndex];
 
   return (
-    <div className="w-full bg-theme-code-bg border border-theme-border rounded-xl overflow-hidden font-mono shadow-md">
-      {/* File header bar */}
-      <div className="flex flex-wrap items-center justify-between px-3 sm:px-4 py-2 bg-theme-surface-alt border-b border-theme-border text-theme-text-muted gap-2">
-        <div className="flex items-center gap-2 sm:gap-2.5 truncate">
-          <span className="font-medium text-theme-text truncate text-xs">
+    <div
+      className={`w-full bg-theme-code-bg border border-theme-code-border rounded-lg overflow-hidden font-mono shadow-sm ${
+        fillContainer ? "h-full flex flex-col" : ""
+      }`}
+    >
+      {/* Matching dark header bar */}
+      <div className="flex flex-wrap items-center justify-between px-3 sm:px-4 py-2 bg-theme-code-header-bg border-b border-theme-code-border text-theme-code-muted gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 truncate">
+          <span className="font-medium text-theme-code-text truncate text-xs">
             {filePath || "Code Snippet"}
           </span>
           {language && (
-            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-[4px] bg-theme-surface border border-theme-border text-theme-text-muted">
+            <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-theme-code-bg border border-theme-code-border text-theme-code-muted shrink-0">
               {language}
             </span>
           )}
-          <span className="text-theme-text-muted text-[11px] hidden sm:inline">
+          <span className="text-theme-code-muted text-[11px] hidden sm:inline shrink-0 tabular-nums">
             {lines.length} lines
           </span>
         </div>
 
-        {/* Action controls: Font Size Zoom + Copy */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Adjustable Font Size Control */}
-          <div className="flex items-center gap-1 bg-theme-surface border border-theme-border rounded-md px-1.5 py-0.5 text-xs">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 bg-theme-code-bg border border-theme-code-border rounded-md px-1 py-0.5 text-xs">
             <button
               type="button"
-              onClick={decreaseFontSize}
+              onClick={() => setFontSizeIndex((prev) => Math.max(0, prev - 1))}
               disabled={fontSizeIndex === 0}
               aria-label="Decrease font size"
               title="Decrease font size"
-              className="flex items-center justify-center w-6 h-6 rounded text-theme-text-muted hover:text-theme-text disabled:opacity-30 cursor-pointer"
+              className="flex items-center justify-center min-w-[34px] min-h-[34px] sm:min-w-[28px] sm:min-h-[28px] rounded text-theme-code-muted hover:text-theme-code-text disabled:opacity-35 cursor-pointer"
             >
               <ZoomOut className="w-3 h-3" />
             </button>
-            <span className="text-[10px] text-theme-text-muted select-none w-7 text-center">
+            <span className="text-[10px] text-theme-code-muted select-none w-7 text-center tabular-nums">
               {currentFont.label}
             </span>
             <button
               type="button"
-              onClick={increaseFontSize}
+              onClick={() =>
+                setFontSizeIndex((prev) => Math.min(FONT_SIZES.length - 1, prev + 1))
+              }
               disabled={fontSizeIndex === FONT_SIZES.length - 1}
               aria-label="Increase font size"
               title="Increase font size"
-              className="flex items-center justify-center w-6 h-6 rounded text-theme-text-muted hover:text-theme-text disabled:opacity-30 cursor-pointer"
+              className="flex items-center justify-center min-w-[34px] min-h-[34px] sm:min-w-[28px] sm:min-h-[28px] rounded text-theme-code-muted hover:text-theme-code-text disabled:opacity-35 cursor-pointer"
             >
               <ZoomIn className="w-3 h-3" />
             </button>
           </div>
 
           <button
+            type="button"
             onClick={handleCopy}
-            className="flex items-center gap-1.5 text-[11px] text-theme-text-muted hover:text-theme-text px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-md hover:bg-theme-surface transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-[11px] text-theme-code-muted hover:text-theme-code-text px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded-md hover:bg-theme-code-bg transition-colors cursor-pointer"
             title="Copy code"
           >
             {copied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-theme-green" />
-                <span className="text-theme-green font-medium">Copied</span>
+                <Check className="w-3.5 h-3.5 text-theme-code-string" />
+                <span className="text-theme-code-string font-medium">Copied</span>
               </>
             ) : (
               <>
@@ -221,11 +220,16 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
         </div>
       </div>
 
-      {/* Code viewport with sticky line numbers and horizontal scrolling */}
+      {/* Code viewport with sticky line numbers */}
       <div
         ref={containerRef}
-        className="overflow-x-auto overflow-y-auto divide-y divide-transparent select-text code-scroll-container"
-        style={{ maxHeight }}
+        role="region"
+        aria-label={filePath ? `Code viewer for ${filePath}` : "Code viewer"}
+        tabIndex={0}
+        className={`overflow-x-auto overflow-y-auto select-text code-scroll-container focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-code-fn ${
+          fillContainer ? "flex-1 min-h-0" : ""
+        }`}
+        style={fillContainer ? undefined : { maxHeight }}
       >
         <table className="w-full border-collapse min-w-max">
           <tbody>
@@ -236,22 +240,23 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                 <tr
                   key={lineNum}
                   id={`L${lineNum}`}
+                  data-code-line={lineNum}
                   onClick={() => onLineClick?.(lineNum)}
                   className={`group transition-colors ${
+                    onLineClick ? "cursor-pointer" : ""
+                  } ${
                     highlighted
                       ? flashHighlight
-                        ? "bg-theme-blue/30 border-l-3 border-theme-blue"
-                        : "bg-theme-blue/15 border-l-2 border-theme-blue"
-                      : "hover:bg-theme-surface-alt/40 border-l-2 border-transparent"
+                        ? "bg-theme-code-fn/25 border-l-2 border-theme-code-fn"
+                        : "bg-theme-code-fn/15 border-l-2 border-theme-code-fn"
+                      : "hover:bg-white/5 border-l-2 border-transparent"
                   }`}
                 >
-                  {/* Sticky Line Number Column */}
                   <td
-                    className={`sticky left-0 bg-theme-code-bg z-10 w-12 py-0.5 pr-3 pl-3 text-right select-none text-theme-text-muted group-hover:text-theme-text ${currentFont.lineNumClass} align-top font-mono border-r border-theme-border/20`}
+                    className={`sticky left-0 bg-theme-code-bg z-10 w-12 py-0.5 pr-3 pl-3 text-right select-none text-theme-code-muted group-hover:text-theme-code-text ${currentFont.lineNumClass} align-top font-mono border-r border-theme-code-border tabular-nums`}
                   >
                     {lineNum}
                   </td>
-                  {/* Code Line Content with horizontal scroll safety */}
                   <td
                     className={`py-0.5 pr-4 pl-3 whitespace-pre font-mono leading-relaxed ${currentFont.codeClass}`}
                   >

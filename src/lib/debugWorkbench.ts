@@ -63,6 +63,14 @@ export interface SampleTracePreset {
 }
 
 const DEBUG_CASES_STORAGE_KEY = "REPOPILOT_DEBUG_CASES_V1";
+const MAX_CASES_PER_REPO = 40;
+
+/**
+ * Generates a repo-scoped query case ID so cases never collide across repositories.
+ */
+export function buildQueryCaseId(repoKey: string, filePath: string, startLine: number): string {
+  return `query-${repoKey}-${filePath}-${startLine}`;
+}
 
 const SYMPTOM_SYNONYMS: Record<string, string[]> = {
   crash: ["throw", "error", "exception", "panic", "unwrap", "fatal"],
@@ -103,8 +111,42 @@ const STOP_WORDS = new Set([
   "issue",
   "fix",
   "line",
-  "file"
+  "file",
+  "id",
+  "if",
+  "in",
+  "to",
+  "of",
+  "on",
+  "at",
+  "by",
+  "is",
+  "it",
+  "as",
+  "or",
+  "an",
+  "be",
+  "do",
+  "no",
+  "so",
+  "up",
+  "we",
+  "me",
+  "my",
+  "us"
 ]);
+
+function escapeRegexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildTokenMatcher(token: string): (text: string) => boolean {
+  if (token.length <= 3) {
+    const pattern = new RegExp(`\\b${escapeRegexLiteral(token)}\\b`);
+    return (text: string) => pattern.test(text);
+  }
+  return (text: string) => text.includes(token);
+}
 
 export function loadDebugCases(repoKey?: string): DebugCaseItem[] {
   if (typeof window === "undefined") return [];
@@ -129,28 +171,42 @@ export function loadDebugCases(repoKey?: string): DebugCaseItem[] {
 
 export function saveDebugCase(nextCase: DebugCaseItem): DebugCaseItem[] {
   if (typeof window === "undefined") return [nextCase];
+  const existing = loadDebugCases();
   try {
-    const existing = loadDebugCases();
-    const idx = existing.findIndex((c) => c.id === nextCase.id);
-    const updated =
+    const idx = existing.findIndex(
+      (c) => c.id === nextCase.id && c.repoKey === nextCase.repoKey
+    );
+    const merged =
       idx >= 0
         ? existing.map((c, i) => (i === idx ? nextCase : c))
-        : [nextCase, ...existing].slice(0, 40);
+        : [nextCase, ...existing];
+
+    // Cap stored cases per-repo so activity in one repo never evicts another repo's cases.
+    let targetRepoCount = 0;
+    const updated = merged.filter((item) => {
+      if (item.repoKey !== nextCase.repoKey) return true;
+      targetRepoCount += 1;
+      return targetRepoCount <= MAX_CASES_PER_REPO;
+    });
+
     sessionStorage.setItem(DEBUG_CASES_STORAGE_KEY, JSON.stringify(updated));
     return updated;
   } catch {
-    return [nextCase];
+    return existing;
   }
 }
 
-export function removeDebugCase(caseId: string): DebugCaseItem[] {
+export function removeDebugCase(caseId: string, repoKey?: string): DebugCaseItem[] {
   if (typeof window === "undefined") return [];
+  const existing = loadDebugCases();
   try {
-    const updated = loadDebugCases().filter((c) => c.id !== caseId);
+    const updated = existing.filter(
+      (c) => !(c.id === caseId && (repoKey === undefined || c.repoKey === repoKey))
+    );
     sessionStorage.setItem(DEBUG_CASES_STORAGE_KEY, JSON.stringify(updated));
     return updated;
   } catch {
-    return [];
+    return existing;
   }
 }
 
@@ -238,23 +294,13 @@ export function mapFramesAgainstInMemoryFiles(
     const content = contentByPath.get(frame.filePath) || "";
     const win = getCodeWindow(content, frame.lineNumber, 3);
     const snippet = win.lines.map((l) => `${l.number}: ${l.text}`).join("\n");
+    // Honestly report null when source content or exact enclosing AST bounds are unavailable
+    // rather than fabricating line ± 5 ranges.
     return {
       file_path: frame.filePath,
       crash_line: frame.lineNumber,
       function_name: frame.functionName || "unknown",
-      enclosing_symbol: frame.functionName
-        ? {
-            name: frame.functionName,
-            qualified_name: frame.functionName,
-            kind: "function",
-            language: frame.filePath.split(".").pop() || "text",
-            file_path: frame.filePath,
-            start_line: Math.max(1, frame.lineNumber - 5),
-            end_line: frame.lineNumber + 5,
-            signature: win.lines.find((l) => l.isTarget)?.text.trim() || frame.functionName,
-            calls: []
-          }
-        : null,
+      enclosing_symbol: null,
       source_snippet: snippet
     };
   });
@@ -289,6 +335,10 @@ export function resolveBugQuery(
       for (const s of syns) expanded.add(s);
     }
   }
+  const tokenMatchers = tokens.map((tok) => ({ tok, match: buildTokenMatcher(tok) }));
+  const synonymMatchers = Array.from(expanded)
+    .filter((syn) => !tokens.includes(syn))
+    .map((syn) => ({ syn, match: buildTokenMatcher(syn) }));
 
   const hits: BugQueryHit[] = [];
 
@@ -305,8 +355,8 @@ export function resolveBugQuery(
     let bestLineIdx = -1;
     let bestLineScore = 0;
 
-    for (const tok of tokens) {
-      if (lowerPath.includes(tok)) {
+    for (const { tok, match } of tokenMatchers) {
+      if (match(lowerPath)) {
         fileScore += isDocFile ? 2 : 8;
         matchedTerms.add(tok);
       }
@@ -339,16 +389,16 @@ export function resolveBugQuery(
       const lowerLine = lines[i].toLowerCase();
       let lineScore = 0;
 
-      for (const tok of tokens) {
-        if (lowerLine.includes(tok)) {
+      for (const { tok, match } of tokenMatchers) {
+        if (match(lowerLine)) {
           lineScore += 4;
           matchedTerms.add(tok);
         }
       }
 
       if (lineScore === 0) {
-        for (const syn of expanded) {
-          if (!tokens.includes(syn) && lowerLine.includes(syn)) {
+        for (const { syn, match } of synonymMatchers) {
+          if (match(lowerLine)) {
             lineScore += 1.5;
             matchedTerms.add(syn);
           }

@@ -32,7 +32,10 @@ def _is_docstring_stmt(stmt: cst.BaseStatement) -> bool:
 
 
 class _FunctionPatchTransformer(cst.CSTTransformer):
-    """Replaces a target function's body or prepends a guard clause while preserving docstrings."""
+    """Replaces a target function's body or prepends a guard clause while preserving docstrings.
+
+    Supports both qualified targets (e.g. "ClassName.method") and unambiguous unqualified names.
+    """
 
     def __init__(
         self,
@@ -41,18 +44,39 @@ class _FunctionPatchTransformer(cst.CSTTransformer):
         *,
         mode: str = "replace",
     ) -> None:
-        self.target_func = target_func
+        self.target_func = target_func.strip()
+        self.is_qualified = "." in self.target_func
         self.new_statements = new_statements
         self.mode = mode
+        self._class_stack: list[str] = []
         self.matched = False
+        self.matched_targets: list[str] = []
+
+    def visit_ClassDef(self, node: cst.ClassDef) -> bool:  # noqa: N802
+        self._class_stack.append(node.name.value)
+        return True
+
+    def leave_ClassDef(  # noqa: N802
+        self, _original_node: cst.ClassDef, updated_node: cst.ClassDef
+    ) -> cst.ClassDef:
+        if self._class_stack:
+            self._class_stack.pop()
+        return updated_node
 
     def leave_FunctionDef(  # noqa: N802
         self, original_node: cst.FunctionDef, updated_node: cst.FunctionDef
     ) -> cst.FunctionDef:
-        if original_node.name.value != self.target_func:
+        qualified_name = ".".join([*self._class_stack, original_node.name.value])
+        is_match = (
+            qualified_name == self.target_func
+            if self.is_qualified
+            else original_node.name.value == self.target_func
+        )
+        if not is_match:
             return updated_node
 
         self.matched = True
+        self.matched_targets.append(qualified_name)
         body = updated_node.body
         existing_stmts: list[cst.BaseStatement]
         if isinstance(body, cst.IndentedBlock):
@@ -109,6 +133,18 @@ def patch_function_source(
             unified_diff="",
             syntax_valid=False,
             error=f"Function '{target_func}' not found in '{file_path}'.",
+        )
+
+    if not transformer.is_qualified and len(transformer.matched_targets) > 1:
+        candidates = ", ".join(transformer.matched_targets)
+        return PatchResult(
+            file_path=file_path,
+            unified_diff="",
+            syntax_valid=False,
+            error=(
+                f"Ambiguous target '{target_func}' matched multiple definitions "
+                f"({candidates}). Pass a qualified name such as Class.method."
+            ),
         )
 
     modified_source = modified_module.code

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Sparkles,
   Laptop,
@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import type { AssistantLearningMode } from "@repopilot/ai";
 import type { OllamaDiagnosticResult } from "@/lib/ollamaDiagnostics";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 export type AssistantEngineMode = "hosted" | "ollama" | "openai-compatible" | "offline";
 
@@ -135,7 +136,17 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
   const [byoModelInput, setByoModelInput] = useState("llama-3.3-70b-versatile");
   const [savingByo, setSavingByo] = useState(false);
   const [byoError, setByoError] = useState<string | null>(null);
-  const [copiedCors, setCopiedCors] = useState(false);
+  const [copiedCors, setCopiedCors] = useState<"ps" | "unix" | null>(null);
+
+  // Hydrate saved BYO base URL and model from sessionStorage when opening drawer
+  useEffect(() => {
+    try {
+      const savedBase = sessionStorage.getItem("REPOPILOT_BYO_AI_BASE_URL");
+      const savedModel = sessionStorage.getItem("REPOPILOT_BYO_AI_MODEL");
+      if (savedBase) setByoBaseUrl(savedBase);
+      if (savedModel) setByoModelInput(savedModel);
+    } catch {}
+  }, [configOpen]);
 
   const handleSaveByo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,6 +196,7 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
           {/* Hosted Free AI */}
           <button
             type="button"
+            aria-pressed={engineMode === "hosted"}
             onClick={() => onSelectEngineMode("hosted")}
             className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
               engineMode === "hosted"
@@ -211,6 +223,7 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
           {/* Local Ollama (Browser-Direct) */}
           <button
             type="button"
+            aria-pressed={engineMode === "ollama"}
             onClick={() => {
               onSelectEngineMode("ollama");
               if (!ollamaDiag) onProbeOllama();
@@ -253,6 +266,7 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
           {/* BYO API Key */}
           <button
             type="button"
+            aria-pressed={engineMode === "openai-compatible"}
             onClick={() => {
               onSelectEngineMode("openai-compatible");
               if (!byoConfigured) setConfigOpen(true);
@@ -280,6 +294,7 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
           {/* Offline Grounded Engine */}
           <button
             type="button"
+            aria-pressed={engineMode === "offline"}
             onClick={() => onSelectEngineMode("offline")}
             className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
               engineMode === "offline"
@@ -324,64 +339,112 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
                 </Button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <Input
-                  type="text"
-                  value={ollamaUrl}
-                  onChange={(e) => onChangeOllamaUrl(e.target.value)}
-                  placeholder="http://localhost:11434"
-                />
-                {ollamaDiag?.models && ollamaDiag.models.length > 0 ? (
-                  <select
-                    value={ollamaModel}
-                    onChange={(e) => onChangeOllamaModel(e.target.value)}
-                    className="px-3 py-2 rounded-lg bg-theme-surface border border-theme-border text-theme-text text-xs font-mono"
-                  >
-                    {ollamaDiag.models.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
+                <div>
+                  <label htmlFor="pw-ollama-url" className="block text-[10px] text-theme-text-muted mb-1">
+                    Ollama URL
+                  </label>
                   <Input
+                    id="pw-ollama-url"
                     type="text"
-                    value={ollamaModel}
-                    onChange={(e) => onChangeOllamaModel(e.target.value)}
-                    placeholder="qwen2.5-coder:7b"
+                    value={ollamaUrl}
+                    onChange={(e) => onChangeOllamaUrl(e.target.value)}
+                    placeholder="http://localhost:11434"
                   />
-                )}
+                </div>
+                <div>
+                  <label htmlFor="pw-ollama-model" className="block text-[10px] text-theme-text-muted mb-1">
+                    Ollama Model
+                  </label>
+                  {ollamaDiag?.models && ollamaDiag.models.length > 0 ? (
+                    <select
+                      id="pw-ollama-model"
+                      value={ollamaModel}
+                      onChange={(e) => onChangeOllamaModel(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-theme-surface border border-theme-border text-theme-text text-xs font-mono"
+                    >
+                      {ollamaDiag.models.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <Input
+                      id="pw-ollama-model"
+                      type="text"
+                      value={ollamaModel}
+                      onChange={(e) => onChangeOllamaModel(e.target.value)}
+                      placeholder="qwen2.5-coder:7b"
+                    />
+                  )}
+                </div>
               </div>
               {ollamaDiag && (
-                <div className="p-2.5 rounded-lg bg-theme-surface border border-theme-border space-y-1.5">
+                <div className="p-2.5 rounded-lg bg-theme-surface border border-theme-border space-y-2">
                   <div className="flex items-center gap-1.5 font-semibold text-theme-text">
                     {ollamaDiag.status === "connected" ? (
-                      <CheckCircle className="w-4 h-4 text-theme-green" />
+                      <CheckCircle className="w-4 h-4 text-theme-green shrink-0" />
                     ) : (
-                      <AlertCircle className="w-4 h-4 text-theme-warning-text" />
+                      <AlertCircle className="w-4 h-4 text-theme-warning-text shrink-0" />
                     )}
                     <span>{ollamaDiag.message}</span>
                   </div>
                   {ollamaDiag.corsCommands && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <code className="text-[11px] text-theme-blue break-all">
-                        {ollamaDiag.corsCommands.powershell}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(ollamaDiag.corsCommands!.powershell);
-                          setCopiedCors(true);
-                          setTimeout(() => setCopiedCors(false), 1800);
-                        }}
-                        className="inline-flex items-center gap-1 text-theme-blue hover:underline cursor-pointer shrink-0"
-                      >
-                        {copiedCors ? (
-                          <Check className="w-3 h-3 text-theme-green" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        <span>{copiedCors ? "Copied!" : "Copy PowerShell"}</span>
-                      </button>
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10px] text-theme-text-muted block">PowerShell (Windows):</span>
+                          <code className="text-[11px] text-theme-blue-text break-all">
+                            {ollamaDiag.corsCommands.powershell}
+                          </code>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void copyTextToClipboard(ollamaDiag.corsCommands!.powershell).then((ok) => {
+                              if (ok) {
+                                setCopiedCors("ps");
+                                setTimeout(() => setCopiedCors(null), 1800);
+                              }
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 text-theme-blue-text hover:underline cursor-pointer shrink-0"
+                        >
+                          {copiedCors === "ps" ? (
+                            <Check className="w-3 h-3 text-theme-green" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedCors === "ps" ? "Copied!" : "Copy"}</span>
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-theme-border pt-1.5">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10px] text-theme-text-muted block">Bash / Zsh (macOS / Linux):</span>
+                          <code className="text-[11px] text-theme-blue-text break-all">
+                            {ollamaDiag.corsCommands.unix}
+                          </code>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void copyTextToClipboard(ollamaDiag.corsCommands!.unix).then((ok) => {
+                              if (ok) {
+                                setCopiedCors("unix");
+                                setTimeout(() => setCopiedCors(null), 1800);
+                              }
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 text-theme-blue-text hover:underline cursor-pointer shrink-0"
+                        >
+                          {copiedCors === "unix" ? (
+                            <Check className="w-3 h-3 text-theme-green" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedCors === "unix" ? "Copied!" : "Copy"}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -421,26 +484,44 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
                 ))}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <Input
-                  type="text"
-                  value={byoBaseUrl}
-                  onChange={(e) => setByoBaseUrl(e.target.value)}
-                  placeholder="https://api.groq.com/openai/v1"
-                />
-                <Input
-                  type="text"
-                  value={byoModelInput}
-                  onChange={(e) => setByoModelInput(e.target.value)}
-                  placeholder="Model ID"
-                />
-                <Input
-                  type="password"
-                  value={byoKeyInput}
-                  onChange={(e) => setByoKeyInput(e.target.value)}
-                  placeholder="Paste API key..."
-                />
+                <div>
+                  <label htmlFor="pw-byo-base-url" className="block text-[10px] text-theme-text-muted mb-1">
+                    Base URL
+                  </label>
+                  <Input
+                    id="pw-byo-base-url"
+                    type="text"
+                    value={byoBaseUrl}
+                    onChange={(e) => setByoBaseUrl(e.target.value)}
+                    placeholder="https://api.groq.com/openai/v1"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pw-byo-model" className="block text-[10px] text-theme-text-muted mb-1">
+                    Model ID
+                  </label>
+                  <Input
+                    id="pw-byo-model"
+                    type="text"
+                    value={byoModelInput}
+                    onChange={(e) => setByoModelInput(e.target.value)}
+                    placeholder="Model ID"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pw-byo-key" className="block text-[10px] text-theme-text-muted mb-1">
+                    API Key
+                  </label>
+                  <Input
+                    id="pw-byo-key"
+                    type="password"
+                    value={byoKeyInput}
+                    onChange={(e) => setByoKeyInput(e.target.value)}
+                    placeholder="Paste API key..."
+                  />
+                </div>
               </div>
-              {byoError && <p className="text-[11px] text-theme-danger">{byoError}</p>}
+              {byoError && <p role="alert" className="text-[11px] text-theme-danger-text">{byoError}</p>}
               <div className="flex justify-end">
                 <Button type="submit" variant="primary" size="sm" isLoading={savingByo}>
                   Verify & Activate Key
@@ -484,6 +565,7 @@ export const ProviderWorkbench: React.FC<ProviderWorkbenchProps> = ({
               <button
                 key={m.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onSelectLearningMode(m.id)}
                 title={m.hint}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono transition-all cursor-pointer ${

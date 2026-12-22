@@ -6,11 +6,19 @@ import {
   redactSecret,
   CodebaseKnowledgeBase,
   type AssistantLearningMode,
-  type ConversationTurn
+  type ConversationTurn,
+  type ContextChunk
 } from "@repopilot/ai";
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
+import { extractSymbolsHeuristic } from "@repopilot/indexer";
+import { SearchEngine } from "@repopilot/search";
 import { generateMermaidDiagram } from "@/lib/mermaidGenerator";
-import { retrieveGroundedCodeContext } from "@/lib/codeContextRetriever";
+import {
+  retrieveGroundedCodeContext,
+  extractBestCodeWindow,
+  extractQueryTerms,
+  type CodeHit
+} from "@/lib/codeContextRetriever";
 import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 import {
   validateGitHubOwner,
@@ -20,12 +28,220 @@ import {
   validateAiEndpoint,
   sanitizeErrorMessage
 } from "@/lib/security";
-import { enforceRateLimit, checkPayloadSize } from "@/lib/rateLimiter";
-import type { SourceReference, IndexedSymbol } from "@repopilot/core";
+import { enforceRateLimit, readJsonWithSizeLimit } from "@/lib/rateLimiter";
+import type { RepositoryFile, SourceReference, IndexedSymbol } from "@repopilot/core";
+
+const MAX_ASK_PAYLOAD_BYTES = 262144; // 256 KB (closes chunked bypass & accommodates local snippets)
+const MAX_CONTEXT_TREE_PATHS = 10000;
+
+interface LocalContextFile {
+  path: string;
+  content?: string;
+  language?: string;
+  size?: number;
+  lineCount?: number;
+}
+
+interface LocalContextPayload {
+  repoKey?: string;
+  files?: LocalContextFile[];
+  symbols?: IndexedSymbol[];
+}
+
+function trimConversationHistory(history: unknown): ConversationTurn[] | undefined {
+  if (!Array.isArray(history)) return undefined;
+  const trimmed: ConversationTurn[] = [];
+  for (const turn of history.slice(-10)) {
+    if (!turn || typeof turn !== "object") continue;
+    const role = (turn as any).role;
+    const content = (turn as any).content;
+    if ((role === "user" || role === "assistant") && typeof content === "string") {
+      trimmed.push({ role, content: content.slice(0, 1200) });
+    }
+  }
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function trimClientSymbols(symbols: unknown): IndexedSymbol[] {
+  if (!Array.isArray(symbols)) return [];
+  const bounded: IndexedSymbol[] = [];
+  for (const sym of symbols.slice(0, 500)) {
+    if (!sym || typeof sym !== "object") continue;
+    const fp = (sym as any).filePath;
+    const name = (sym as any).name;
+    if (typeof fp !== "string" || !validateFilePath(fp) || typeof name !== "string") continue;
+    bounded.push({
+      ...(sym as IndexedSymbol),
+      filePath: fp,
+      name: name.slice(0, 160),
+      signature: typeof (sym as any).signature === "string"
+        ? (sym as any).signature.slice(0, 240)
+        : undefined
+    });
+  }
+  return bounded;
+}
+
+function retrieveLocalGroundedContext(params: {
+  question: string;
+  repoKey: string;
+  sha: string;
+  targetFilePath?: string;
+  tokenBudget: number;
+  localFiles: LocalContextFile[];
+  clientSymbols: IndexedSymbol[];
+  manifestContent?: string;
+}) {
+  const { question, repoKey, sha, targetFilePath, tokenBudget, localFiles, clientSymbols, manifestContent } = params;
+  const tree: RepositoryFile[] = [];
+  const fileContentsMap = new Map<string, string>();
+  const fileByPath = new Map<string, RepositoryFile>();
+
+  for (const f of localFiles.slice(0, 2000)) {
+    if (!f || typeof f.path !== "string" || !validateFilePath(f.path)) continue;
+    const content = typeof f.content === "string" ? f.content.slice(0, 102400) : undefined;
+    const repoFile: RepositoryFile = {
+      path: f.path,
+      size: typeof f.size === "number" ? f.size : content ? content.length : 0,
+      type: "blob",
+      isBinary: false,
+      language: f.language,
+      sha,
+      lineCount: typeof f.lineCount === "number" ? f.lineCount : content ? content.split("\n").length : undefined
+    };
+    tree.push(repoFile);
+    fileByPath.set(repoFile.path, repoFile);
+    if (content !== undefined) {
+      fileContentsMap.set(repoFile.path, content);
+    }
+  }
+
+  const queryTerms = extractQueryTerms(question);
+  const analysis = CodebaseKnowledgeBase.analyzeQuery(question, tree, manifestContent);
+  const hydratedSymbols: IndexedSymbol[] = [...clientSymbols];
+  const filesWithClientSymbols = new Set(clientSymbols.map((s) => s.filePath));
+
+  for (const [filePath, content] of fileContentsMap.entries()) {
+    if (!filesWithClientSymbols.has(filePath)) {
+      const meta = fileByPath.get(filePath);
+      hydratedSymbols.push(...extractSymbolsHeuristic(filePath, content, meta?.language));
+    }
+  }
+
+  const engine = new SearchEngine({
+    files: tree,
+    symbols: hydratedSymbols,
+    fileContents: fileContentsMap
+  });
+  const retrieval = engine.retrieveContext({
+    query: question,
+    targetFilePath,
+    maxTokens: tokenBudget
+  });
+  const symbolMatches = queryTerms.length > 0
+    ? engine.search({ query: question, type: "symbol", limit: 10 })
+    : [];
+  const textMatches = queryTerms.length > 0
+    ? engine.search({ query: question, type: "text", limit: 15 })
+    : [];
+
+  const mergedScoreByFile = new Map<string, number>();
+  const codeHits: CodeHit[] = [];
+  for (const r of retrieval.rankedFiles) {
+    mergedScoreByFile.set(r.filePath, (mergedScoreByFile.get(r.filePath) || 0) + r.score);
+  }
+  for (const sm of symbolMatches) {
+    mergedScoreByFile.set(sm.filePath, (mergedScoreByFile.get(sm.filePath) || 0) + sm.score);
+  }
+  for (const tm of textMatches) {
+    mergedScoreByFile.set(tm.filePath, (mergedScoreByFile.get(tm.filePath) || 0) + tm.score);
+    codeHits.push({
+      filePath: tm.filePath,
+      lineNumber: tm.lineNumber,
+      preview: tm.previewText,
+      score: tm.score
+    });
+  }
+  if (targetFilePath && fileContentsMap.has(targetFilePath)) {
+    mergedScoreByFile.set(targetFilePath, (mergedScoreByFile.get(targetFilePath) || 0) + 100);
+  }
+  if (analysis.intent !== "general") {
+    for (const af of analysis.relevantFiles) {
+      mergedScoreByFile.set(af, (mergedScoreByFile.get(af) || 0) + 45);
+    }
+  }
+
+  const orderedFiles = Array.from(mergedScoreByFile.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([fp]) => fp);
+  const finalCandidatePaths =
+    orderedFiles.length > 0
+      ? orderedFiles
+      : analysis.intent === "architecture"
+      ? Array.from(fileContentsMap.keys())
+      : [];
+
+  const symbolsByFile = new Map<string, IndexedSymbol[]>();
+  for (const sym of hydratedSymbols) {
+    const arr = symbolsByFile.get(sym.filePath) || [];
+    arr.push(sym);
+    symbolsByFile.set(sym.filePath, arr);
+  }
+
+  const rawChunks: ContextChunk[] = [];
+  for (const filePath of finalCandidatePaths.slice(0, 12)) {
+    const content = fileContentsMap.get(filePath);
+    if (!content) continue;
+    rawChunks.push(extractBestCodeWindow(filePath, content, queryTerms, symbolsByFile.get(filePath) || [], 62));
+  }
+
+  const budgetResult = PromptBuilder.enforceBudget(rawChunks, tokenBudget);
+  const chunks = budgetResult.includedChunks;
+  const citations: SourceReference[] = chunks.map((c) => ({
+    repoKey,
+    commitSha: sha,
+    filePath: c.filePath,
+    startLine: c.startLine,
+    endLine: c.endLine,
+    codeSnippet: c.content.slice(0, 320)
+  }));
+  const matchedSymbols = hydratedSymbols
+    .filter((s) => {
+      if (queryTerms.length === 0) return fileContentsMap.has(s.filePath);
+      const lower = s.name.toLowerCase();
+      return queryTerms.some((t) => lower.includes(t));
+    })
+    .slice(0, 10);
+
+  codeHits.sort((a, b) => b.score - a.score);
+  const hasEvidence =
+    chunks.length > 0 ||
+    analysis.relevantFiles.length > 0 ||
+    matchedSymbols.length > 0 ||
+    codeHits.length > 0;
+
+  return {
+    tree,
+    analysis,
+    chunks,
+    budgetResult,
+    citations,
+    matchedSymbols,
+    codeHits: codeHits.slice(0, 10),
+    fileContentsMap,
+    hasEvidence
+  };
+}
 
 function getPreRecordedSampleAnalysis(question: string, repoKey: string, budget: number) {
-  const isFlask = /flask/i.test(repoKey);
-  const isGin = /gin/i.test(repoKey);
+  const normalized = repoKey.trim().toLowerCase();
+  const isFlask = normalized === "pallets/flask";
+  const isGin = normalized === "gin-gonic/gin";
+  const isSwr = normalized === "vercel/swr";
+
+  if (!isFlask && !isGin && !isSwr) {
+    return null;
+  }
 
   let answer = "";
   let citations: SourceReference[] = [];
@@ -129,7 +345,7 @@ function getPreRecordedSampleAnalysis(question: string, repoKey: string, budget:
       }
     ];
   } else {
-    // Default to vercel/swr
+    // Explicit vercel/swr sample
     answer = `The core \`useSWR\` hook is defined in [core/use-swr.ts:45-88#useSWR]. It coordinates caching, deduplication, and automatic window revalidation.
 
 ### Key Architecture Components
@@ -207,14 +423,22 @@ export async function POST(req: NextRequest) {
   let customApiKey: string | undefined;
 
   try {
-    // 1. DoS Defense: Request body size cap (64 KB)
-    const sizeCheck = checkPayloadSize(req, 65536);
-    if (sizeCheck) return sizeCheck;
-
+    // 1. DoS Defense: Request body size cap (256 KB, also enforced on chunked bodies without Content-Length)
     // 2. IP Rate Limiting (10 req/min for compute-heavy ask endpoint)
     const rateCheck = await enforceRateLimit(req, "ai");
     if (!rateCheck.allowed && rateCheck.response) {
       return rateCheck.response;
+    }
+
+    const { data: body, errorResponse: bodyError } = await readJsonWithSizeLimit<any>(
+      req,
+      MAX_ASK_PAYLOAD_BYTES
+    );
+    if (bodyError || !body || typeof body !== "object") {
+      return (
+        bodyError ||
+        NextResponse.json({ error: "Invalid JSON request body.", code: "INVALID_JSON" }, { status: 400 })
+      );
     }
 
     // 3. Read headers for BYO Key & Provider
@@ -223,7 +447,6 @@ export async function POST(req: NextRequest) {
     const headerBaseUrl = req.headers.get("x-ai-base-url") || undefined;
     const headerModel = req.headers.get("x-ai-model") || undefined;
 
-    const body = await req.json();
     const {
       owner,
       repo,
@@ -234,7 +457,9 @@ export async function POST(req: NextRequest) {
       learningMode = "learn",
       conversationHistory,
       clientSymbols,
-      contextOnly = false
+      contextOnly = false,
+      isLocal = false,
+      localContext
     } = body as {
       owner: string;
       repo: string;
@@ -246,7 +471,16 @@ export async function POST(req: NextRequest) {
       conversationHistory?: ConversationTurn[];
       clientSymbols?: IndexedSymbol[];
       contextOnly?: boolean;
+      isLocal?: boolean;
+      localContext?: LocalContextPayload;
     };
+
+    const isLocalMode = Boolean(isLocal || owner === "local");
+    const boundedHistory = trimConversationHistory(conversationHistory);
+    const boundedClientSymbols = trimClientSymbols([
+      ...(Array.isArray(clientSymbols) ? clientSymbols : []),
+      ...(Array.isArray(localContext?.symbols) ? localContext!.symbols! : [])
+    ]);
 
     const allowedModes: AssistantLearningMode[] = ["learn", "trace", "debug", "security", "diagram"];
     const resolvedLearningMode: AssistantLearningMode = allowedModes.includes(learningMode)
@@ -291,6 +525,15 @@ export async function POST(req: NextRequest) {
     const isSampleAnalysis = Boolean(body.isSampleAnalysis || body.mode === "sample");
     if (isSampleAnalysis) {
       const sampleResult = getPreRecordedSampleAnalysis(question, `${owner}/${repo}`, resolvedBudget);
+      if (!sampleResult) {
+        return NextResponse.json(
+          {
+            error: `No pre-recorded sample analysis is available for "${owner}/${repo}". Supported sample repos: vercel/swr, pallets/flask, gin-gonic/gin.`,
+            code: "SAMPLE_NOT_FOUND"
+          },
+          { status: 404 }
+        );
+      }
       return NextResponse.json({
         success: true,
         isSampleAnalysis: true,
@@ -311,9 +554,16 @@ export async function POST(req: NextRequest) {
     }
 
     // 5. Strict Input Validation
-    if (!validateGitHubOwner(owner) || !validateGitHubRepo(repo)) {
+    if (!isLocalMode && (!validateGitHubOwner(owner) || !validateGitHubRepo(repo))) {
       return NextResponse.json(
         { error: "Invalid repository identifier. Owner and repo must be alphanumeric." },
+        { status: 400 }
+      );
+    }
+
+    if (isLocalMode && (!localContext || !Array.isArray(localContext.files) || localContext.files.length === 0)) {
+      return NextResponse.json(
+        { error: "Local mode requires client-provided localContext.files snippets." },
         { status: 400 }
       );
     }
@@ -332,7 +582,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (sha && !validateGitRevision(sha)) {
+    if (!isLocalMode && sha && !validateGitRevision(sha)) {
       return NextResponse.json(
         { error: "Invalid git revision or commit SHA format." },
         { status: 400 }
@@ -346,7 +596,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 5. SSRF Protection: Validate baseUrl (skip external endpoint validation in deterministic offline or hosted env mode)
+    // 5b. SSRF Protection: Validate baseUrl (skip external endpoint validation in deterministic offline or hosted env mode)
     if (!isExplicitOffline && !isExplicitHosted) {
       const endpointValidation = await validateAiEndpoint(baseUrl, { allowLoopbackOllama: isLocalOllama });
       if (!endpointValidation.valid) {
@@ -357,17 +607,63 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const { client: ghClient } = await createServerGitHubClient(req);
-    let activeSha = sha && sha !== "undefined" && sha !== "null" ? sha : "HEAD";
-    let tree;
-    try {
-      tree = await ghClient.fetchTree(owner, repo, activeSha);
-    } catch (treeErr) {
-      if (activeSha !== "HEAD") {
-        activeSha = "HEAD";
-        tree = await ghClient.fetchTree(owner, repo, "HEAD");
-      } else {
-        throw treeErr;
+    const repoFullName = isLocalMode
+      ? localContext?.repoKey?.slice(0, 120) || `${(owner || "local").slice(0, 60)}/${(repo || "workspace").slice(0, 60)}`
+      : `${owner}/${repo}`;
+
+    let ghClient: Awaited<ReturnType<typeof createServerGitHubClient>>["client"] | null = null;
+    let activeSha = isLocalMode ? "LOCAL" : (sha && sha !== "undefined" && sha !== "null" ? sha : "HEAD");
+    let shaFallback = false;
+    let shaFallbackWarning: string | undefined;
+    let tree: RepositoryFile[];
+    let manifestContent: string | undefined;
+
+    if (isLocalMode) {
+      const localFiles = localContext!.files!;
+      manifestContent = localFiles.find(
+        (f) => f && typeof f.path === "string" && f.path.toLowerCase() === "package.json" && typeof f.content === "string"
+      )?.content;
+      tree = localFiles
+        .filter((f) => f && typeof f.path === "string" && validateFilePath(f.path))
+        .slice(0, 2000)
+        .map((f) => ({
+          path: f.path,
+          size: typeof f.size === "number" ? f.size : typeof f.content === "string" ? f.content.length : 0,
+          type: "blob" as const,
+          isBinary: false,
+          language: f.language,
+          sha: "LOCAL",
+          lineCount: typeof f.lineCount === "number" ? f.lineCount : typeof f.content === "string" ? f.content.split("\n").length : undefined
+        }));
+    } else {
+      const gh = await createServerGitHubClient(req);
+      ghClient = gh.client;
+      const requestedSha = activeSha;
+      try {
+        tree = await ghClient.fetchTree(owner, repo, activeSha);
+      } catch (treeErr: any) {
+        const status = treeErr?.status || treeErr?.response?.status;
+        const msg = String(treeErr?.message || "");
+        const isAuthOrRateError =
+          status === 401 || status === 403 || status === 429 || /rate limit|unauthorized|forbidden/i.test(msg);
+        if (requestedSha !== "HEAD" && !isAuthOrRateError) {
+          activeSha = "HEAD";
+          tree = await ghClient.fetchTree(owner, repo, "HEAD");
+          shaFallback = true;
+          shaFallbackWarning = `Pinned revision "${requestedSha}" could not be resolved; fell back to HEAD.`;
+        } else {
+          throw treeErr;
+        }
+      }
+
+      // Fetch manifest if available
+      const manifestFile = tree.find((f) => f.path.toLowerCase() === "package.json");
+      if (manifestFile) {
+        try {
+          manifestContent = await ghClient.fetchFileContent(owner, repo, activeSha, manifestFile.path);
+        } catch {
+          // ignore manifest fetch failure
+        }
       }
     }
 
@@ -377,17 +673,6 @@ export async function POST(req: NextRequest) {
       ? "Selected model has under 7B parameters. For grounded multi-file reasoning, a 7B+ model (e.g., qwen2.5-coder:7b) is recommended."
       : undefined;
 
-    // Fetch manifest if available
-    const manifestFile = tree.find((f) => f.path.toLowerCase() === "package.json");
-    let manifestContent: string | undefined;
-    if (manifestFile) {
-      try {
-        manifestContent = await ghClient.fetchFileContent(owner, repo, activeSha, manifestFile.path);
-      } catch {
-        // ignore manifest fetch failure
-      }
-    }
-
     // Comprehensive query intent & repository knowledge analysis
     const analysis = CodebaseKnowledgeBase.analyzeQuery(question, tree, manifestContent);
 
@@ -395,31 +680,23 @@ export async function POST(req: NextRequest) {
     if (analysis.isInjectionAttempt) {
       return NextResponse.json({
         success: true,
-        answer: CodebaseKnowledgeBase.generateDeterministicAnswer(question, analysis, `${owner}/${repo}`),
+        answer: CodebaseKnowledgeBase.generateDeterministicAnswer(question, analysis, repoFullName),
         citations: [],
         validatedCitations: [],
         confidence: "high",
         modelUsed: "security-sandbox",
+        resolvedSha: activeSha,
+        shaFallback: shaFallback || undefined,
         qualityWarning,
-        limitations: ["Prompt injection pattern detected and neutralized."]
+        limitations: [
+          "Prompt injection pattern detected and neutralized.",
+          ...(shaFallbackWarning ? [shaFallbackWarning] : [])
+        ]
       });
     }
 
-    // Negative component check (e.g. asking for Docker, DB, Tests when none exist)
-    if (analysis.negativeAssertion) {
-      return NextResponse.json({
-        success: true,
-        answer: CodebaseKnowledgeBase.generateDeterministicAnswer(question, analysis, `${owner}/${repo}`),
-        citations: [],
-        validatedCitations: [],
-        confidence: "high",
-        modelUsed: "deterministic-knowledge-base",
-        qualityWarning,
-        limitations: [analysis.negativeAssertion]
-      });
-    }
-
-    // 6. Select Model Provider
+    // 6. Select Model Provider (evaluate availability before any negative_check shortcut
+    // so negative_check never bypasses a live configured LLM)
     let activeApiKey = isLocalOllama || isExplicitOffline ? undefined : customApiKey;
     let activeBaseUrl = baseUrl;
     let activeModel = model;
@@ -461,19 +738,50 @@ export async function POST(req: NextRequest) {
         : await provider.isAvailable();
 
     // 7. Deep Symbol-Aware Retrieval & Focused Code-Window Extraction
-    const boundedClientSymbols = Array.isArray(clientSymbols) ? clientSymbols.slice(0, 500) : [];
-    const retrievalResult = await retrieveGroundedCodeContext({
-      question,
-      tree,
-      ghClient,
-      owner,
-      repo,
-      sha: activeSha,
-      targetFilePath,
-      tokenBudget: resolvedBudget,
-      clientSymbols: boundedClientSymbols,
-      manifestContent
-    });
+    const retrievalResult = isLocalMode
+      ? retrieveLocalGroundedContext({
+          question,
+          repoKey: repoFullName,
+          sha: activeSha,
+          targetFilePath,
+          tokenBudget: resolvedBudget,
+          localFiles: localContext!.files!,
+          clientSymbols: boundedClientSymbols,
+          manifestContent
+        })
+      : await retrieveGroundedCodeContext({
+          question,
+          tree,
+          ghClient: ghClient!,
+          owner,
+          repo,
+          sha: activeSha,
+          targetFilePath,
+          tokenBudget: resolvedBudget,
+          clientSymbols: boundedClientSymbols,
+          manifestContent
+        });
+
+    const baseLimitations = shaFallbackWarning ? [shaFallbackWarning] : [];
+
+    // Negative component check: ONLY short-circuit when offline AND symbol/content retrieval found nothing.
+    // Never bypass a live configured LLM or grounded symbol/code matches.
+    const hasSymbolOrCodeMatch =
+      retrievalResult.matchedSymbols.length > 0 || retrievalResult.codeHits.length > 0;
+    if (analysis.negativeAssertion && !status.available && !contextOnly && !hasSymbolOrCodeMatch) {
+      return NextResponse.json({
+        success: true,
+        answer: CodebaseKnowledgeBase.generateDeterministicAnswer(question, analysis, repoFullName),
+        citations: [],
+        validatedCitations: [],
+        confidence: "high",
+        modelUsed: "deterministic-knowledge-base",
+        resolvedSha: activeSha,
+        shaFallback: shaFallback || undefined,
+        qualityWarning,
+        limitations: [analysis.negativeAssertion, ...baseLimitations]
+      });
+    }
 
     // 8. Refusal path: Refuse ONLY after checking paths, symbols, AND fetched file contents
     if (!retrievalResult.hasEvidence) {
@@ -485,8 +793,13 @@ export async function POST(req: NextRequest) {
         validatedCitations: [],
         refused: true,
         confidence: "uncertain",
+        resolvedSha: activeSha,
+        shaFallback: shaFallback || undefined,
         qualityWarning,
-        limitations: ["No matching files, symbols, or source lines found in repository revision."],
+        limitations: [
+          "No matching files, symbols, or source lines found in repository revision.",
+          ...baseLimitations
+        ],
         contextMeta: {
           tokenBudget: resolvedBudget,
           includedFiles: [],
@@ -514,8 +827,6 @@ export async function POST(req: NextRequest) {
       fileContentsMap
     } = retrievalResult;
 
-    const rawChunks = chunks;
-
     const contextMeta = {
       tokenBudget: budgetResult.tokenBudget,
       includedFiles: budgetResult.includedFiles,
@@ -532,22 +843,25 @@ export async function POST(req: NextRequest) {
       tokenBudget: budgetResult.tokenBudget
     };
 
-    const systemContext = CodebaseKnowledgeBase.buildSystemContext(analysis.summary, `${owner}/${repo}`);
+    const baseSystemContext = CodebaseKnowledgeBase.buildSystemContext(analysis.summary, repoFullName);
+    const systemContext = analysis.negativeAssertion
+      ? `${baseSystemContext}\n- File-tree note: ${analysis.negativeAssertion}`
+      : baseSystemContext;
     const { systemPrompt, userPrompt } = PromptBuilder.buildGroundedPrompt(
       question,
       chunks,
-      `${owner}/${repo}`,
+      repoFullName,
       systemContext,
       {
         learningMode: resolvedLearningMode,
-        conversationHistory
+        conversationHistory: boundedHistory
       }
     );
 
     const deterministicFallbackAnswer = CodebaseKnowledgeBase.generateDeterministicAnswer(
       question,
       analysis,
-      `${owner}/${repo}`,
+      repoFullName,
       chunks,
       {
         learningMode: resolvedLearningMode,
@@ -556,12 +870,16 @@ export async function POST(req: NextRequest) {
       }
     );
 
-    // Browser-Direct Ollama Context Mode: returns verified context & prompt for client-side localhost execution
+    // Browser-Direct Ollama Context Mode: preserve valid citations past index 1,500
     if (contextOnly) {
       const fileContentsEntries: Record<string, string> = {};
       for (const [fp, content] of fileContentsMap.entries()) {
         fileContentsEntries[fp] = content;
       }
+      const treePathSet = new Set<string>(tree.slice(0, MAX_CONTEXT_TREE_PATHS).map((f) => f.path));
+      for (const fp of fileContentsMap.keys()) treePathSet.add(fp);
+      for (const c of citations) treePathSet.add(c.filePath);
+      for (const s of matchedSymbols) treePathSet.add(s.filePath);
       return NextResponse.json({
         success: true,
         contextOnly: true,
@@ -570,13 +888,16 @@ export async function POST(req: NextRequest) {
         chunks,
         citations,
         matchedSymbols,
-        treePaths: tree.slice(0, 1500).map((f) => f.path),
+        treePaths: Array.from(treePathSet),
         fileContents: fileContentsEntries,
         deterministicAnswer: deterministicFallbackAnswer,
+        resolvedSha: activeSha,
+        shaFallback: shaFallback || undefined,
         qualityWarning,
         contextMeta,
         contextSummary,
-        rateLimit: ghClient.lastRateLimit
+        limitations: baseLimitations,
+        rateLimit: ghClient?.lastRateLimit
       });
     }
 
@@ -584,16 +905,19 @@ export async function POST(req: NextRequest) {
     if (!status.available) {
       const isDiagramRequest =
         resolvedLearningMode === "diagram" ||
-        /mermaid|diagram|architecture|flowchart|structure|graph|3d/i.test(question);
+        /\b(mermaid|flowchart|sequence diagram|class diagram|er diagram|3d map)\b/i.test(question) ||
+        /\b(draw|generate|create|show|render|build|give me)\b[^?]{0,30}\b(diagram|graph|chart|architecture map|flowchart)\b/i.test(
+          question
+        );
 
       if (isDiagramRequest) {
         const summary = ArchitectureAnalyzer.analyze(tree);
-        const graph = ArchitectureAnalyzer.generateGraph(tree, repo);
-        const mermaidCode = generateMermaidDiagram(summary, graph, "system", `${owner}/${repo}`);
+        const graph = ArchitectureAnalyzer.generateGraph(tree, repo || "workspace");
+        const mermaidCode = generateMermaidDiagram(summary, graph, "system", repoFullName);
 
         const answer = `### GitHub-Compatible Mermaid Architecture Diagram
 
-Here is the deterministic architecture diagram generated for **${owner}/${repo}**:
+Here is the deterministic architecture diagram generated for **${repoFullName}**:
 
 \`\`\`mermaid
 ${mermaidCode}
@@ -613,10 +937,12 @@ ${mermaidCode}
           citations,
           confidence: "high",
           modelUsed: "deterministic-mermaid-engine",
+          resolvedSha: activeSha,
+          shaFallback: shaFallback || undefined,
           qualityWarning,
           contextMeta,
           contextSummary,
-          limitations: []
+          limitations: baseLimitations
         });
       }
 
@@ -635,10 +961,12 @@ ${mermaidCode}
         matchedSymbols,
         confidence: "high",
         modelUsed: "deterministic-knowledge-base",
+        resolvedSha: activeSha,
+        shaFallback: shaFallback || undefined,
         qualityWarning,
         contextMeta,
         contextSummary,
-        limitations: [fallbackReason]
+        limitations: [fallbackReason, ...baseLimitations]
       });
     }
 
@@ -672,19 +1000,24 @@ ${mermaidCode}
       uncitedClaims: validationResult.uncitedClaims,
       citationWarning: validationResult.warning,
       confidence: validationResult.validCitations.length > 0 ? "high" : "medium",
-      modelUsed: isHostedFreeTierUsed ? `${activeModel} (hosted-free-tier)` : model,
+      modelUsed: isHostedFreeTierUsed ? `${activeModel} (hosted-free-tier)` : activeModel,
       providerUsed: provider.name,
       isHostedFreeTier: isHostedFreeTierUsed,
+      resolvedSha: activeSha,
+      shaFallback: shaFallback || undefined,
       qualityWarning,
       contextMeta,
       contextSummary,
-      rateLimit: ghClient.lastRateLimit
+      limitations: baseLimitations.length > 0 ? baseLimitations : undefined,
+      rateLimit: ghClient?.lastRateLimit
     });
   } catch (error: any) {
+    const rawStatus = Number(error?.status || error?.response?.status);
+    const status = [400, 401, 403, 404, 429].includes(rawStatus) ? rawStatus : 500;
     const safeError = sanitizeErrorMessage(redactSecret(error.message || "Failed to process question.", customApiKey));
     return NextResponse.json(
       { error: safeError },
-      { status: 500 }
+      { status }
     );
   }
 }

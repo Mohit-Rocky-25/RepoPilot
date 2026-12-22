@@ -6,34 +6,131 @@ import {
   validateGitHubRepo,
   validateGitRevision,
   validateFilePath,
+  validateAiEndpoint,
   sanitizeErrorMessage
 } from "@/lib/security";
-import { enforceRateLimit, checkPayloadSize } from "@/lib/rateLimiter";
+import { enforceRateLimit, readJsonWithSizeLimit } from "@/lib/rateLimiter";
 import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
-import { buildFocusedFileContext } from "@/lib/debugWorkbench";
+
+const MAX_DEBUG_PAYLOAD_BYTES = 262144; // 256 KB
+
+/**
+ * Extracts ONLY the unified diff block from LLM output, trimming leading/trailing
+ * prose or markdown fences before passing to DiffValidator.
+ */
+function extractUnifiedDiffBlock(raw: string): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  const startIdx = lines.findIndex(
+    (line, idx) => line.startsWith("--- a/") && idx + 1 < lines.length && lines[idx + 1].startsWith("+++ b/")
+  );
+  if (startIdx === -1) return null;
+
+  const kept: string[] = [lines[startIdx], lines[startIdx + 1]];
+  let inHunk = false;
+
+  for (let i = startIdx + 2; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trimStart().startsWith("```")) {
+      break;
+    }
+    if (line.startsWith("@@ ")) {
+      inHunk = true;
+      kept.push(line);
+      continue;
+    }
+    if (inHunk) {
+      if (
+        line.startsWith("+") ||
+        line.startsWith("-") ||
+        line.startsWith(" ") ||
+        line.startsWith("\\ No newline at end of file")
+      ) {
+        kept.push(line);
+        continue;
+      }
+      if (line.trim() === "") {
+        // Stop on blank line if next line is not diff content (trailing prose separator)
+        const next = lines[i + 1];
+        if (!next || (!next.startsWith("@@ ") && !next.startsWith("+") && !next.startsWith("-") && !next.startsWith(" "))) {
+          break;
+        }
+        kept.push(" ");
+        continue;
+      }
+      // Non-diff prose line after hunks -> stop
+      break;
+    }
+    if (line.startsWith("index ") || line.startsWith("diff --git ")) {
+      continue;
+    }
+    if (line.trim() !== "") {
+      break;
+    }
+  }
+
+  return inHunk ? kept.join("\n").trim() : null;
+}
+
+/**
+ * Formats a clean verbatim source window WITHOUT line-number prefixes so LLM diff
+ * output matches exact repository lines cleanly.
+ */
+function buildRawDiffSourceWindow(
+  content: string,
+  crashLine: number,
+  radius = 45
+): { header: string; source: string } {
+  const allLines = content.split(/\r?\n/);
+  const totalLines = allLines.length;
+  if (totalLines <= 120) {
+    return {
+      header: `Lines 1-${totalLines} of ${totalLines} (crashing line ${crashLine}, verbatim source without line numbers)`,
+      source: allLines.join("\n")
+    };
+  }
+  const target = Math.max(1, Math.min(crashLine || 1, totalLines));
+  const winStart = Math.max(1, target - radius);
+  const winEnd = Math.min(totalLines, target + radius);
+  return {
+    header: `Lines ${winStart}-${winEnd} of ${totalLines} (crashing line ${target}, verbatim source without line numbers)`,
+    source: allLines.slice(winStart - 1, winEnd).join("\n")
+  };
+}
 
 export async function POST(req: NextRequest) {
   let customApiKey: string | undefined;
 
   try {
-    // 1. DoS Defense: Body size cap (128 KB to accommodate focused local snippets safely)
-    const sizeCheck = checkPayloadSize(req, 131072);
-    if (sizeCheck) return sizeCheck;
-
-    // 2. IP Rate Limiting (20 req/min for compute-heavy debugging analysis)
+    // 1. IP Rate Limiting (20 req/min for compute-heavy debugging analysis)
     const rateCheck = await enforceRateLimit(req, "debug");
     if (!rateCheck.allowed && rateCheck.response) {
       return rateCheck.response;
     }
 
+    // 2. DoS Defense: Body size cap (256 KB, enforced on both Content-Length and actual chunked body bytes)
+    const { data: body, errorResponse: bodyError } = await readJsonWithSizeLimit<any>(
+      req,
+      MAX_DEBUG_PAYLOAD_BYTES
+    );
+    if (bodyError || !body || typeof body !== "object") {
+      return (
+        bodyError ||
+        NextResponse.json({ error: "Invalid JSON request body.", code: "INVALID_JSON" }, { status: 400 })
+      );
+    }
+
     // Read optional AI headers
     customApiKey = req.headers.get("x-ai-key") || undefined;
     const headerProvider = req.headers.get("x-ai-provider") as
-      "ollama" | "openai-compatible" | "hosted" | "offline" | null;
+      | "ollama"
+      | "openai-compatible"
+      | "hosted"
+      | "offline"
+      | null;
     const headerBaseUrl = req.headers.get("x-ai-base-url") || undefined;
     const headerModel = req.headers.get("x-ai-model") || undefined;
 
-    const body = await req.json();
     const {
       owner,
       repo,
@@ -75,6 +172,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // P0 SSRF Defense: validate caller-supplied x-ai-base-url BEFORE creating any provider
+    const isExplicitOffline = headerProvider === "offline";
+    const isExplicitHosted = headerProvider === "hosted";
+    const isLocalOllama = headerProvider === "ollama";
+    if (!isExplicitOffline && !isExplicitHosted && headerBaseUrl) {
+      const endpointValidation = await validateAiEndpoint(headerBaseUrl, {
+        allowLoopbackOllama: isLocalOllama
+      });
+      if (!endpointValidation.valid) {
+        return NextResponse.json(
+          { error: endpointValidation.reason || "Invalid AI endpoint (SSRF defense)." },
+          { status: 400 }
+        );
+      }
+    }
+
     const safeTitle = typeof title === "string" ? title.slice(0, 256) : "Runtime Issue";
     const safeDesc = typeof description === "string" ? description.slice(0, 2000) : "";
     const safeOwner = isLocal ? (owner || "local").slice(0, 100) : (owner as string);
@@ -88,7 +201,7 @@ export async function POST(req: NextRequest) {
       typeof inMemorySnippets === "object" &&
       !Array.isArray(inMemorySnippets)
     ) {
-      const entries = Object.entries(inMemorySnippets as Record<string, unknown>).slice(0, 4);
+      const entries = Object.entries(inMemorySnippets as Record<string, unknown>).slice(0, 8);
       for (const [fPath, content] of entries) {
         if (validateFilePath(fPath) && typeof content === "string" && content.length <= 102400) {
           fileSnippets.set(fPath, content);
@@ -148,30 +261,66 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 6. Optional AI Patch Draft using a focused crash window around the failing line
+    // 6. Optional AI Patch Draft using a clean verbatim source window (no line-number prefixes)
     let aiDiffProposal: string | undefined;
-    let aiStatus: "used" | "unavailable" | "failed" | "skipped" = "skipped";
+    let aiStatus: "used" | "diff_rejected" | "unavailable" | "failed" | "skipped" = "skipped";
     let aiNote: string | undefined;
+    let activeModelName: string | undefined;
 
-    if (customApiKey || headerProvider === "ollama") {
+    let activeApiKey: string | undefined = isLocalOllama || isExplicitOffline ? undefined : customApiKey;
+    let activeBaseUrl: string | undefined = headerBaseUrl;
+    let activeModel: string | undefined = headerModel;
+    let activeProviderType: "ollama" | "openai-compatible" | "offline" | null = null;
+
+    if (!isExplicitOffline) {
+      if (isExplicitHosted) {
+        const isHostedEnabled = process.env.ENABLE_HOSTED_AI_FREE_TIER === "true";
+        const hostedKey = process.env.HOSTED_AI_API_KEY?.trim();
+        if (isHostedEnabled && hostedKey) {
+          const freeTierRate = await enforceRateLimit(req, "hosted_free_tier");
+          if (!freeTierRate.allowed && freeTierRate.response) {
+            return freeTierRate.response;
+          }
+          activeProviderType = "openai-compatible";
+          activeApiKey = hostedKey;
+          activeBaseUrl = process.env.HOSTED_AI_BASE_URL || "https://api.openai.com/v1";
+          activeModel = process.env.HOSTED_AI_MODEL || "gpt-4o-mini";
+        } else {
+          aiStatus = "unavailable";
+          aiNote =
+            "Hosted Free AI is not configured on this server (HOSTED_AI_API_KEY unset). Showing deterministic analysis instead.";
+        }
+      } else if (isLocalOllama) {
+        activeProviderType = "ollama";
+        activeBaseUrl = headerBaseUrl || process.env.OLLAMA_BASE_URL || "http://localhost:11434";
+        activeModel = headerModel || process.env.DEFAULT_MODEL || "qwen2.5-coder:7b";
+      } else if (customApiKey) {
+        activeProviderType = "openai-compatible";
+        activeBaseUrl = headerBaseUrl || "https://api.openai.com/v1";
+        activeModel = headerModel || "gpt-4o-mini";
+      }
+    }
+
+    if (activeProviderType) {
+      activeModelName = activeModel;
       try {
         const provider = createModelProvider({
-          type: headerProvider === "ollama" ? "ollama" : "openai-compatible",
-          baseUrl: headerBaseUrl || "http://localhost:11434",
-          apiKey: customApiKey,
-          model: headerModel || "qwen2.5-coder:7b"
+          type: activeProviderType,
+          baseUrl: activeBaseUrl,
+          apiKey: activeApiKey,
+          model: activeModel
         });
         const avail = await provider.isAvailable();
         if (!avail.available) {
           aiStatus = "unavailable";
           aiNote =
-            avail.error ||
+            redactSecret(avail.error || "", activeApiKey) ||
             "Configured AI provider is unreachable. Showing deterministic analysis instead.";
         } else {
           const culprit = parsedTrace.frames.find((f) => f.isUserCode) || parsedTrace.frames[0];
           const fileContent = culprit ? fileSnippets.get(culprit.filePath) : undefined;
           if (culprit && fileContent) {
-            const focusedWindow = buildFocusedFileContext(fileContent, culprit.lineNumber, 45);
+            const rawWindow = buildRawDiffSourceWindow(fileContent, culprit.lineNumber, 45);
             const caller = parsedTrace.frames.find(
               (f) => f.isUserCode && f.filePath !== culprit.filePath
             );
@@ -183,23 +332,21 @@ export async function POST(req: NextRequest) {
               safeDesc ? `Context: ${safeDesc}` : "",
               `Stack trace:\n${stackTrace.slice(0, 1200)}`,
               callerContext,
-              `Focused source window for ${culprit.filePath} (centered on line ${culprit.lineNumber}):\n${focusedWindow}`,
-              `Generate ONLY a minimal valid unified diff fixing this bug. Start with --- a/${culprit.filePath} and +++ b/${culprit.filePath}. Preserve exact surrounding context lines without line-number prefixes. Do not include markdown commentary.`
+              `Target file: ${culprit.filePath}\nRange metadata: ${rawWindow.header}\n${rawWindow.source}`,
+              `Generate ONLY a minimal valid unified diff fixing this bug. Start with --- a/${culprit.filePath} and +++ b/${culprit.filePath}. Use accurate @@ -oldStart,oldCount +newStart,newCount @@ line numbers from the metadata above and copy context lines verbatim. Do not include prose or markdown fences.`
             ]
               .filter(Boolean)
               .join("\n\n");
 
             const diffRaw = await provider.generate({
-              model: headerModel || "qwen2.5-coder:7b",
+              model: activeModel || "gpt-4o-mini",
               prompt,
               systemPrompt:
                 "You are a precise patch generator. Output ONLY a valid unified diff matching exact original lines, without prose or fences."
             });
-            const match = /--- a\/[^\n]*\n\+\+\+ b\/[\s\S]*/.exec(diffRaw);
-            if (match) {
-              aiDiffProposal = match[0].replace(/```/g, "").trim();
-              aiStatus = "used";
-              aiNote = `Unified diff drafted by ${headerModel || "configured model"} and validated in memory.`;
+            const extractedDiff = extractUnifiedDiffBlock(diffRaw);
+            if (extractedDiff) {
+              aiDiffProposal = extractedDiff;
             } else {
               aiStatus = "failed";
               aiNote =
@@ -214,7 +361,7 @@ export async function POST(req: NextRequest) {
         aiStatus = "failed";
         aiNote = redactSecret(
           err?.message || "AI diff generation failed; falling back to deterministic analysis.",
-          customApiKey
+          activeApiKey
         );
       }
     }
@@ -231,18 +378,40 @@ export async function POST(req: NextRequest) {
       repoFilePaths
     );
 
+    // P0 Honest diff status: compute aiStatus/aiNote AFTER HypothesisEngine calls DiffValidator!
+    if (aiDiffProposal) {
+      if (analysis.candidatePatch) {
+        aiStatus = "used";
+        aiNote = `Unified diff drafted by ${activeModelName || "configured model"} and applied in memory against ${analysis.candidatePatch.filePath} (unverified: run tests before merging).`;
+      } else {
+        aiStatus = "diff_rejected";
+        aiNote =
+          analysis.diffValidation && !analysis.diffValidation.valid
+            ? `AI diff rejected by in-memory validator: ${analysis.diffValidation.error}`
+            : "AI diff was dropped because it did not target a file matched in the stack trace.";
+      }
+    }
+
+    const frameSnippets: Record<string, string> = {};
+    for (const [fp, content] of fileSnippets.entries()) {
+      frameSnippets[fp] = content;
+    }
+
     return NextResponse.json({
       success: true,
       parsedTrace,
       ...analysis,
+      frameSnippets,
       aiStatus,
       aiNote,
       rateLimit: rateLimitOut
     });
   } catch (error: any) {
+    const rawStatus = Number(error?.status || error?.response?.status);
+    const status = [400, 401, 403, 404, 429].includes(rawStatus) ? rawStatus : 500;
     const safeError = sanitizeErrorMessage(
       redactSecret(error.message || "Failed to analyze bug report.", customApiKey)
     );
-    return NextResponse.json({ error: safeError }, { status: 500 });
+    return NextResponse.json({ error: safeError }, { status });
   }
 }

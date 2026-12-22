@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { parseGitHubUrl } from "@repopilot/github";
+import { parseGitHubRepoTarget } from "@repopilot/core";
 import { enforceRateLimit } from "@/lib/rateLimiter";
-import { sanitizeErrorMessage } from "@/lib/security";
+import { sanitizeErrorMessage, validateFilePath, validateGitRevision } from "@/lib/security";
 import { serverIndexCache } from "@/lib/serverIndexCache";
 import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 import { z } from "zod";
@@ -9,9 +9,12 @@ import { z } from "zod";
 // Configures maximum execution budget for serverless runtimes (60 seconds)
 export const maxDuration = 60;
 
+const MAX_IMPORT_FILES = 1500;
+
 const ImportRequestSchema = z.object({
-  url: z.string().trim().min(1).max(256),
+  url: z.string().trim().min(1).max(512),
   sha: z.string().trim().max(128).optional(),
+  ref: z.string().trim().max(128).optional(),
   subfolder: z.string().trim().max(256).optional()
 });
 
@@ -24,48 +27,84 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { url, sha, subfolder } = ImportRequestSchema.parse(body);
+    const { url, sha, ref, subfolder } = ImportRequestSchema.parse(body);
 
-    const { owner, repo } = parseGitHubUrl(url);
+    const parsedTarget = parseGitHubRepoTarget(url);
+    if (!parsedTarget) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Must be a valid GitHub repository link (e.g., https://github.com/owner/repo, git@github.com:owner/repo.git, or owner/repo)"
+        },
+        { status: 400 }
+      );
+    }
 
-    // Fast-path: Check server index cache if explicit commit SHA was provided
+    const { owner, repo } = parsedTarget;
+    const targetRef = sha || ref || parsedTarget.ref;
+    const rawSubfolder = subfolder || parsedTarget.subpath;
+    const cleanSubfolder = rawSubfolder ? rawSubfolder.trim().replace(/^\/+|\/+$/g, "") : null;
+
+    if (targetRef && !validateGitRevision(targetRef)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid git revision or branch format." },
+        { status: 400 }
+      );
+    }
+
+    if (cleanSubfolder && !validateFilePath(cleanSubfolder)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid subfolder path." },
+        { status: 400 }
+      );
+    }
+
+    const { client, auth } = await createServerGitHubClient(req);
+
+    // Fast-path: Check principal-scoped server index cache if explicit commit SHA/ref was provided
     if (sha) {
-      const cached = serverIndexCache.get(owner, repo, sha, subfolder);
+      const cached = serverIndexCache.get(
+        owner,
+        repo,
+        sha,
+        cleanSubfolder || undefined,
+        auth.authScope
+      );
       if (cached) {
         return NextResponse.json({
           success: true,
           repository: cached.repository,
           revision: cached.revision,
           tree: cached.tree,
-          treeTruncated: Boolean((cached as any).treeTruncated),
+          treeTruncated: Boolean(cached.treeTruncated),
           skippedReport: cached.skippedReport,
+          rateLimit: cached.rateLimit ?? client.lastRateLimit,
           cached: true
         });
       }
     }
 
-    const { client } = await createServerGitHubClient(req);
-
-    // 1. Fetch Repository Metadata and Head Revision concurrently
+    // 1. Fetch Repository Metadata and target Revision concurrently
     const [repository, targetRevision] = await Promise.all([
       client.fetchRepository(owner, repo),
-      sha
-        ? client.resolveRevision(owner, repo, sha).catch(() => null)
+      targetRef
+        ? client.resolveRevision(owner, repo, targetRef).catch(() => null)
         : client.resolveRevision(owner, repo, "HEAD").catch(() => null)
     ]);
 
     // If revision resolution did not succeed, resolve using repository's default branch
     const revision =
       targetRevision ||
-      (await client.resolveRevision(owner, repo, sha || repository.defaultBranch));
+      (await client.resolveRevision(owner, repo, targetRef || repository.defaultBranch));
 
-    // Check server index cache with resolved commit SHA
-    const cleanSubfolder = subfolder ? subfolder.trim().replace(/^\/+|\/+$/g, "") : null;
+    // Check principal-scoped server index cache with resolved immutable commit SHA
     const cachedBySha = serverIndexCache.get(
       owner,
       repo,
       revision.commitSha,
-      cleanSubfolder || undefined
+      cleanSubfolder || undefined,
+      auth.authScope
     );
     if (cachedBySha) {
       return NextResponse.json({
@@ -73,17 +112,17 @@ export async function POST(req: NextRequest) {
         repository: cachedBySha.repository,
         revision: cachedBySha.revision,
         tree: cachedBySha.tree,
-        treeTruncated: Boolean((cachedBySha as any).treeTruncated),
+        treeTruncated: Boolean(cachedBySha.treeTruncated),
         skippedReport: cachedBySha.skippedReport,
         rateLimit: client.lastRateLimit,
         cached: true
       });
     }
 
-    // 2. Fetch Repository Tree
-    const tree = await client.fetchTree(owner, repo, revision.treeSha);
+    // 2. Fetch Repository Tree using commitSha for tarball extraction and treeSha for Trees fallback
+    const tree = await client.fetchTree(owner, repo, revision.commitSha, revision.treeSha);
 
-    // 3. Compute skipped files report & filter by subfolder if requested
+    // 3. Filter by subfolder if requested & apply clean cap
     let filteredTree = tree;
     if (cleanSubfolder) {
       filteredTree = tree.filter(
@@ -91,20 +130,38 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Categorize skipped files
+    const extraOverCap = Math.max(0, filteredTree.length - MAX_IMPORT_FILES);
+    if (extraOverCap > 0) {
+      filteredTree = filteredTree.slice(0, MAX_IMPORT_FILES);
+    }
+
+    const upstreamSkipped = client.lastSkippedReport;
     let binaryCount = 0;
     let tooLargeCount = 0;
     for (const f of filteredTree) {
       if (f.isBinary) binaryCount++;
-      if (f.size > 100 * 1024) tooLargeCount++;
+      else if (f.size > 100 * 1024) tooLargeCount++;
     }
 
+    const ignoredDirectory = upstreamSkipped?.ignoredDirectory ?? 0;
+    const overFileCap = (upstreamSkipped?.overFileCap ?? 0) + extraOverCap;
+    const symlinks = upstreamSkipped?.symlinks ?? 0;
+    const oversizedFiles = upstreamSkipped?.oversizedFiles ?? 0;
+    const finalTooLarge = cleanSubfolder
+      ? tooLargeCount + oversizedFiles
+      : Math.max(tooLargeCount, upstreamSkipped?.tooLarge ?? 0);
+    const finalBinary = cleanSubfolder
+      ? binaryCount
+      : Math.max(binaryCount, upstreamSkipped?.binary ?? 0);
+
     const skippedReport = {
-      totalSkipped: binaryCount + tooLargeCount,
-      tooLarge: tooLargeCount,
-      binary: binaryCount,
-      ignoredDirectory: 0,
-      overFileCap: Math.max(0, tree.length - 1500)
+      totalSkipped: ignoredDirectory + finalBinary + finalTooLarge + overFileCap + symlinks,
+      tooLarge: finalTooLarge,
+      binary: finalBinary,
+      ignoredDirectory,
+      overFileCap,
+      ...(symlinks > 0 ? { symlinks } : {}),
+      ...(oversizedFiles > 0 ? { oversizedFiles } : {})
     };
 
     const repoData = {
@@ -112,34 +169,41 @@ export async function POST(req: NextRequest) {
         ...repository,
         selectedRevision: revision.commitSha
       },
-      revision,
+      revision: {
+        ...revision,
+        ...(targetRef ? { ref: targetRef } : {})
+      },
       tree: filteredTree,
-      treeTruncated: client.lastTreeTruncated,
-      skippedReport
+      treeTruncated: Boolean(client.lastTreeTruncated || extraOverCap > 0),
+      skippedReport,
+      rateLimit: client.lastRateLimit
     };
 
-    // Store in server-side index cache
+    // Store in principal-scoped server-side index cache
     serverIndexCache.set(
       owner,
       repo,
       revision.commitSha,
       repoData,
-      cleanSubfolder || undefined
+      cleanSubfolder || undefined,
+      undefined,
+      auth.authScope
     );
 
     return NextResponse.json({
       success: true,
       ...repoData,
-      rateLimit: client.lastRateLimit,
       cached: false
     });
   } catch (error: any) {
     return NextResponse.json(
       {
         success: false,
-        error: sanitizeErrorMessage(error.message, "Failed to import repository.")
+        error: sanitizeErrorMessage(error.message, "Failed to import repository."),
+        ...(error.code ? { code: error.code } : {}),
+        ...(error.resetAt ? { resetAt: error.resetAt } : {})
       },
-      { status: error.status || 400 }
+      { status: error.status || (error instanceof z.ZodError ? 400 : 400) }
     );
   }
 }

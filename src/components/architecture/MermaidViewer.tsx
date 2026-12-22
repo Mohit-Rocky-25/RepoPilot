@@ -36,6 +36,7 @@ import {
   type DiagramOrientation
 } from "@/lib/mermaidGenerator";
 import { sanitizeSvg } from "@/lib/svgSanitizer";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 interface Props {
   summary: ArchitectureSummary;
@@ -213,25 +214,27 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
       setIsRendering(true);
       setRenderError(null);
 
+      const uniqueId = "mermaid_svg_" + Math.random().toString(36).substring(2, 9);
       try {
         if (!window.mermaid) {
           await new Promise<void>((resolve, reject) => {
             const existingScript = document.getElementById("mermaid-cdn-script");
             if (existingScript) {
               if (window.mermaid) return resolve();
-              existingScript.addEventListener("load", () => resolve());
+              existingScript.addEventListener("load", () => resolve(), { once: true });
               existingScript.addEventListener("error", () =>
-                reject(new Error("Failed to load Mermaid CDN"))
-              );
+                reject(new Error("Failed to load Mermaid renderer script."))
+              , { once: true });
               return;
             }
 
             const script = document.createElement("script");
             script.id = "mermaid-cdn-script";
             script.src = "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js";
+            script.crossOrigin = "anonymous";
             script.async = true;
             script.onload = () => resolve();
-            script.onerror = () => reject(new Error("Failed to load Mermaid script"));
+            script.onerror = () => reject(new Error("Could not load Mermaid renderer (network/offline). Copy raw Markdown or open in Mermaid Live."));
             document.head.appendChild(script);
           });
         }
@@ -243,7 +246,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
         window.mermaid.initialize({
           startOnLoad: false,
           theme: "base",
-          securityLevel: "loose",
+          securityLevel: "strict",
           htmlLabels: false,
           fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif",
           flowchart: {
@@ -354,7 +357,6 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
               }
         });
 
-        const uniqueId = "mermaid_svg_" + Math.random().toString(36).substring(2, 9);
         const { svg } = await window.mermaid.render(uniqueId, diagramCode);
 
         if (isMounted) {
@@ -367,8 +369,13 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
           setIsRendering(false);
         }
       } catch (err: any) {
+        // Remove orphan error SVG/container nodes injected by Mermaid on syntax/render failure
+        if (typeof document !== "undefined") {
+          document.getElementById(uniqueId)?.remove();
+          document.getElementById(`d${uniqueId}`)?.remove();
+        }
         if (isMounted) {
-          setRenderError(err.message || "Failed to compile visual diagram syntax");
+          setRenderError(err?.message || "Failed to compile visual diagram syntax");
           setIsRendering(false);
         }
       }
@@ -383,15 +390,21 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
 
   const copyMarkdown = () => {
     const fullMarkdown = `\`\`\`mermaid\n${diagramCode}\n\`\`\``;
-    navigator.clipboard.writeText(fullMarkdown);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    void copyTextToClipboard(fullMarkdown).then((ok) => {
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
+    });
   };
 
   const copyRawCode = () => {
-    navigator.clipboard.writeText(diagramCode);
-    setCopiedRaw(true);
-    setTimeout(() => setCopiedRaw(false), 2000);
+    void copyTextToClipboard(diagramCode).then((ok) => {
+      if (ok) {
+        setCopiedRaw(true);
+        setTimeout(() => setCopiedRaw(false), 2000);
+      }
+    });
   };
 
   const downloadSvg = () => {
@@ -412,7 +425,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
     } catch {
       // ignore fallback
@@ -439,28 +452,36 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
 
       const img = new Image();
       img.onload = () => {
-        const scale = 2; // High-DPI 2x export
-        const canvas = document.createElement("canvas");
-        canvas.width = width * scale;
-        canvas.height = height * scale;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.fillStyle = theme === "dark" ? "#08090A" : "#FFFFFF";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const pngUrl = canvas.toDataURL("image/png");
-          const link = document.createElement("a");
-          link.href = pngUrl;
-          link.download = `${repoFullName.replace("/", "_")}_${diagramType}_architecture.png`;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
+        try {
+          const scale = 2; // High-DPI 2x export
+          const canvas = document.createElement("canvas");
+          canvas.width = width * scale;
+          canvas.height = height * scale;
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = theme === "dark" ? "#08090A" : "#FFFFFF";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const pngUrl = canvas.toDataURL("image/png");
+            const link = document.createElement("a");
+            link.href = pngUrl;
+            link.download = `${repoFullName.replace("/", "_")}_${diagramType}_architecture.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+          }
+        } finally {
+          URL.revokeObjectURL(blobUrl);
         }
+      };
+      img.onerror = () => {
         URL.revokeObjectURL(blobUrl);
+        setRenderError("Could not rasterize SVG to PNG in this browser.");
       };
       img.src = blobUrl;
     } catch (err) {
       console.error("Failed to export PNG", err);
+      setRenderError("Failed to export PNG image.");
     }
   };
 
@@ -513,15 +534,21 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
     setIsPanning(false);
   };
 
-  // Keyboard shortcut for escaping fullscreen
+  // Keyboard shortcut for escaping fullscreen + body scroll lock
   useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isFullscreen) {
+      if (e.key === "Escape") {
         setIsFullscreen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isFullscreen]);
 
   const scaledWidth = Math.max(240, Math.round(naturalSize.width * zoom));
@@ -611,6 +638,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
                   type="button"
                   onClick={handleZoomOut}
                   disabled={zoom <= 0.4}
+                  aria-label="Zoom out diagram"
                   title="Zoom Out"
                   className="p-1.5 rounded hover:bg-theme-surface text-theme-text-muted hover:text-theme-text disabled:opacity-40 transition-colors cursor-pointer"
                 >
@@ -619,14 +647,16 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
                 <button
                   type="button"
                   onClick={handleZoomFit}
+                  aria-label="Fit diagram to viewport width"
                   title="Fit diagram width to viewport"
-                  className="px-2 py-0.5 rounded text-[11px] font-mono text-theme-blue hover:bg-theme-surface transition-colors cursor-pointer"
+                  className="px-2 py-0.5 rounded text-[11px] font-mono text-theme-blue-text hover:bg-theme-surface transition-colors cursor-pointer"
                 >
                   Fit
                 </button>
                 <button
                   type="button"
                   onClick={handleZoomReset}
+                  aria-label="Reset diagram zoom to 100%"
                   title="Reset Zoom to 100%"
                   className="px-2 py-0.5 rounded text-[11px] font-mono text-theme-text-muted hover:text-theme-text hover:bg-theme-surface transition-colors cursor-pointer"
                 >
@@ -636,6 +666,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
                   type="button"
                   onClick={handleZoomIn}
                   disabled={zoom >= 2.5}
+                  aria-label="Zoom in diagram"
                   title="Zoom In"
                   className="p-1.5 rounded hover:bg-theme-surface text-theme-text-muted hover:text-theme-text disabled:opacity-40 transition-colors cursor-pointer"
                 >
@@ -648,6 +679,8 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Expand diagram to fullscreen"}
+              aria-pressed={isFullscreen}
               title={isFullscreen ? "Exit Fullscreen (Esc)" : "Expand Diagram to Fullscreen"}
               className="p-1.5 rounded-md bg-theme-surface-alt border border-theme-border hover:border-theme-blue/50 text-theme-text-muted hover:text-theme-text transition-colors cursor-pointer"
             >
@@ -662,6 +695,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
             <div className="flex items-center p-0.5 bg-theme-surface-alt border border-theme-border rounded-md text-xs font-mono">
               <button
                 type="button"
+                aria-pressed={viewMode === "visual"}
                 onClick={() => setViewMode("visual")}
                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 cursor-pointer ${
                   viewMode === "visual"
@@ -674,6 +708,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === "code"}
                 onClick={() => setViewMode("code")}
                 className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1.5 cursor-pointer ${
                   viewMode === "code"
@@ -747,7 +782,7 @@ export const MermaidViewer: React.FC<Props> = ({ summary, graph, repoFullName })
             {repoFullName}
           </span>
           <span>·</span>
-          <span className="text-theme-blue">{summary.primaryLanguage || "TypeScript"}</span>
+          <span className="text-theme-blue-text">{summary.primaryLanguage || "Language undetected"}</span>
           {summary.detectedFrameworks && summary.detectedFrameworks.length > 0 && (
             <>
               <span>·</span>

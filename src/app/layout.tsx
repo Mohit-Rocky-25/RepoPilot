@@ -38,16 +38,16 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "RepoPilot — Explore Codebases, Map Architecture & Debug with Real Code",
+    default: "RepoPilot — Explore Codebases, Map 2D/3D Architecture & Debug with Real Code",
     template: "%s | RepoPilot"
   },
   description:
-    "Open-source developer workspace for exploring unfamiliar codebases, generating 2D/3D and Mermaid architecture maps, searching Tree-sitter AST symbols, and debugging stack traces with commit-verified code.",
+    "Open-source developer workbench for exploring unfamiliar codebases, generating 2D/3D architecture and Mermaid maps, searching Tree-sitter AST symbols, and debugging stack traces with commit-pinned source code.",
   keywords: [
     "RepoPilot",
     "codebase intelligence",
     "github repository visualizer",
-    "3d code architecture",
+    "2D 3D architecture map",
     "code explorer",
     "symbol search",
     "ast parsing",
@@ -73,9 +73,9 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: siteUrl,
-    title: "RepoPilot — Deterministic Codebase Explorer & Citation-Verified Debugging",
+    title: "RepoPilot — Codebase Explorer, 2D/3D Architecture & Verified Debugging",
     description:
-      "Understand any unfamiliar codebase instantly. Interactive 3D spatial architecture maps, deterministic symbol search, and evidence-backed local AI investigation with ₹0 API costs.",
+      "Understand unfamiliar repositories from real source lines. Interactive 2D/3D architecture maps, Tree-sitter AST symbol search, and local or BYO AI with $0 mandatory API costs.",
     siteName: "RepoPilot",
     images: [
       {
@@ -88,9 +88,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "RepoPilot — Deterministic Codebase Explorer & Citation-Verified Debugging",
+    title: "RepoPilot — Codebase Explorer, 2D/3D Architecture & Verified Debugging",
     description:
-      "Explore unfamiliar codebases, 3D architecture maps, and investigate bugs with evidence-grounded local AI with zero API fees.",
+      "Explore unfamiliar codebases, 2D/3D architecture maps, and stack-trace debugging with $0 mandatory API costs.",
     images: ["/og-image.jpg"],
     creator: "@Mohit_Rocky_25"
   },
@@ -122,9 +122,9 @@ const jsonLd = {
     {
       "@type": "SoftwareApplication",
       name: "RepoPilot",
-      headline: "Deterministic Codebase Explorer & Citation-Verified Debugging",
+      headline: "Codebase Explorer, 2D/3D Architecture Maps & Verified Debugging",
       description:
-        "Zero-budget open-source developer platform for understanding unfamiliar codebases, 3D architecture visualization, AST symbol search, and evidence-grounded bug investigation.",
+        "Open-source developer platform for understanding unfamiliar codebases, 2D/3D architecture visualization, Tree-sitter AST symbol search, and stack-trace debugging with $0 mandatory API costs.",
       applicationCategory: "DeveloperApplication",
       operatingSystem: "Web, Windows, macOS, Linux",
       offers: {
@@ -140,11 +140,11 @@ const jsonLd = {
       codeRepository: "https://github.com/Mohit-Rocky-25/RepoPilot",
       license: "https://opensource.org/licenses/MIT",
       featureList: [
-        "Interactive 3D Spatial Architecture Graph",
-        "Deterministic AST Symbol Search",
-        "Source Evidence Stack Trace Debugging",
-        "Local Ollama Inference with Zero API Cost",
-        "Reproducible Unified PR Patch Generation"
+        "Interactive 2D/3D Architecture Maps",
+        "Tree-sitter WASM AST Symbol Search",
+        "Source-Grounded Stack Trace Debugging",
+        "Local Ollama Inference with $0 Mandatory API Cost",
+        "In-Memory Unified Diff Verification"
       ]
     },
     {
@@ -183,6 +183,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </WorkspaceProvider>
           </AuthProvider>
         </RepositoryProvider>
+        {/* Cookieless aggregate metrics only when deployed on Vercel; no ad trackers */}
         {process.env.VERCEL === "1" && <Analytics />}
       </body>
     </html>

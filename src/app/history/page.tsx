@@ -17,15 +17,13 @@ import {
   FileCode,
   FileText,
   Plus,
-  ExternalLink,
-  Sparkles,
-  AlertCircle
+  Loader2,
+  AlertCircle,
+  Briefcase
 } from "lucide-react";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
-import { FourDots } from "@/components/ui/signature/FourDots";
 
 export default function HistoryPage() {
   const {
@@ -40,7 +38,9 @@ export default function HistoryPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [resumingId, setResumingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Extract all unique tags
   const allTags = useMemo(() => {
@@ -75,24 +75,34 @@ export default function HistoryPage() {
     return snapshots.reduce((acc, s) => acc + (s.assistantMessages?.length || 0), 0);
   }, [snapshots]);
 
+  const hasActiveFilters = Boolean(searchQuery.trim() || selectedTag);
+
+  const handleClearFilters = () => {
+    setSearchQuery("");
+    setSelectedTag(null);
+  };
+
   const handleResume = async (id: string) => {
+    setActionError(null);
     setResumingId(id);
     try {
       await resumeSnapshot(id);
     } catch (err) {
-      console.error("Failed to resume workspace:", err);
+      setActionError(err instanceof Error ? err.message : "Failed to resume workspace snapshot.");
       setResumingId(null);
     }
   };
 
-  const handleDelete = async (id: string, title: string) => {
-    if (window.confirm(`Are you sure you want to delete workspace "${title}"?`)) {
-      setDeletingId(id);
-      try {
-        await deleteSnapshot(id);
-      } finally {
-        setDeletingId(null);
-      }
+  const handleConfirmDelete = async (id: string) => {
+    setActionError(null);
+    setDeletingId(id);
+    try {
+      await deleteSnapshot(id);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to delete workspace snapshot.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -110,22 +120,41 @@ export default function HistoryPage() {
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-theme-text-muted">
-            Local-first investigation history. Resume where you left off, review verified citations, and export markdown reports.
+            Local-first snapshot history stored in this browser. Looking for works-in-progress or onboarding guides? Visit{" "}
+            <Link href="/workplace" className="text-theme-blue-text hover:underline font-medium">
+              My Workplace
+            </Link>{" "}
+            to filter drafts vs saved snapshots.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <Link href="/explore">
-            <Button
-              variant="primary"
-              size="md"
-              icon={<Plus className="w-4 h-4" />}
-            >
-              New Exploration
-            </Button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Link
+            href="/workplace"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border text-xs font-mono text-theme-text transition-colors"
+          >
+            <Briefcase className="w-3.5 h-3.5 text-theme-blue" />
+            <span>Drafts &amp; Workplace</span>
+          </Link>
+          <Link
+            href="/explore"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-xs font-medium transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Exploration</span>
           </Link>
         </div>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-theme-danger-surface border border-theme-red/30 text-xs font-mono text-theme-danger-text flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -144,7 +173,7 @@ export default function HistoryPage() {
         </Card>
 
         <Card className="p-3.5 bg-theme-surface border-theme-border flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-center text-theme-green shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-center text-theme-green-text shrink-0">
             <GitBranch className="w-4 h-4" />
           </div>
           <div>
@@ -178,6 +207,7 @@ export default function HistoryPage() {
           <Search className="w-4 h-4 text-theme-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
+            aria-label="Search saved workspaces"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search saved workspaces by repo name, title, tag, or notes..."
@@ -194,6 +224,7 @@ export default function HistoryPage() {
             <button
               type="button"
               onClick={() => setSelectedTag(null)}
+              aria-pressed={selectedTag === null}
               className={`px-2 py-0.5 rounded-full text-[11px] font-mono transition-all cursor-pointer ${
                 selectedTag === null
                   ? "bg-theme-blue text-white font-medium"
@@ -207,6 +238,7 @@ export default function HistoryPage() {
                 key={tag}
                 type="button"
                 onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
+                aria-pressed={selectedTag === tag}
                 className={`px-2 py-0.5 rounded-full text-[11px] font-mono transition-all cursor-pointer ${
                   selectedTag === tag
                     ? "bg-theme-blue text-white font-medium"
@@ -216,14 +248,24 @@ export default function HistoryPage() {
                 #{tag}
               </button>
             ))}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="text-[11px] font-mono text-theme-blue-text hover:underline ml-1 cursor-pointer"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         )}
       </div>
 
       {/* Workspace Snapshots Grid */}
       {loading ? (
-        <div className="p-12 text-center text-xs font-mono text-theme-text-muted">
-          Loading saved workspaces...
+        <div className="p-12 flex flex-col items-center justify-center gap-2 text-xs font-mono text-theme-text-muted">
+          <Loader2 className="w-5 h-5 animate-spin text-theme-blue" />
+          <span>Loading saved workspaces...</span>
         </div>
       ) : filteredSnapshots.length === 0 ? (
         <Card className="p-8 text-center space-y-4 bg-theme-surface border-theme-border">
@@ -236,17 +278,25 @@ export default function HistoryPage() {
             </h2>
             <p className="text-xs text-theme-text-muted mt-1 max-w-md mx-auto leading-relaxed">
               {snapshots.length === 0
-                ? "When exploring a codebase, investigating stack traces, or querying the assistant, click 'Save Snapshot' to persist your context permanently."
+                ? "When exploring a codebase, investigating stack traces, or querying the assistant, click 'Save Snapshot' to persist your context locally."
                 : "No saved investigations match your current search and tag filters."}
             </p>
           </div>
-          {snapshots.length === 0 && (
+          {snapshots.length === 0 ? (
             <div className="pt-2">
-              <Link href="/explore">
-                <Button variant="primary" size="md" icon={<ArrowRight className="w-4 h-4" />}>
-                  Start an Exploration
-                </Button>
+              <Link
+                href="/explore"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-sm font-medium transition-colors"
+              >
+                <span>Start an Exploration</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
+            </div>
+          ) : (
+            <div className="pt-1">
+              <Button variant="secondary" size="sm" onClick={handleClearFilters}>
+                Clear filters
+              </Button>
             </div>
           )}
         </Card>
@@ -261,6 +311,7 @@ export default function HistoryPage() {
 
             const isResuming = resumingId === snap.id;
             const isDeleting = deletingId === snap.id;
+            const isConfirming = confirmDeleteId === snap.id;
 
             return (
               <Card
@@ -270,10 +321,10 @@ export default function HistoryPage() {
                 {/* Card Top: Repo & Date */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-theme-surface-alt border border-theme-border text-xs font-mono text-theme-text">
+                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-theme-surface-alt border border-theme-border text-xs font-mono text-theme-text min-w-0">
                       <span className="font-semibold truncate max-w-[200px]">{snap.repoFullName}</span>
                       <span className="text-theme-border">|</span>
-                      <span className="text-theme-blue flex items-center gap-0.5">
+                      <span className="text-theme-blue-text flex items-center gap-0.5 shrink-0">
                         <GitCommit className="w-3 h-3 text-theme-blue" />
                         {snap.commitSha.slice(0, 7)}
                       </span>
@@ -313,6 +364,12 @@ export default function HistoryPage() {
 
                   {/* Context Pills */}
                   <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] font-mono text-theme-text-muted border-t border-theme-border">
+                    {snap.isDraft && (
+                      <span className="px-1.5 py-0.5 rounded bg-theme-warning-surface border border-theme-yellow/30 text-theme-warning-text text-[10px] uppercase font-semibold">
+                        Draft
+                      </span>
+                    )}
+
                     {snap.activeFile && (
                       <span className="flex items-center gap-1 text-theme-text" title={`Active file: ${snap.activeFile}`}>
                         <FileCode className="w-3.5 h-3.5 text-theme-blue" />
@@ -342,7 +399,8 @@ export default function HistoryPage() {
                     <button
                       type="button"
                       onClick={() => downloadSnapshotMarkdown(snap.id)}
-                      className="px-2.5 py-1.5 rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-theme-text-muted hover:text-theme-text text-xs font-mono flex items-center gap-1 transition-colors min-h-[44px] sm:min-h-0"
+                      className="px-2.5 py-1.5 rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-theme-text-muted hover:text-theme-text text-xs font-mono flex items-center gap-1 transition-colors min-h-[44px] sm:min-h-0 cursor-pointer"
+                      aria-label={`Export ${snap.title} as Markdown`}
                       title="Export Snapshot as Markdown"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -351,28 +409,51 @@ export default function HistoryPage() {
                     <button
                       type="button"
                       onClick={() => downloadSnapshotJson(snap.id)}
-                      className="px-2.5 py-1.5 rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-theme-text-muted hover:text-theme-text text-xs font-mono flex items-center gap-1 transition-colors min-h-[44px] sm:min-h-0"
+                      className="px-2.5 py-1.5 rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-theme-text-muted hover:text-theme-text text-xs font-mono flex items-center gap-1 transition-colors min-h-[44px] sm:min-h-0 cursor-pointer"
+                      aria-label={`Export ${snap.title} as JSON`}
                       title="Export Snapshot as JSON"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">.json</span>
                     </button>
-                    <button
-                      type="button"
-                      disabled={isDeleting}
-                      onClick={() => handleDelete(snap.id, snap.title)}
-                      className="p-1.5 rounded-lg hover:bg-theme-danger-surface text-theme-text-muted hover:text-theme-danger transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
-                      title="Delete Workspace"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {isConfirming ? (
+                      <div className="inline-flex items-center gap-1 ml-1">
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => void handleConfirmDelete(snap.id)}
+                          className="px-2 py-1 rounded-lg bg-theme-danger-surface border border-theme-red/30 text-theme-danger-text text-[11px] font-mono font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                        >
+                          {isDeleting ? "Deleting..." : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 rounded-lg border border-theme-border text-theme-text-muted text-[11px] font-mono hover:text-theme-text cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => setConfirmDeleteId(snap.id)}
+                        className="p-1.5 rounded-lg hover:bg-theme-danger-surface text-theme-text-muted hover:text-theme-danger-text transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center cursor-pointer"
+                        aria-label={`Delete ${snap.title}`}
+                        title="Delete Workspace"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <Button
                     variant="primary"
                     size="sm"
                     isLoading={isResuming}
-                    onClick={() => handleResume(snap.id)}
+                    onClick={() => void handleResume(snap.id)}
                     icon={<ArrowRight className="w-3.5 h-3.5" />}
                   >
                     Resume

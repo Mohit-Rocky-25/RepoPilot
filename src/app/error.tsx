@@ -21,14 +21,14 @@ export default function GlobalErrorBoundary({
   return (
     <div className="min-h-[60vh] flex items-center justify-center p-6">
       <Card className="max-w-md w-full p-8 text-center space-y-5 bg-theme-surface border border-theme-border shadow-card">
-        <div className="w-12 h-12 rounded-xl bg-theme-danger/10 border border-theme-danger/30 flex items-center justify-center text-theme-danger mx-auto shadow-xs">
+        <div className="w-12 h-12 rounded-xl bg-theme-danger-surface border border-theme-red/30 flex items-center justify-center text-theme-danger-text mx-auto shadow-xs">
           <ShieldAlert className="w-6 h-6" />
         </div>
 
         <div className="space-y-1.5">
-          <h2 className="text-base font-semibold text-theme-text font-mono">
+          <h1 className="text-base font-semibold text-theme-text font-mono">
             An Unexpected Error Occurred
-          </h2>
+          </h1>
           <p className="text-xs text-theme-text-muted leading-relaxed">
             The application encountered a problem. For security, internal system paths and runtime stack details are shielded.
           </p>
@@ -39,7 +39,7 @@ export default function GlobalErrorBoundary({
           )}
         </div>
 
-        <div className="flex items-center justify-center gap-3 pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Button
             variant="secondary"
             size="sm"
@@ -48,14 +48,12 @@ export default function GlobalErrorBoundary({
           >
             Try Again
           </Button>
-          <Link href="/">
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Home className="w-3.5 h-3.5" />}
-            >
-              Go to Homepage
-            </Button>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-xs font-medium transition-colors"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>Return Home</span>
           </Link>
         </div>
       </Card>

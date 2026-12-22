@@ -43,17 +43,16 @@ describe("cookieConsent (Phase 4)", () => {
     expect(canUseOptionalStorage()).toBe(true);
   });
 
-  it("renders a native blocking top-layer <dialog> gate until consent is chosen", () => {
+  it("renders a non-blocking privacy region card with Accept All, Essential Only, and Customize controls", () => {
     const componentPath = path.resolve(process.cwd(), "src/components/CookieConsent.tsx");
     const source = fs.readFileSync(componentPath, "utf8");
 
-    expect(source).toContain("<dialog");
-    expect(source).toContain("dialog.showModal()");
-    expect(source).toContain("onCancel={handleCancel}");
-    expect(source).toContain('closedby: "none"');
-    expect(source).toContain("Accept All &amp; Continue");
+    expect(source).toContain('role="region"');
+    expect(source).toContain('aria-label="Privacy and cookie preferences"');
+    expect(source).toContain("Accept All");
     expect(source).toContain("Essential Only");
-    expect(source).not.toContain('role="dialog"');
-    expect(source).not.toContain("aria-modal");
+    expect(source).toContain("Customize");
+    expect(source).not.toContain("dialog.showModal()");
+    expect(source).not.toContain('closedby: "none"');
   });
 });

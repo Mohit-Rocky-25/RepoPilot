@@ -19,12 +19,21 @@ export interface ParsedTrace {
 const ANSI_REGEX = /\x1B\[[0-9;]*[a-zA-Z]/g;
 const MAX_TRACE_SIZE = 65536; // 64 KB
 
+export interface ParseTraceOptions {
+  /** Go module path (e.g., "github.com/myorg/myrepo") so repo frames aren't flagged as vendor code. */
+  goModulePath?: string;
+}
+
 export class StackTraceParser {
   /**
    * Safely parses stack traces for Node/V8, Python (with chained exceptions), Go panics, and Rust panics.
    * Strips ANSI colors, caps size at 64 KB, normalizes Windows paths, and maps candidate repo files.
    */
-  static parse(rawTrace: string, repoFilePaths: string[] = []): ParsedTrace {
+  static parse(
+    rawTrace: string,
+    repoFilePaths: string[] = [],
+    options?: ParseTraceOptions
+  ): ParsedTrace {
     if (!rawTrace || typeof rawTrace !== "string") {
       return { frames: [] };
     }
@@ -39,15 +48,25 @@ export class StackTraceParser {
     const chainedExceptions: { type: string; message: string }[] = [];
 
     // Pre-normalize repo paths to lowercase forward slashes
-    const normalizedRepoFiles = repoFilePaths.map((p) => ({
-      original: p,
-      normalized: p.replace(/\\/g, "/").toLowerCase()
-    }));
+    const normalizedRepoFiles = repoFilePaths.map((p) => {
+      const normalized = p.replace(/\\/g, "/").toLowerCase();
+      const segments = normalized.split("/");
+      return {
+        original: p,
+        normalized,
+        basename: segments[segments.length - 1]
+      };
+    });
+    const goModuleLower = options?.goModulePath
+      ? options.goModulePath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
+      : undefined;
 
     // Regex patterns
     // 1. Node.js / V8
-    // at Object.<anonymous> (src/app/api/auth.ts:42:15) or at render (C:\repo\components\Button.tsx:18:5)
-    const nodePattern = /^\s*at\s+(?:([a-zA-Z0-9_$.<>]+)\s+\()?(?:([a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+)):(\d+):(\d+)\)?$/;
+    // Supports: at Object.<anonymous> (src/app/api/auth.ts:42:15), at async fn (file:line:col),
+    // at fn (file:line), and anonymous at file:line(:col).
+    const nodePattern =
+      /^\s*at\s+(?:async\s+)?(?:new\s+)?(?:([a-zA-Z0-9_$.<>[\]]+)\s+\((?:([a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+)):(\d+)(?::(\d+))?\)|(?:([a-zA-Z]:[\\/][^:]+|\/[^:]+|[a-zA-Z0-9_\-./\\]+)):(\d+)(?::(\d+))?)$/;
 
     // 2. Python: File "src/pipeline.py", line 42, in process_data
     const pyPattern = /^\s*File\s+"([^"]+)",\s+line\s+(\d+)(?:,\s+in\s+([a-zA-Z0-9_<>\s]+))?$/;
@@ -71,7 +90,41 @@ export class StackTraceParser {
       const normalized = rawFilePath.replace(/\\/g, "/");
       const lower = normalized.toLowerCase();
 
-      const isDependency =
+      // Match against repo files ordered by specificity:
+      // 1) exact path  2) longest suffix match  3) basename match
+      const exactMatches: string[] = [];
+      const suffixMatches: Array<{ path: string; rank: number }> = [];
+      const basenameMatches: string[] = [];
+
+      for (const rf of normalizedRepoFiles) {
+        if (rf.normalized === lower) {
+          exactMatches.push(rf.original);
+        } else if (
+          lower.endsWith("/" + rf.normalized) ||
+          rf.normalized.endsWith("/" + lower)
+        ) {
+          suffixMatches.push({ path: rf.original, rank: rf.normalized.length });
+        } else if (lower.endsWith("/" + rf.basename) || lower === rf.basename) {
+          basenameMatches.push(rf.original);
+        }
+      }
+
+      suffixMatches.sort((a, b) => b.rank - a.rank);
+
+      const seen = new Set<string>();
+      const matching: string[] = [];
+      for (const p of [
+        ...exactMatches,
+        ...suffixMatches.map((s) => s.path),
+        ...basenameMatches
+      ]) {
+        if (!seen.has(p)) {
+          seen.add(p);
+          matching.push(p);
+        }
+      }
+
+      const hardDependency =
         lower.includes("node_modules/") ||
         lower.includes("site-packages/") ||
         lower.includes("/usr/lib/") ||
@@ -79,7 +132,6 @@ export class StackTraceParser {
         lower.includes("/go/src/") ||
         lower.includes("go/pkg/") ||
         lower.includes("/rustc/") ||
-        lower.includes("github.com/") ||
         lower.includes("go/pkg/mod/") ||
         lower.includes(".cargo/registry/") ||
         lower.includes("<anonymous>") ||
@@ -92,20 +144,14 @@ export class StackTraceParser {
         lower.startsWith("system.") ||
         lower.startsWith("microsoft.");
 
-      // Match against repo files by exact or suffix match
-      const matching: string[] = [];
-      for (const rf of normalizedRepoFiles) {
-        if (rf.normalized === lower || lower.endsWith("/" + rf.normalized)) {
-          matching.push(rf.original);
-        } else {
-          // Suffix matching e.g. "utils.py" matches "src/utils.py"
-          const segments = rf.normalized.split("/");
-          const lastSegment = segments[segments.length - 1];
-          if (lower.endsWith("/" + lastSegment) || lower === lastSegment) {
-            matching.push(rf.original);
-          }
-        }
-      }
+      // Check Go module path before treating github.com/ as vendor code.
+      const isGithubModulePath = lower.includes("github.com/");
+      const isOwnGoModule = Boolean(
+        isGithubModulePath &&
+          ((goModuleLower && lower.includes(goModuleLower)) ||
+            (!goModuleLower && (exactMatches.length > 0 || suffixMatches.length > 0)))
+      );
+      const isDependency = hardDependency || (isGithubModulePath && !isOwnGoModule);
 
       const isUserCode = !isDependency && matching.length > 0;
       const resolvedPath = matching[0] || normalized;
@@ -192,9 +238,10 @@ export class StackTraceParser {
       let match = nodePattern.exec(line);
       if (match) {
         const fnName = match[1] || undefined;
-        const rawFilePath = match[2];
-        const lineNum = parseInt(match[3], 10);
-        const colNum = match[4] ? parseInt(match[4], 10) : undefined;
+        const rawFilePath = match[2] || match[5];
+        const lineNum = parseInt(match[3] || match[6], 10);
+        const colStr = match[4] || match[7];
+        const colNum = colStr ? parseInt(colStr, 10) : undefined;
         const info = classifyPath(rawFilePath);
 
         frames.push({

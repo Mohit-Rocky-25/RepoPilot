@@ -15,12 +15,12 @@ export const Card: React.FC<CardProps> = ({
     subtle: "bg-theme-surface-alt border-theme-border-subtle",
     elevated: "bg-theme-surface border-theme-border shadow-md",
     interactive:
-      "bg-theme-surface border-theme-border hover:border-theme-blue/40 hover:bg-theme-surface-alt hover:shadow-card-hover transition-all cursor-pointer"
+      "bg-theme-surface border-theme-border hover:border-theme-border-hover hover:bg-theme-surface-alt transition-colors cursor-pointer"
   };
 
   return (
     <div
-      className={`border rounded-2xl transition-all duration-150 ${variantStyles[variant]} ${className}`}
+      className={`border rounded-xl transition-colors duration-150 ${variantStyles[variant]} ${className}`}
       {...props}
     >
       {children}

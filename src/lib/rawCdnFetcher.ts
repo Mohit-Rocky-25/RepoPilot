@@ -114,12 +114,59 @@ export function buildRawGitHubUrl(owner: string, repo: string, commitSha: string
   return `https://raw.githubusercontent.com/${cleanOwner}/${cleanRepo}/${cleanSha}/${cleanPath}`;
 }
 
+export const DEFAULT_MAX_HYDRATED_BYTES = 15 * 1024 * 1024;
+
+export type FileProxyFallbackFn = (
+  owner: string,
+  repo: string,
+  commitSha: string,
+  filePath: string
+) => Promise<string | null>;
+
 export interface RawFetchOptions {
   maxConcurrency?: number;
   maxRetries?: number;
   baseBackoffMs?: number;
+  maxTotalBytes?: number;
   fetchImpl?: typeof fetch;
   sleepImpl?: (ms: number) => Promise<void>;
+  fileProxyFallback?: FileProxyFallbackFn;
+  preferProxy?: boolean;
+  githubToken?: string;
+  signal?: AbortSignal;
+}
+
+export function createGitHubFileProxyFallback(options?: {
+  fetchImpl?: typeof fetch;
+  githubToken?: string;
+  baseUrl?: string;
+  signal?: AbortSignal;
+}): FileProxyFallbackFn {
+  const fetcher = options?.fetchImpl ?? fetch;
+  const baseUrl = (options?.baseUrl || "").replace(/\/+$/, "");
+  return async (owner: string, repo: string, commitSha: string, filePath: string) => {
+    const query = new URLSearchParams({
+      owner,
+      repo,
+      sha: commitSha,
+      path: filePath
+    });
+    const headers: Record<string, string> = {};
+    if (options?.githubToken?.trim()) {
+      headers["x-github-token"] = options.githubToken.trim();
+    }
+    try {
+      const res = await fetcher(`${baseUrl}/api/github/file?${query.toString()}`, {
+        headers,
+        signal: options?.signal
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { content?: unknown };
+      return typeof data.content === "string" ? data.content : null;
+    } catch {
+      return null;
+    }
+  };
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -130,6 +177,9 @@ export class RawCdnFetchQueue {
   private readonly baseBackoffMs: number;
   private readonly fetchImpl: typeof fetch;
   private readonly sleepImpl: (ms: number) => Promise<void>;
+  private readonly fileProxyFallback?: FileProxyFallbackFn;
+  private readonly preferProxy: boolean;
+  private readonly signal?: AbortSignal;
   private activeCount = 0;
   private readonly pending: Array<() => void> = [];
 
@@ -139,6 +189,9 @@ export class RawCdnFetchQueue {
     this.baseBackoffMs = options.baseBackoffMs ?? 250;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.sleepImpl = options.sleepImpl ?? defaultSleep;
+    this.fileProxyFallback = options.fileProxyFallback;
+    this.preferProxy = Boolean(options.preferProxy);
+    this.signal = options.signal;
   }
 
   private acquire(): Promise<void> {
@@ -166,21 +219,43 @@ export class RawCdnFetchQueue {
     commitSha: string,
     filePath: string
   ): Promise<string | null> {
+    if (this.signal?.aborted) return null;
+
     const url = buildRawGitHubUrl(owner, repo, commitSha, filePath);
     await this.acquire();
     try {
+      if (this.signal?.aborted) return null;
+
+      if (this.preferProxy && this.fileProxyFallback) {
+        const proxied = await this.fileProxyFallback(owner, repo, commitSha, filePath);
+        if (proxied !== null && proxied.length <= MAX_INGEST_FILE_BYTES) {
+          return proxied;
+        }
+        return null;
+      }
+
       for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-        const res = await this.fetchImpl(url);
+        if (this.signal?.aborted) return null;
+        const res = await this.fetchImpl(url, this.signal ? { signal: this.signal } : undefined);
         if (res.ok) {
-          return await res.text();
+          const text = await res.text();
+          return text.length <= MAX_INGEST_FILE_BYTES ? text : null;
         }
         if ((res.status === 429 || res.status >= 500) && attempt < this.maxRetries) {
           const delayMs = this.baseBackoffMs * Math.pow(2, attempt);
           await this.sleepImpl(delayMs);
           continue;
         }
+        if ((res.status === 404 || res.status === 401 || res.status === 403) && this.fileProxyFallback) {
+          const proxied = await this.fileProxyFallback(owner, repo, commitSha, filePath);
+          if (proxied !== null && proxied.length <= MAX_INGEST_FILE_BYTES) {
+            return proxied;
+          }
+        }
         return null;
       }
+      return null;
+    } catch {
       return null;
     } finally {
       this.release();
@@ -196,6 +271,7 @@ export class RawCdnFetchQueue {
     const out: Record<string, string> = {};
     await Promise.all(
       filePaths.map(async (path) => {
+        if (this.signal?.aborted) return;
         const content = await this.fetchRawFile(owner, repo, commitSha, path);
         if (content !== null) {
           out[path] = content;
@@ -206,17 +282,42 @@ export class RawCdnFetchQueue {
   }
 }
 
+export interface HydrateFilesResult {
+  files: RepositoryFile[];
+  contents: Record<string, string>;
+  bytesLoaded: number;
+  truncated: boolean;
+}
+
 export class TieredRepoLoader {
   private readonly queue: RawCdnFetchQueue;
   private readonly cache = new Map<string, string>();
+  private readonly maxTotalBytes: number;
+  private totalCachedBytes = 0;
   private cancelled = false;
 
   constructor(options: RawFetchOptions = {}) {
+    this.maxTotalBytes = Math.max(1024, options.maxTotalBytes ?? DEFAULT_MAX_HYDRATED_BYTES);
     this.queue = new RawCdnFetchQueue(options);
   }
 
   cancel(): void {
     this.cancelled = true;
+  }
+
+  reset(): void {
+    this.cancelled = false;
+    this.cache.clear();
+    this.totalCachedBytes = 0;
+  }
+
+  clear(): void {
+    this.cache.clear();
+    this.totalCachedBytes = 0;
+  }
+
+  getTotalCachedBytes(): number {
+    return this.totalCachedBytes;
   }
 
   getCachedContent(filePath: string): string | undefined {
@@ -225,6 +326,17 @@ export class TieredRepoLoader {
 
   getAllCachedContents(): Record<string, string> {
     return Object.fromEntries(this.cache.entries());
+  }
+
+  private storeInCache(filePath: string, content: string): boolean {
+    if (this.cache.has(filePath)) return true;
+    const size = content.length;
+    if (this.totalCachedBytes + size > this.maxTotalBytes) {
+      return false;
+    }
+    this.cache.set(filePath, content);
+    this.totalCachedBytes += size;
+    return true;
   }
 
   /**
@@ -242,10 +354,13 @@ export class TieredRepoLoader {
       .slice(0, 30);
 
     const fetched = await this.queue.fetchBatch(owner, repo, commitSha, tier1Paths);
+    const stored: Record<string, string> = {};
     for (const [k, v] of Object.entries(fetched)) {
-      this.cache.set(k, v);
+      if (this.storeInCache(k, v)) {
+        stored[k] = v;
+      }
     }
-    return fetched;
+    return stored;
   }
 
   /**
@@ -268,10 +383,71 @@ export class TieredRepoLoader {
     }
 
     const fetched = await this.queue.fetchBatch(owner, repo, commitSha, missing);
+    const stored: Record<string, string> = {};
     for (const [k, v] of Object.entries(fetched)) {
-      this.cache.set(k, v);
+      if (this.storeInCache(k, v)) {
+        stored[k] = v;
+      }
     }
-    return fetched;
+    return stored;
+  }
+
+  /**
+   * Hydrates `file.content` across eligible tree entries up to `maxFiles` and `maxTotalBytes`.
+   * Intended for Wave 2 client indexing & search hydration on GitHub repos.
+   */
+  async hydrateFiles(
+    owner: string,
+    repo: string,
+    commitSha: string,
+    tree: RepositoryFile[],
+    options?: { maxFiles?: number; onBatch?: (batch: Record<string, string>) => void }
+  ): Promise<HydrateFilesResult> {
+    const maxFiles = Math.max(1, options?.maxFiles ?? 250);
+    const eligible = filterIngestionTree(tree)
+      .map((f) => f.path)
+      .slice(0, maxFiles);
+
+    const tier1 = eligible.filter(isTier1File);
+    const rest = eligible.filter((p) => !isTier1File(p));
+    const ordered = [...tier1, ...rest];
+
+    let truncated = false;
+    const chunkSize = MAX_RAW_CDN_CONCURRENCY;
+
+    for (let cursor = 0; cursor < ordered.length; cursor += chunkSize) {
+      if (this.cancelled || this.totalCachedBytes >= this.maxTotalBytes) {
+        truncated = true;
+        break;
+      }
+      const slice = ordered.slice(cursor, cursor + chunkSize).filter((p) => !this.cache.has(p));
+      if (slice.length === 0) continue;
+
+      const batch = await this.queue.fetchBatch(owner, repo, commitSha, slice);
+      const storedBatch: Record<string, string> = {};
+      for (const [k, v] of Object.entries(batch)) {
+        if (this.storeInCache(k, v)) {
+          storedBatch[k] = v;
+        } else {
+          truncated = true;
+        }
+      }
+      if (options?.onBatch && Object.keys(storedBatch).length > 0) {
+        options.onBatch(storedBatch);
+      }
+    }
+
+    const files = tree.map((file) => {
+      const content = this.cache.get(file.path);
+      return content !== undefined ? { ...file, content } : file;
+    });
+
+    return {
+      files,
+      contents: this.getAllCachedContents(),
+      bytesLoaded: this.totalCachedBytes,
+      truncated
+    };
   }
 
   /**
@@ -295,24 +471,27 @@ export class TieredRepoLoader {
       const chunkSize = 10;
 
       const scheduleNext = () => {
-        if (this.cancelled || cursor >= remaining.length) {
+        if (this.cancelled || cursor >= remaining.length || this.totalCachedBytes >= this.maxTotalBytes) {
           resolve();
           return;
         }
 
         const runChunk = async () => {
-          if (this.cancelled) {
+          if (this.cancelled || this.totalCachedBytes >= this.maxTotalBytes) {
             resolve();
             return;
           }
           const slice = remaining.slice(cursor, cursor + chunkSize);
           cursor += chunkSize;
           const batch = await this.queue.fetchBatch(owner, repo, commitSha, slice);
+          const storedBatch: Record<string, string> = {};
           for (const [k, v] of Object.entries(batch)) {
-            this.cache.set(k, v);
+            if (this.storeInCache(k, v)) {
+              storedBatch[k] = v;
+            }
           }
-          if (onBatch && Object.keys(batch).length > 0) {
-            onBatch(batch);
+          if (onBatch && Object.keys(storedBatch).length > 0) {
+            onBatch(storedBatch);
           }
           scheduleNext();
         };

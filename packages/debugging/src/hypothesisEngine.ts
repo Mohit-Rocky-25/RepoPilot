@@ -334,34 +334,40 @@ export class HypothesisEngine {
     // Detect test framework from repo files
     const detectedFramework = detectTestFramework(repoFiles);
 
-    // Regression-test generation
+    // Regression-test TODO placeholder scaffold
     if (detectedFramework && culpritFrame) {
-      const testName = `test_${culpritFrame.functionName || "reproduce_issue"}`;
+      const safeFnId = (culpritFrame.functionName || "reproduce_issue").replace(
+        /[^a-zA-Z0-9_]/g,
+        "_"
+      );
+      const testName = `test_${safeFnId}`;
       if (detectedFramework === "vitest" || detectedFramework === "jest") {
         suggestedTests.push(`import { describe, it, expect } from "${detectedFramework}";
 
 describe("Regression: ${issueTitle || "Issue Reproduction"}", () => {
-  it("handles boundary condition without throwing in ${culpritFrame.filePath}", async () => {
-    // Unverified test scaffold - review before running
-    // Expect failure prior to patch; expect success after patch
-    expect(true).toBe(true);
-  });
+  // TODO placeholder scaffold — does NOT verify the bug until real reproduction inputs are added.
+  it.todo("TODO: reproduce failure at ${culpritFrame.filePath}:${culpritFrame.lineNumber} and assert the fix");
+  // Example template once fixtures are wired:
+  // it("handles boundary condition without throwing in ${culpritFrame.filePath}", async () => {
+  //   expect(() => { /* invoke ${safeFnId} with failing input */ }).not.toThrow();
+  // });
 });`);
       } else if (detectedFramework === "pytest") {
         suggestedTests.push(`import pytest
 
+@pytest.mark.skip(reason="TODO placeholder scaffold: add failing reproduction input before enabling")
 def ${testName}():
-    """Regression test for: ${issueTitle || "Issue Reproduction"}"""
-    # Unverified test scaffold - review before running
-    pass`);
+    """TODO placeholder regression test for: ${issueTitle || "Issue Reproduction"}"""
+    raise NotImplementedError("TODO: reproduce failure at ${culpritFrame.filePath}:${culpritFrame.lineNumber}")`);
       } else if (detectedFramework === "go") {
-        suggestedTests.push(`func TestRegression_${culpritFrame.functionName || "Issue"}(t *testing.T) {
-    // Unverified test scaffold - review before running
+        suggestedTests.push(`func TestRegression_${safeFnId}(t *testing.T) {
+    t.Skip("TODO placeholder scaffold: add failing reproduction input for ${culpritFrame.filePath}:${culpritFrame.lineNumber}")
 }`);
       } else if (detectedFramework === "cargo") {
         suggestedTests.push(`#[test]
+#[ignore = "TODO placeholder scaffold: add failing reproduction input"]
 fn test_regression() {
-    // Unverified test scaffold - review before running
+    todo!("Reproduce failure at ${culpritFrame.filePath}:${culpritFrame.lineNumber}");
 }`);
       }
     } else {
@@ -426,7 +432,7 @@ fn test_regression() {
             confidence = "low";
             confidenceReason += ` In-memory type check failed: ${typeCheck.reason}`;
           } else if (typeCheck.status === "passed") {
-            confidenceReason += " In-memory TypeScript type check passed.";
+            confidenceReason += ` In-memory check: ${typeCheck.reason}`;
           }
 
           candidatePatch = {

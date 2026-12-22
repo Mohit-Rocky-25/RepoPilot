@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getToken } from "next-auth/jwt";
-import { validateGitHubOwner, validateGitHubRepo, validateGitRevision } from "@/lib/security";
+import { validateGitHubOwner, validateGitHubRepo, validateGitRevision, sanitizeErrorMessage } from "@/lib/security";
 import { filterIngestionTree } from "@/lib/rawCdnFetcher";
-import { buildGitHubAuthHeader } from "@/lib/githubTreeAuth";
+import { resolveServerGitHubAuth } from "@/lib/resolveServerGitHubAuth";
 import type { RepositoryFile } from "@repopilot/core";
 
 export const dynamic = "force-dynamic";
@@ -31,11 +30,11 @@ function buildForbiddenResponse(ghRes: Response): NextResponse {
     {
       error: isRateLimit
         ? "GitHub API rate limit temporarily exhausted."
-        : "Repository is private or access is forbidden. RepoPilot only indexes public repositories.",
+        : "Repository is private or access is forbidden. Add a GitHub token in Settings to access private repositories.",
       code,
       resetAt
     },
-    { status: 403, headers }
+    { status: ghRes.status === 429 ? 429 : 403, headers }
   );
 }
 
@@ -56,48 +55,45 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Invalid revision parameter." }, { status: 400 });
     }
 
-    // 1. Read encrypted Auth.js JWT server-side
-    const secret = process.env.AUTH_SECRET || "repopilot-dev-fallback-secret-change-in-production";
-    const token = await getToken({
-      req,
-      secret,
-      secureCookie: req.nextUrl.protocol === "https:"
-    }).catch(() => null);
-
-    // 2. Token Waterfall: User GitHub token -> App OAuth Basic Auth -> Unauthenticated
-    const authHeader = buildGitHubAuthHeader(
-      token?.githubAccessToken,
-      process.env.AUTH_GITHUB_ID || process.env.GITHUB_CLIENT_ID,
-      process.env.AUTH_GITHUB_SECRET || process.env.GITHUB_CLIENT_SECRET
-    );
+    // Unified 4-tier GitHub auth resolver (x-github-token -> Auth.js JWT -> App Basic -> GITHUB_TOKEN)
+    const auth = await resolveServerGitHubAuth(req);
 
     const ghHeaders: Record<string, string> = {
       Accept: "application/vnd.github.v3+json",
       "User-Agent": "RepoPilot-OSS-Client/1.1"
     };
-    if (authHeader) {
-      ghHeaders["Authorization"] = authHeader;
+    if (auth.authHeader) {
+      ghHeaders["Authorization"] = auth.authHeader;
     }
 
-    // Call 1: Resolve target ref / HEAD to immutable commit_sha
+    // Call 1: Resolve target ref / HEAD to immutable commit_sha & tree_sha
     const commitUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(ref)}`;
     const commitRes = await fetch(commitUrl, { headers: ghHeaders });
 
+    if (commitRes.status === 401) {
+      return NextResponse.json(
+        {
+          error: "GitHub API authentication failed (401 Bad credentials). Please verify your token.",
+          code: "UNAUTHORIZED"
+        },
+        { status: 401, headers: extractForwardedHeaders(commitRes) }
+      );
+    }
     if (commitRes.status === 403 || commitRes.status === 429) {
       return buildForbiddenResponse(commitRes);
     }
     if (commitRes.status === 404) {
       return NextResponse.json(
         {
-          error: "Repository not found or is private.",
-          code: "PRIVATE_REPO"
+          error: "Repository or revision not found (if private, verify your GitHub token in Settings).",
+          code: "NOT_FOUND"
         },
-        { status: 403, headers: extractForwardedHeaders(commitRes) }
+        { status: 404, headers: extractForwardedHeaders(commitRes) }
       );
     }
     if (!commitRes.ok) {
       return NextResponse.json(
-        { error: `Failed to resolve HEAD commit (HTTP ${commitRes.status}).` },
+        { error: `Failed to resolve commit revision (HTTP ${commitRes.status}).` },
         { status: commitRes.status, headers: extractForwardedHeaders(commitRes) }
       );
     }
@@ -107,6 +103,7 @@ export async function GET(req: NextRequest) {
       commit?: { tree?: { sha?: string } };
     };
     const commitSha = commitData.sha || ref;
+    const treeSha = commitData.commit?.tree?.sha || commitSha;
 
     // Call 2: Fetch entire recursive file tree with ETag forwarding
     const treeHeaders: Record<string, string> = { ...ghHeaders };
@@ -115,7 +112,7 @@ export async function GET(req: NextRequest) {
       treeHeaders["If-None-Match"] = ifNoneMatch;
     }
 
-    const treeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`;
+    const treeUrl = `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(treeSha)}?recursive=1`;
     const treeRes = await fetch(treeUrl, { headers: treeHeaders });
 
     if (treeRes.status === 304) {
@@ -125,8 +122,22 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    if (treeRes.status === 401) {
+      return NextResponse.json(
+        { error: "GitHub API authentication failed (401 Bad credentials).", code: "UNAUTHORIZED" },
+        { status: 401, headers: extractForwardedHeaders(treeRes) }
+      );
+    }
+
     if (treeRes.status === 403 || treeRes.status === 429) {
       return buildForbiddenResponse(treeRes);
+    }
+
+    if (treeRes.status === 404) {
+      return NextResponse.json(
+        { error: "Repository tree not found.", code: "NOT_FOUND" },
+        { status: 404, headers: extractForwardedHeaders(treeRes) }
+      );
     }
 
     if (!treeRes.ok) {
@@ -154,6 +165,15 @@ export async function GET(req: NextRequest) {
     const filteredTree = filterIngestionTree(rawBlobs);
     const outHeaders = extractForwardedHeaders(treeRes);
 
+    const quotaMode =
+      auth.authSource === "oauth-session" || auth.authSource === "header-pat"
+        ? "github-user"
+        : auth.authSource === "app-basic"
+        ? "github-app-basic"
+        : auth.authSource === "env-token"
+        ? "github-env-token"
+        : "unauthenticated";
+
     return NextResponse.json(
       {
         success: true,
@@ -162,17 +182,13 @@ export async function GET(req: NextRequest) {
         commitSha,
         treeTruncated: Boolean(treeData.truncated),
         tree: filteredTree,
-        quotaMode: token?.githubAccessToken
-          ? "github-user"
-          : authHeader
-          ? "github-app-basic"
-          : "unauthenticated"
+        quotaMode
       },
       { status: 200, headers: outHeaders }
     );
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to fetch repository tree." },
+      { error: sanitizeErrorMessage(err instanceof Error ? err.message : undefined, "Failed to fetch repository tree.") },
       { status: 500 }
     );
   }

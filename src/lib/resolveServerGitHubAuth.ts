@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { GitHubClient } from "@repopilot/github";
+import { GitHubClient, hashPrincipalScope } from "@repopilot/github";
 import { buildGitHubAuthHeader } from "./githubTreeAuth";
 
 export type GitHubAuthSource =
@@ -15,7 +15,34 @@ export interface ResolvedGitHubAuth {
   authHeader?: string;
   hasPersonalToken: boolean;
   authSource: GitHubAuthSource;
+  authScope: string;
   sessionUserName?: string;
+}
+
+/**
+ * Computes a non-reversible cache isolation scope for resolved GitHub credentials.
+ * Unauthenticated and App OAuth Basic Auth share "public" since neither accesses private repos.
+ */
+export function computeGitHubAuthScope(
+  auth: Pick<ResolvedGitHubAuth, "token" | "authHeader" | "authSource">
+): string {
+  if (auth.authSource === "unauthenticated" || auth.authSource === "app-basic") {
+    return "public";
+  }
+  if (auth.authHeader && !auth.authHeader.startsWith("Basic ")) {
+    return hashPrincipalScope(auth.authHeader);
+  }
+  if (auth.token) {
+    return hashPrincipalScope(auth.token);
+  }
+  return "public";
+}
+
+function isSecureRequest(req: NextRequest): boolean {
+  if (req.nextUrl?.protocol === "https:") return true;
+  const forwardedProto = req.headers.get("x-forwarded-proto");
+  if (!forwardedProto) return false;
+  return forwardedProto.split(",")[0].trim().toLowerCase() === "https";
 }
 
 /**
@@ -28,11 +55,13 @@ export interface ResolvedGitHubAuth {
 export async function resolveServerGitHubAuth(req: NextRequest): Promise<ResolvedGitHubAuth> {
   const headerToken = req.headers.get("x-github-token")?.trim();
   if (headerToken) {
+    const authHeader = buildGitHubAuthHeader(headerToken);
     return {
       token: headerToken,
-      authHeader: buildGitHubAuthHeader(headerToken),
+      authHeader,
       hasPersonalToken: true,
-      authSource: "header-pat"
+      authSource: "header-pat",
+      authScope: computeGitHubAuthScope({ token: headerToken, authHeader, authSource: "header-pat" })
     };
   }
 
@@ -40,8 +69,7 @@ export async function resolveServerGitHubAuth(req: NextRequest): Promise<Resolve
   let sessionUserName: string | undefined;
   try {
     const secret = process.env.AUTH_SECRET || "repopilot-dev-fallback-secret-change-in-production";
-    const secureCookie =
-      req.nextUrl?.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+    const secureCookie = isSecureRequest(req);
     const jwt = await getToken({ req, secret, secureCookie });
     if (typeof jwt?.githubAccessToken === "string" && jwt.githubAccessToken.trim()) {
       sessionGithubToken = jwt.githubAccessToken.trim();
@@ -52,11 +80,17 @@ export async function resolveServerGitHubAuth(req: NextRequest): Promise<Resolve
   }
 
   if (sessionGithubToken) {
+    const authHeader = buildGitHubAuthHeader(sessionGithubToken);
     return {
       token: sessionGithubToken,
-      authHeader: buildGitHubAuthHeader(sessionGithubToken),
+      authHeader,
       hasPersonalToken: true,
       authSource: "oauth-session",
+      authScope: computeGitHubAuthScope({
+        token: sessionGithubToken,
+        authHeader,
+        authSource: "oauth-session"
+      }),
       sessionUserName
     };
   }
@@ -68,23 +102,27 @@ export async function resolveServerGitHubAuth(req: NextRequest): Promise<Resolve
     return {
       authHeader: basicHeader,
       hasPersonalToken: false,
-      authSource: "app-basic"
+      authSource: "app-basic",
+      authScope: "public"
     };
   }
 
   const envToken = process.env.GITHUB_TOKEN?.trim();
   if (envToken) {
+    const authHeader = buildGitHubAuthHeader(envToken);
     return {
       token: envToken,
-      authHeader: buildGitHubAuthHeader(envToken),
+      authHeader,
       hasPersonalToken: false,
-      authSource: "env-token"
+      authSource: "env-token",
+      authScope: computeGitHubAuthScope({ token: envToken, authHeader, authSource: "env-token" })
     };
   }
 
   return {
     hasPersonalToken: false,
-    authSource: "unauthenticated"
+    authSource: "unauthenticated",
+    authScope: "public"
   };
 }
 

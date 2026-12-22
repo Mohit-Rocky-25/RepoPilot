@@ -5,7 +5,7 @@ const config: Config = {
     "./src/**/*.{js,ts,jsx,tsx,mdx}",
     "./packages/**/*.{js,ts,jsx,tsx,mdx}"
   ],
-  darkMode: ["class", '[data-theme="dark"]'],
+  darkMode: ["selector", '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
@@ -15,16 +15,24 @@ const config: Config = {
           "surface-alt": "var(--color-surface-alt)",
           border: "var(--color-border)",
           "border-subtle": "var(--color-border-subtle)",
+          "border-hover": "var(--color-border-hover)",
           text: "var(--color-text)",
+          "text-secondary": "var(--color-text-secondary)",
           "text-muted": "var(--color-text-muted)",
           "text-subtle": "var(--color-text-subtle)",
           blue: "var(--color-blue)",
           "blue-hover": "var(--color-blue-hover)",
+          "primary-hover": "var(--color-primary-hover)",
+          "blue-text": "var(--color-blue-text)",
           "blue-surface": "var(--color-blue-surface)",
           red: "var(--color-red)",
+          "red-surface": "var(--color-danger-surface)",
+          danger: "var(--color-danger-text)",
           "danger-text": "var(--color-danger-text)",
           "danger-surface": "var(--color-danger-surface)",
           yellow: "var(--color-yellow)",
+          "yellow-surface": "var(--color-warning-surface)",
+          warning: "var(--color-warning-text)",
           "warning-text": "var(--color-warning-text)",
           "warning-surface": "var(--color-warning-surface)",
           green: "var(--color-green)",
@@ -32,9 +40,17 @@ const config: Config = {
           "green-surface": "var(--color-green-surface)",
           purple: "var(--color-purple)",
           "purple-surface": "var(--color-purple-surface)",
-          "code-bg": "var(--color-code-bg)",
-          "code-text": "var(--color-code-text)",
-          "code-comment": "var(--color-code-comment)"
+          "code-bg": "var(--code-bg)",
+          "code-header-bg": "var(--code-header-bg)",
+          "code-border": "var(--code-border)",
+          "code-text": "var(--code-text)",
+          "code-muted": "var(--code-muted)",
+          "code-comment": "var(--code-comment)",
+          "code-keyword": "var(--code-keyword)",
+          "code-string": "var(--code-string)",
+          "code-number": "var(--code-number)",
+          "code-type": "var(--code-type)",
+          "code-fn": "var(--code-fn)"
         },
         linear: {
           canvas: "var(--linear-canvas)",
@@ -75,11 +91,12 @@ const config: Config = {
       },
       borderRadius: {
         xs: "4px",
-        sm: "6px",
-        DEFAULT: "8px",
-        md: "8px",
-        lg: "12px",
-        xl: "16px",
+        sm: "4px",
+        DEFAULT: "6px",
+        md: "6px",
+        lg: "8px",
+        xl: "12px",
+        "2xl": "16px",
         full: "9999px"
       },
       fontFamily: {

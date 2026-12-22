@@ -2,19 +2,32 @@ import { z } from "zod";
 
 const GITHUB_SEGMENT_RE = /^[a-zA-Z0-9_.-]{1,100}$/;
 
+export interface ParsedGitHubRepoTarget {
+  owner: string;
+  repo: string;
+  normalizedUrl: string;
+  ref?: string;
+  subpath?: string;
+}
+
+function safeDecodeSegment(seg: string): string | null {
+  try {
+    const decoded = decodeURIComponent(seg);
+    if (!decoded || decoded.includes("\0") || decoded.includes("\\")) return null;
+    if (decoded === "." || decoded === ".." || decoded.includes("..")) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Normalizes any valid GitHub link format into https://github.com/owner/repo
- * while enforcing strict SSRF host validation (github.com only).
- * Supported inputs:
- * - https://github.com/owner/repo(.git)
- * - https://github.com/owner/repo/tree/branch/subpath
- * - https://github.com/owner/repo/blob/branch/file
- * - https://github.com/owner/repo?tab=...#readme
- * - github.com/owner/repo
- * - git@github.com:owner/repo.git
- * - owner/repo
+ * Parses any valid GitHub link format into structured target coordinates
+ * (`owner`, `repo`, `normalizedUrl`, plus optional `ref` and `subpath` from
+ * `/tree/<ref>/<subpath>` or `/blob/<ref>/<subpath>` URLs) while enforcing
+ * strict SSRF host validation (github.com over HTTPS only).
  */
-export function normalizeGitHubRepoInput(raw: string): string | null {
+export function parseGitHubRepoTarget(raw: string): ParsedGitHubRepoTarget | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
@@ -28,6 +41,8 @@ export function normalizeGitHubRepoInput(raw: string): string | null {
 
   let owner: string | undefined;
   let repo: string | undefined;
+  let ref: string | undefined;
+  let subpath: string | undefined;
 
   // 1. SSH format: git@github.com:owner/repo(.git)
   const sshMatch = trimmed.match(/^git@github\.com:([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git)?\/?$/i);
@@ -46,6 +61,28 @@ export function normalizeGitHubRepoInput(raw: string): string | null {
       if (parts.length < 2) return null;
       owner = parts[0];
       repo = parts[1].replace(/\.git$/i, "");
+
+      if ((parts[2] === "tree" || parts[2] === "blob") && parts.length >= 4) {
+        const decodedRef = safeDecodeSegment(parts[3]);
+        if (decodedRef && /^[a-zA-Z0-9_.-]{1,128}$/.test(decodedRef)) {
+          ref = decodedRef;
+          if (parts.length >= 5) {
+            const decodedSubParts: string[] = [];
+            let validSub = true;
+            for (const rawSeg of parts.slice(4)) {
+              const decodedSeg = safeDecodeSegment(rawSeg);
+              if (!decodedSeg || decodedSeg.includes("/")) {
+                validSub = false;
+                break;
+              }
+              decodedSubParts.push(decodedSeg);
+            }
+            if (validSub && decodedSubParts.length > 0) {
+              subpath = decodedSubParts.join("/");
+            }
+          }
+        }
+      }
     } catch {
       return null;
     }
@@ -64,7 +101,30 @@ export function normalizeGitHubRepoInput(raw: string): string | null {
   if (owner.includes("..") || repo.includes("..")) return null;
   if (!GITHUB_SEGMENT_RE.test(owner) || !GITHUB_SEGMENT_RE.test(repo)) return null;
 
-  return `https://github.com/${owner}/${repo}`;
+  const target: ParsedGitHubRepoTarget = {
+    owner,
+    repo,
+    normalizedUrl: `https://github.com/${owner}/${repo}`
+  };
+  if (ref) target.ref = ref;
+  if (subpath) target.subpath = subpath;
+  return target;
+}
+
+/**
+ * Normalizes any valid GitHub link format into https://github.com/owner/repo
+ * while enforcing strict SSRF host validation (github.com only).
+ * Supported inputs:
+ * - https://github.com/owner/repo(.git)
+ * - https://github.com/owner/repo/tree/branch/subpath
+ * - https://github.com/owner/repo/blob/branch/file
+ * - https://github.com/owner/repo?tab=...#readme
+ * - github.com/owner/repo
+ * - git@github.com:owner/repo.git
+ * - owner/repo
+ */
+export function normalizeGitHubRepoInput(raw: string): string | null {
+  return parseGitHubRepoTarget(raw)?.normalizedUrl ?? null;
 }
 
 /**

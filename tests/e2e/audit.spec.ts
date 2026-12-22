@@ -7,9 +7,15 @@ const ROUTES = [
   "/architecture",
   "/search",
   "/debugging",
+  "/patches",
   "/assistant?mode=sample",
   "/docs",
-  "/settings"
+  "/examples",
+  "/history",
+  "/login",
+  "/settings",
+  "/settings/ai",
+  "/forbidden"
 ];
 
 test.describe("Phase 0: Full Route & Functional Audit", () => {
@@ -25,8 +31,8 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
           success: true,
           authenticated: false,
           rateLimit: {
-            limit: 5000,
-            remaining: 4999,
+            limit: 60,
+            remaining: 58,
             resetAt: new Date(Date.now() + 3600000).toISOString()
           }
         })
@@ -40,7 +46,8 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
           ollama: { available: false, models: [], baseUrl: "http://localhost:11434" },
           byoKey: { supported: true },
           hostedFreeTier: { available: false, flagEnabled: false, configured: false },
-          offline: { available: true }
+          offline: { available: true },
+          authProviders: { github: false, google: false, githubAppOAuth: false }
         })
       });
     });
@@ -58,13 +65,12 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
       if (msg.type() === "error") {
         const txt = msg.text();
         const locUrl = msg.location()?.url || "";
-        // Ignore browser-level probe failure when optional local Python engine / Ollama is offline
+        // Ignore browser-level probe failure ONLY for optional local Python engine / Ollama ports
         if (
           txt.includes("127.0.0.1:8000") ||
           txt.includes("localhost:11434") ||
           locUrl.includes("127.0.0.1:8000") ||
-          locUrl.includes("localhost:11434") ||
-          txt.includes("net::ERR_CONNECTION_REFUSED")
+          locUrl.includes("localhost:11434")
         ) {
           return;
         }
@@ -161,9 +167,9 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
     await expect(testBtn).toBeVisible();
     await testBtn.click();
 
-    // Either Ollama is running (Connected) or offline/CORS diagnostic appears cleanly
+    // Either Ollama is running (Connected) or offline/CORS diagnostic appears cleanly (both Unix & PowerShell commands)
     await expect(
-      page.getByText(/OLLAMA_ORIGINS="\*" ollama serve|Local Ollama is reachable!/i)
+      page.getByText(/OLLAMA_ORIGINS=|Local Ollama is reachable!/i).first()
     ).toBeVisible({ timeout: 10000 });
   });
 });

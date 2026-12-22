@@ -7,6 +7,8 @@ import { isOAuthEnabled } from "@/lib/featureFlags";
  *
  * Feature-Flagged: Disabled by default (ENABLE_GITHUB_APP_OAUTH=false).
  * Security: Uses high-entropy state and SHA-256 PKCE code_challenge.
+ * Scope: Defaults to read-only user identity ("read:user"). Only requests
+ *        "repo" scope when explicitly opted in via `?private=1`.
  */
 export async function GET(req: NextRequest) {
   if (!isOAuthEnabled()) {
@@ -43,11 +45,13 @@ export async function GET(req: NextRequest) {
     .digest("base64url");
 
   const redirectUri = new URL("/api/auth/github/callback", req.nextUrl.origin).toString();
+  const includePrivateRepos = req.nextUrl.searchParams.get("private") === "1";
+  const scope = includePrivateRepos ? "repo" : "read:user";
 
   const authUrl = new URL("https://github.com/login/oauth/authorize");
   authUrl.searchParams.set("client_id", clientId);
   authUrl.searchParams.set("redirect_uri", redirectUri);
-  authUrl.searchParams.set("scope", "repo");
+  authUrl.searchParams.set("scope", scope);
   authUrl.searchParams.set("state", state);
   authUrl.searchParams.set("code_challenge", codeChallenge);
   authUrl.searchParams.set("code_challenge_method", "S256");

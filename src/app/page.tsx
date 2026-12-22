@@ -3,80 +3,33 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import {
-  FolderTree,
-  Bot,
-  Bug,
-  GitPullRequest,
-  Github,
-  ArrowRight,
-  ShieldCheck,
-  Activity,
-  Lock,
-  Sparkles,
-  Check,
-  AlertCircle,
-  Clock,
-  Layers,
-  Pause,
-  Play
-} from "lucide-react";
+import { Github, ArrowRight, AlertCircle, FolderTree, Clock } from "lucide-react";
 import { useRepository } from "@/context/RepositoryContext";
 import { Button } from "@/components/ui/Button";
-import { AccentCard } from "@/components/ui/signature";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { clientFetch } from "@/lib/api";
 import { openCookieSettingsModal } from "@/lib/cookieConsent";
-import {
-  LandingMotionRoot,
-  HeroAmbientCanvas,
-  RevealBlock,
-  StaggerGrid,
-  StaggerItem,
-  InteractiveSpotlightCard,
-  SpringInteractiveWrapper,
-  useAmbientMotion
-} from "@/components/landing/MotionPrimitives";
+import { APP_VERSION_LABEL } from "@/lib/version";
+import { LandingMotionRoot, MotionSectionReveal } from "@/components/landing/MotionPrimitives";
 import { InteractivePipelinePreview } from "@/components/landing/InteractivePipelinePreview";
 import {
-  InteractivePathwayStrip,
-  InteractiveCapabilitiesGrid,
-  InteractiveBenchmarkSection,
-  AnimatedStepsTimeline
+  SpecStrip,
+  FeatureShowcases,
+  BenchmarksAndLimitsSection
 } from "@/components/landing/InteractiveLandingSections";
 
 export const dynamic = "force-dynamic";
 
-const HERO_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
-
-const AmbientMotionToggle: React.FC = () => {
-  const { ambientPaused, setAmbientPaused } = useAmbientMotion();
-  return (
-    <button
-      type="button"
-      onClick={() => setAmbientPaused((prev) => !prev)}
-      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-theme-surface/80 hover:bg-theme-surface border border-theme-border text-[11px] font-mono text-theme-text-muted hover:text-theme-text transition-colors cursor-pointer"
-      title={ambientPaused ? "Resume ambient background motion" : "Pause ambient background motion"}
-    >
-      {ambientPaused ? (
-        <>
-          <Play className="w-3 h-3 text-theme-green" />
-          <span>Resume Motion</span>
-        </>
-      ) : (
-        <>
-          <Pause className="w-3 h-3 text-theme-blue" />
-          <span>Pause Motion</span>
-        </>
-      )}
-    </button>
-  );
-};
+const EXAMPLE_REPOS = [
+  { label: "vercel/swr", owner: "vercel", repo: "swr" },
+  { label: "pallets/flask", owner: "pallets", repo: "flask" },
+  { label: "gin-gonic/gin", owner: "gin-gonic", repo: "gin" }
+];
 
 export default function HomePage() {
   const router = useRouter();
-  const { currentRepo, setIsImportModalOpen, saveRecentRepo, recentRepos } = useRepository();
+  const { currentRepo, setIsImportModalOpen, saveRecentRepo, setFiles, recentRepos } =
+    useRepository();
   const [repoUrl, setRepoUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +62,9 @@ export default function HomePage() {
       if (!res.ok) throw new Error(data.error || "Failed to import repository");
 
       saveRecentRepo(data.repository);
+      if (Array.isArray(data.tree) && data.tree.length > 0) {
+        setFiles(data.tree);
+      }
       router.push("/explore");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to import repository");
@@ -117,577 +73,299 @@ export default function HomePage() {
     }
   };
 
-  const problemCards = [
-    {
-      index: 0,
-      icon: FolderTree,
-      iconColor: "text-theme-blue",
-      title: "Hard to find where things start",
-      desc: "Big repos have hundreds of folders. RepoPilot points straight to the main app files, configs, and entry points."
-    },
-    {
-      index: 1,
-      icon: Layers,
-      iconColor: "text-theme-red",
-      title: "Unclear how files connect",
-      desc: "Instead of clicking through 20 tabs to trace imports, see a clean visual map of every module and link."
-    },
-    {
-      index: 2,
-      icon: Bug,
-      iconColor: "text-theme-warning-text",
-      title: "Confusing error stack traces",
-      desc: "Paste a crash log to skip noisy library lines and jump straight to the project code line that broke."
-    },
-    {
-      index: 3,
-      icon: ShieldCheck,
-      iconColor: "text-theme-green",
-      title: "Where do tests go?",
-      desc: "Quickly spot if a repo uses Vitest, Jest, PyTest, or Go tests so you know where to add your test."
-    },
-    {
-      index: 0,
-      icon: GitPullRequest,
-      iconColor: "text-theme-blue",
-      title: "Slow first contributions",
-      desc: "New contributors spend days reading docs just to understand the project layout. Skip straight to coding."
-    },
-    {
-      index: 1,
-      icon: Bot,
-      iconColor: "text-theme-red",
-      title: "AI tools that guess file names",
-      desc: "Normal chatbots sometimes invent fake files. RepoPilot checks every file link against real repository code."
-    }
-  ];
-
-  const howItWorksSteps = [
-    {
-      step: "01",
-      title: "Ingest & Pin Commit",
-      desc: "Paste any public GitHub URL to resolve its exact commit SHA, or open a local folder via browser IndexedDB."
-    },
-    {
-      step: "02",
-      title: "Extract AST & Maps",
-      desc: "Parse symbols with Tree-sitter WASM and turn repo manifests into 2D/3D module dependency graphs."
-    },
-    {
-      step: "03",
-      title: "Ask With Real Citations",
-      desc: "Use offline search, local Ollama, or Bring Your Own API Key (BYO) with every file citation verified."
-    },
-    {
-      step: "04",
-      title: "Trace & Verify Diffs",
-      desc: "Map runtime stack traces to exact source lines and inspect candidate unified diffs safely for review."
-    }
-  ];
+  const resumeRepo = currentRepo || (recentRepos.length > 0 ? recentRepos[0] : null);
 
   return (
     <LandingMotionRoot>
-      <div className="min-h-screen bg-theme-bg text-theme-text font-sans antialiased selection:bg-theme-blue/20">
-        {/* SECTION 1: HERO */}
-        <section className="relative px-6 lg:px-12 pt-12 pb-20 md:pt-16 md:pb-24 overflow-hidden">
-          <HeroAmbientCanvas />
+      <div className="bg-theme-bg text-theme-text font-sans antialiased">
+        {/* SECTION 1: ASYMMETRIC SPLIT HERO */}
+        <section className="py-10 sm:py-14 lg:py-16">
+          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+            {/* Left Column: Strictly Left-Aligned Editorial Workbench Intro */}
+            <div className="lg:col-span-5 space-y-5 text-left">
+              <p className="inline-flex items-center gap-2 text-xs font-medium text-theme-text-muted">
+                <span className="w-2 h-2 rounded-full bg-theme-green shrink-0" aria-hidden="true" />
+                <span>Open-Source · MIT · Read-Only Analysis</span>
+              </p>
 
-          <div className="max-w-5xl mx-auto text-center space-y-6 relative z-10">
-            {/* Clean Product Badge + Accessible Motion Pause Control */}
-            <motion.div
-              initial={{ opacity: 0, y: 12, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.42, ease: HERO_EASE }}
-              className="flex flex-wrap items-center justify-center gap-2.5"
-            >
-              <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-theme-surface border border-theme-border text-theme-text text-[13px] font-sans shadow-xs">
-                <RepoPilotLogo size={16} variant="mark" withGlow />
-                <span className="font-bold text-theme-text">RepoPilot v1.1</span>
-                <span className="text-theme-border">·</span>
-                <span className="font-medium text-theme-text-muted">
-                  Codebase Explorer, Architecture Maps &amp; Stack-Trace Debugger
-                </span>
-              </div>
-              <AmbientMotionToggle />
-            </motion.div>
+              <h1 className="text-[clamp(2rem,3.6vw,3.1rem)] leading-[1.08] tracking-[-0.03em] font-bold text-theme-text">
+                Understand any codebase from real source lines.
+              </h1>
 
-            {/* Editorial Headline */}
-            <motion.h1
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, delay: 0.06, ease: HERO_EASE }}
-              className="text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-theme-text leading-[1.12] max-w-3xl mx-auto"
-            >
-              See how any codebase works.
-              <br />
-              <span className="text-theme-blue">Map architecture &amp; debug with real code.</span>
-            </motion.h1>
+              <p className="text-[15.5px] leading-relaxed text-theme-text-secondary max-w-[46ch]">
+                Import a commit-pinned GitHub repository or open a local folder for Tree-sitter AST
+                search, 2D/3D dependency maps, and verified stack-trace debugging. No cloning and
+                $0 mandatory API spend.
+              </p>
 
-            {/* Clear Value Proposition */}
-            <motion.p
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, delay: 0.12, ease: HERO_EASE }}
-              className="text-base sm:text-lg text-theme-text-muted max-w-2xl mx-auto leading-relaxed font-normal"
-            >
-              Stop reading unfamiliar repositories file by file. Paste any GitHub URL or open a
-              local folder to generate 2D/3D and Mermaid architecture maps, search Tree-sitter AST
-              symbols, and trace stack traces to commit-verified fixes—offline, with local Ollama,
-              or BYO API keys.
-            </motion.p>
+              <form onSubmit={handleHeroImport} className="space-y-2.5 pt-1">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <label htmlFor="hero-repo-url" className="sr-only">
+                    GitHub repository URL
+                  </label>
+                  <div className="flex-1 flex items-center gap-2 px-3 rounded-lg bg-theme-surface border border-theme-border focus-within:border-theme-blue focus-within:ring-2 focus-within:ring-theme-blue/25 transition-colors min-h-[44px]">
+                    <Github className="w-4 h-4 text-theme-text-muted shrink-0" />
+                    <input
+                      id="hero-repo-url"
+                      type="text"
+                      placeholder="github.com/owner/repo"
+                      value={repoUrl}
+                      onChange={(e) => {
+                        setRepoUrl(e.target.value);
+                        setError(null);
+                      }}
+                      disabled={loading}
+                      className="w-full bg-transparent text-base sm:text-sm text-theme-text placeholder:text-theme-text-muted font-mono focus:outline-none min-h-[42px]"
+                    />
+                  </div>
 
-            {/* Hero Repository Input Form */}
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.18, ease: HERO_EASE }}
-              className="pt-4 max-w-xl mx-auto w-full"
-            >
-              <form
-                onSubmit={handleHeroImport}
-                className="flex flex-col sm:flex-row gap-2 p-1.5 bg-theme-surface border border-theme-border rounded-xl shadow-card focus-within:border-theme-blue focus-within:ring-2 focus-within:ring-theme-blue/20 transition-all"
-              >
-                <div className="flex-1 flex items-center px-3 gap-2">
-                  <Github className="w-4 h-4 text-theme-text-muted shrink-0" />
-                  <input
-                    type="text"
-                    placeholder="https://github.com/owner/repository"
-                    value={repoUrl}
-                    onChange={(e) => {
-                      setRepoUrl(e.target.value);
-                      setError(null);
-                    }}
-                    disabled={loading}
-                    className="w-full bg-transparent text-base sm:text-sm text-theme-text placeholder:text-theme-text-muted font-mono focus:outline-none min-h-[44px] sm:min-h-0"
-                  />
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    isLoading={loading}
+                    icon={!loading ? <ArrowRight className="w-4 h-4" /> : undefined}
+                    className="whitespace-nowrap shrink-0 sm:h-11"
+                  >
+                    {loading ? "Opening..." : "Begin Exploration"}
+                  </Button>
                 </div>
 
-                <motion.button
-                  type="submit"
-                  disabled={loading}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 24 }}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 sm:py-2.5 rounded-lg bg-theme-blue text-white text-sm sm:text-xs font-semibold hover:bg-theme-blue-hover transition-colors disabled:opacity-60 shrink-0 shadow-xs cursor-pointer min-h-[44px]"
-                >
-                  {loading ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Opening Repo...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Begin Exploration</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </motion.button>
+                {error && (
+                  <p
+                    role="alert"
+                    className="text-xs text-theme-danger-text font-medium flex items-center gap-1.5"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{error}</span>
+                  </p>
+                )}
               </form>
 
-              {/* Local Folder Option Directly Below */}
-              <div className="pt-2.5 text-center">
-                <motion.button
+              {/* Single Quiet Text Action Line */}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-theme-text-muted">
+                <button
                   type="button"
                   onClick={() => setIsImportModalOpen(true)}
-                  whileHover={{ y: -2, scale: 1.01 }}
-                  whileTap={{ scale: 0.97 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 24 }}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-xs font-mono text-theme-text-muted hover:text-theme-text transition-colors shadow-xs cursor-pointer min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 font-medium text-theme-blue-text hover:underline cursor-pointer"
                 >
-                  <FolderTree className="w-4 h-4 text-theme-blue" />
-                  <span>Or open a local folder on this device</span>
-                </motion.button>
-              </div>
-
-              {error && (
-                <motion.p
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="text-xs text-theme-danger font-mono mt-2 flex items-center justify-center gap-1.5"
-                >
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  <span>{error}</span>
-                </motion.p>
-              )}
-
-              <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-mono text-theme-text-muted pt-3">
-                <span className="flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-theme-green" /> Commit-SHA Pinning &amp; Local
-                  Folders
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-theme-green" /> Read-Only Static Analysis
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-theme-green" /> 5,000 req/hr with GitHub OAuth
-                </span>
-              </div>
-
-              {/* One-Click Live & Sample Repo Buttons Above the Fold */}
-              <div className="pt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs font-sans">
-                <span className="text-theme-text-muted font-medium">Try an example:</span>
-                {[
-                  { label: "vercel/swr", owner: "vercel", repo: "swr" },
-                  { label: "pallets/flask", owner: "pallets", repo: "flask" },
-                  { label: "gin-gonic/gin", owner: "gin-gonic", repo: "gin" }
-                ].map((ex) => (
-                  <SpringInteractiveWrapper key={ex.label} className="inline-block">
+                  <FolderTree className="w-3.5 h-3.5 shrink-0" />
+                  <span>Open a local folder</span>
+                </button>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span>Try:</span>
+                  {EXAMPLE_REPOS.map((ex) => (
                     <Link
+                      key={ex.label}
                       href={`/explore?owner=${ex.owner}&repo=${ex.repo}`}
-                      className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-full bg-theme-surface hover:bg-theme-surface-alt border border-theme-border hover:border-theme-blue text-theme-text font-semibold transition-colors shadow-xs inline-flex items-center gap-1.5"
+                      className="inline-flex items-center min-h-[36px] sm:min-h-0 font-mono font-medium text-theme-text hover:text-theme-blue-text hover:underline"
                     >
-                      <Github className="w-3.5 h-3.5 text-theme-blue" />
-                      <span>{ex.label}</span>
+                      {ex.label}
                     </Link>
-                  </SpringInteractiveWrapper>
-                ))}
-                <SpringInteractiveWrapper className="inline-block">
-                  <Link
-                    href="/assistant?mode=sample"
-                    className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-full bg-theme-blue-surface hover:bg-theme-blue/15 border border-theme-blue/30 text-theme-blue font-semibold transition-colors shadow-xs inline-flex items-center gap-1.5"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Sample Q&amp;A</span>
-                  </Link>
-                </SpringInteractiveWrapper>
+                  ))}
+                </span>
               </div>
 
-              {/* Interactive 3-Step Pathway Strip */}
-              <InteractivePathwayStrip />
-            </motion.div>
-
-            {/* Active Repo Banner if already loaded */}
-            {currentRepo && (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="pt-2 max-w-xl mx-auto"
-              >
-                <div className="p-3 bg-theme-surface border border-theme-border rounded-xl shadow-xs flex items-center justify-between gap-3 text-left">
-                  <div className="truncate">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-theme-green animate-pulse" />
-                      <span className="text-xs font-mono font-semibold text-theme-text truncate">
-                        {currentRepo.fullName}
+              {/* Compact Resume Row */}
+              {resumeRepo && (
+                <div className="pt-3 border-t border-theme-border flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-theme-text-muted font-medium">
+                    <Clock className="w-3.5 h-3.5 text-theme-blue-text shrink-0" />
+                    Resume:
+                  </span>
+                  <Link
+                    href={
+                      resumeRepo.isLocal
+                        ? "/explore"
+                        : `/explore?owner=${resumeRepo.owner}&repo=${resumeRepo.repo}${
+                            resumeRepo.selectedRevision ? `&sha=${resumeRepo.selectedRevision}` : ""
+                          }`
+                    }
+                    className="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 font-mono font-semibold text-theme-text hover:text-theme-blue-text hover:underline"
+                  >
+                    <span>{resumeRepo.fullName}</span>
+                    {resumeRepo.selectedRevision && (
+                      <span className="text-theme-text-muted font-normal tabular-nums">
+                        @{resumeRepo.selectedRevision.slice(0, 7)}
                       </span>
-                    </div>
-                    <span className="text-[11px] font-mono text-theme-text-muted">
-                      Commit:{" "}
-                      {currentRepo.selectedRevision
-                        ? currentRepo.selectedRevision.slice(0, 7)
-                        : "HEAD"}
-                    </span>
-                  </div>
-                  <Link href="/explore">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<ArrowRight className="w-3.5 h-3.5" />}
-                    >
-                      Open Workspace
-                    </Button>
+                    )}
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
-              </motion.div>
-            )}
+              )}
+            </div>
 
-            {/* Recently Loaded Repositories (Stored Locally) */}
-            {recentRepos && recentRepos.length > 0 && (
-              <RevealBlock className="pt-4 max-w-2xl mx-auto text-left">
-                <div className="flex items-center justify-between pb-2 border-b border-theme-border">
-                  <span className="text-xs font-mono text-theme-text-muted flex items-center gap-1.5 uppercase tracking-wider">
-                    <Clock className="w-3.5 h-3.5 text-theme-blue" />
-                    <span>Recent Repositories</span>
-                  </span>
-                  <span className="text-[11px] font-mono text-theme-text-muted">
-                    Saved in your browser
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3">
-                  {recentRepos.slice(0, 4).map((repo) => (
-                    <SpringInteractiveWrapper key={repo.fullName}>
-                      <Link
-                        href={
-                          repo.isLocal
-                            ? "/explore"
-                            : `/explore?owner=${repo.owner}&repo=${repo.repo}${
-                                repo.selectedRevision ? `&sha=${repo.selectedRevision}` : ""
-                              }`
-                        }
-                        className="p-3 bg-theme-surface hover:bg-theme-surface-alt border border-theme-border rounded-xl shadow-xs flex items-center justify-between gap-2 group transition-colors"
-                      >
-                        <div className="truncate">
-                          <div className="flex items-center gap-1.5">
-                            <Github className="w-3.5 h-3.5 text-theme-text-muted shrink-0" />
-                            <span className="text-xs font-mono font-semibold text-theme-text group-hover:text-theme-blue truncate">
-                              {repo.fullName}
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-mono text-theme-text-muted block truncate mt-0.5">
-                            {repo.description || "Public repository"}
-                          </span>
-                        </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-theme-text-muted group-hover:text-theme-blue shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                      </Link>
-                    </SpringInteractiveWrapper>
-                  ))}
-                </div>
-              </RevealBlock>
-            )}
-
-            {/* Interactive System Architecture Pipeline Graphic */}
-            <InteractivePipelinePreview />
+            {/* Right Column: Real Interactive 3-Tab Workbench Frame */}
+            <div className="lg:col-span-7 min-w-0">
+              <InteractivePipelinePreview />
+            </div>
           </div>
         </section>
 
-        {/* SECTION 2: THE PROBLEM */}
-        <section
-          id="problem"
-          className="px-6 lg:px-12 py-16 bg-theme-surface-alt border-y border-theme-border"
-        >
-          <div className="max-w-6xl mx-auto space-y-10">
-            <RevealBlock className="max-w-2xl space-y-2.5">
-              <span className="text-xs font-mono text-theme-blue font-semibold uppercase tracking-wider">
-                Why We Built This
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-theme-text">
-                Reading a new codebase takes too long.
-              </h2>
-              <p className="text-sm text-theme-text-muted leading-relaxed">
-                Whether you are a student joining open source or a developer debugging an unfamiliar
-                app, finding where things live should not take hours:
-              </p>
-            </RevealBlock>
+        {/* SECTION 2: QUIET HAIRLINE SPECIFICATION STRIP */}
+        <SpecStrip />
 
-            <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {problemCards.map((card) => {
-                const Icon = card.icon;
-                return (
-                  <StaggerItem key={card.title}>
-                    <InteractiveSpotlightCard className="h-full">
-                      <AccentCard index={card.index} className="p-6 space-y-3 h-full">
-                        <motion.div
-                          whileHover={{ rotate: [-4, 4, 0], scale: 1.08 }}
-                          transition={{ duration: 0.35 }}
-                          className={`w-10 h-10 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-center ${card.iconColor}`}
-                        >
-                          <Icon className="w-5 h-5" />
-                        </motion.div>
-                        <h3 className="text-base font-semibold text-theme-text font-mono">
-                          {card.title}
-                        </h3>
-                        <p className="text-xs text-theme-text-muted leading-relaxed">{card.desc}</p>
-                      </AccentCard>
-                    </InteractiveSpotlightCard>
-                  </StaggerItem>
-                );
-              })}
-            </StaggerGrid>
-          </div>
-        </section>
+        {/* SECTION 3: 3 ALTERNATING ASYMMETRIC FEATURE SHOWCASES */}
+        <FeatureShowcases />
 
-        {/* SECTION 3: HOW IT WORKS (ANIMATED 4 STEPS TIMELINE) */}
-        <section id="how-it-works" className="px-6 lg:px-12 py-16 bg-theme-bg">
-          <div className="max-w-6xl mx-auto space-y-10">
-            <RevealBlock className="max-w-2xl space-y-2.5">
-              <span className="text-xs font-mono text-theme-blue font-semibold uppercase tracking-wider">
-                How It Works
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-theme-text">
-                Real code facts first. Optional AI second.
-              </h2>
-              <p className="text-sm text-theme-text-muted leading-relaxed">
-                Every tool works directly on real source files without needing a paid AI plan—and if
-                you connect AI, every answer stays grounded in verified lines.
-              </p>
-            </RevealBlock>
+        {/* SECTION 4: BENCHMARKS & HONEST LIMITS */}
+        <BenchmarksAndLimitsSection />
 
-            <AnimatedStepsTimeline steps={howItWorksSteps} />
-          </div>
-        </section>
+        {/* SECTION 5: LEFT-ALIGNED FINAL ACTION BAND */}
+        <section className="py-14 lg:py-16 border-t border-theme-border bg-theme-surface">
+          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10">
+            <MotionSectionReveal className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="space-y-1.5">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text">
+                  Inspect a repository in seconds.
+                </h2>
+                <p className="text-sm text-theme-text-muted">
+                  Zero setup. Works offline. MIT licensed.
+                </p>
+              </div>
 
-        {/* SECTION 4: WHAT YOU CAN DO (CAPABILITIES WITH INTERACTIVE FILTER TABS) */}
-        <section
-          id="capabilities"
-          className="px-6 lg:px-12 py-16 bg-theme-surface-alt border-y border-theme-border"
-        >
-          <div className="max-w-6xl mx-auto space-y-10">
-            <RevealBlock className="max-w-2xl space-y-2.5">
-              <span className="text-xs font-mono text-theme-blue font-semibold uppercase tracking-wider">
-                Inside RepoPilot
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-theme-text">
-                Everything you need to explore a repo fast.
-              </h2>
-              <p className="text-sm text-theme-text-muted leading-relaxed">
-                Built for real engineering workflows—no cloning, no heavy IDE indexing, and clear
-                limits upfront:
-              </p>
-            </RevealBlock>
-
-            <InteractiveCapabilitiesGrid />
-          </div>
-        </section>
-
-        {/* SECTION 5: ZERO-BUDGET AND PRIVACY MODEL */}
-        <section id="zero-budget" className="px-6 lg:px-12 py-16 bg-theme-bg">
-          <div className="max-w-6xl mx-auto space-y-10">
-            <RevealBlock className="max-w-2xl space-y-2.5">
-              <span className="text-xs font-mono text-theme-blue font-semibold uppercase tracking-wider">
-                Free &amp; Private By Design
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-theme-text">
-                No credit card. No cloud lock-in.
-              </h2>
-              <p className="text-sm text-theme-text-muted leading-relaxed">
-                Built for students, solo builders, and open-source contributors who want clean tools
-                without paying monthly AI subscriptions:
-              </p>
-            </RevealBlock>
-
-            <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <StaggerItem>
-                <InteractiveSpotlightCard className="h-full">
-                  <AccentCard accent="green" className="p-6 space-y-3 h-full">
-                    <div className="w-8 h-8 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-center text-theme-green">
-                      <ShieldCheck className="w-4 h-4" />
-                    </div>
-                    <h3 className="text-sm font-semibold text-theme-text font-mono">
-                      Zero-Cost Deterministic Core
-                    </h3>
-                    <p className="text-xs text-theme-text-muted leading-relaxed">
-                      File trees, Tree-sitter AST symbols, 2D/3D dependency maps, and code search
-                      run in your browser with $0 mandatory API costs.
-                    </p>
-                  </AccentCard>
-                </InteractiveSpotlightCard>
-              </StaggerItem>
-
-              <StaggerItem>
-                <InteractiveSpotlightCard className="h-full">
-                  <AccentCard accent="blue" className="p-6 space-y-3 h-full">
-                    <div className="w-8 h-8 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-center text-theme-blue">
-                      <Activity className="w-4 h-4" />
-                    </div>
-                    <h3 className="text-sm font-semibold text-theme-text font-mono">
-                      Local Ollama or Bring Your Own Keys
-                    </h3>
-                    <p className="text-xs text-theme-text-muted leading-relaxed">
-                      Run open models like{" "}
-                      <code className="text-theme-text">qwen2.5-coder:1.5b</code> via Ollama on your
-                      machine, or bring your own OpenAI-compatible API key isolated inside your
-                      browser session.
-                    </p>
-                  </AccentCard>
-                </InteractiveSpotlightCard>
-              </StaggerItem>
-
-              <StaggerItem>
-                <InteractiveSpotlightCard className="h-full">
-                  <AccentCard accent="yellow" className="p-6 space-y-3 h-full">
-                    <div className="w-8 h-8 rounded-lg bg-theme-surface-alt border border-theme-border flex items-center justify-center text-theme-warning-text">
-                      <Lock className="w-4 h-4" />
-                    </div>
-                    <h3 className="text-sm font-semibold text-theme-text font-mono">
-                      Stateless Auth &amp; Privacy Controls
-                    </h3>
-                    <p className="text-xs text-theme-text-muted leading-relaxed">
-                      GitHub and Google sign-in use encrypted HTTP-only JWT cookies with zero user
-                      databases, and optional IndexedDB caching respects Cookie Settings.
-                    </p>
-                  </AccentCard>
-                </InteractiveSpotlightCard>
-              </StaggerItem>
-            </StaggerGrid>
-          </div>
-        </section>
-
-        {/* SECTION 5.5: SYSTEM BENCHMARKS WITH COUNT-UP REVEAL */}
-        <InteractiveBenchmarkSection />
-
-        {/* SECTION 6: FINAL CALL TO ACTION */}
-        <section className="px-6 lg:px-12 py-20 bg-theme-surface-alt border-t border-theme-border text-center relative overflow-hidden">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-theme-blue/5 blur-[100px] pointer-events-none rounded-full" />
-
-          <RevealBlock className="max-w-4xl mx-auto space-y-6 relative z-10">
-            <span className="text-xs font-mono text-theme-blue font-semibold uppercase tracking-wider">
-              Ready to try it?
-            </span>
-
-            <h2 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-theme-text leading-tight">
-              Stop guessing unfamiliar code.
-              <br />
-              Start with real proof.
-            </h2>
-
-            <p className="text-sm sm:text-base text-theme-text-muted max-w-xl mx-auto leading-relaxed">
-              Open any public GitHub repository or local folder, see how the project fits together,
-              and trace bugs with zero setup.
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
-              <motion.button
-                type="button"
-                onClick={() => setIsImportModalOpen(true)}
-                whileHover={{ y: -2, scale: 1.02 }}
-                whileTap={{ scale: 0.96 }}
-                transition={{ type: "spring", stiffness: 400, damping: 24 }}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-theme-blue text-white text-sm font-semibold hover:bg-theme-blue-hover shadow-xs transition-colors cursor-pointer"
-              >
-                <span>Import Public Repository</span>
-                <ArrowRight className="w-4 h-4" />
-              </motion.button>
-
-              <SpringInteractiveWrapper className="inline-block">
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  icon={<ArrowRight className="w-4 h-4" />}
+                  onClick={() => setIsImportModalOpen(true)}
+                >
+                  Connect Repository
+                </Button>
                 <Link
                   href="/docs"
-                  aria-label="Read Documentation"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-sm font-semibold text-theme-text shadow-xs transition-colors"
+                  className="inline-flex items-center justify-center font-semibold rounded-lg border border-theme-border bg-theme-surface hover:bg-theme-surface-alt hover:border-theme-border-hover text-theme-text text-[15px] px-5 min-h-[44px] sm:h-11 transition-colors"
                 >
                   Read Documentation
                 </Link>
-              </SpringInteractiveWrapper>
+              </div>
+            </MotionSectionReveal>
+          </div>
+        </section>
 
-              <SpringInteractiveWrapper className="inline-block">
-                <a
-                  href="https://github.com/Mohit-Rocky-25/RepoPilot"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-theme-border bg-theme-surface text-xs font-mono font-medium text-theme-text hover:bg-theme-surface-alt transition-colors shadow-xs"
-                >
-                  <Github className="w-4 h-4" />
-                  <span>Inspect on GitHub</span>
-                </a>
-              </SpringInteractiveWrapper>
+        {/* FOOTER LANDMARK (OUTSIDE CTA SECTION) */}
+        <footer className="border-t border-theme-border bg-theme-bg py-12 text-xs">
+          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <RepoPilotLogo size={20} variant="mark" />
+                <span className="font-bold text-sm text-theme-text">RepoPilot</span>
+                <span className="text-[11px] font-mono text-theme-text-muted border border-theme-border bg-theme-surface px-1.5 py-0.5 rounded">
+                  {APP_VERSION_LABEL}
+                </span>
+              </div>
+              <p className="text-theme-text-muted leading-relaxed max-w-[38ch]">
+                Independent open-source developer tool. Not affiliated with GitHub, Inc. or Google
+                LLC.
+              </p>
             </div>
 
-            <footer className="pt-12 text-xs font-mono text-theme-text-muted flex flex-wrap items-center justify-center gap-6 border-t border-theme-border">
-              <Link
-                href="/docs"
-                aria-label="Documentation"
-                className="text-theme-blue hover:underline font-medium"
-              >
-                Documentation
-              </Link>
-              <span>·</span>
-              <span>MIT License</span>
-              <span>·</span>
-              <span>Free Offline Core</span>
-              <span>·</span>
-              <span>Real Line Citations</span>
-              <span>·</span>
-              <button
-                type="button"
-                onClick={openCookieSettingsModal}
-                className="text-theme-blue hover:underline font-medium cursor-pointer"
-              >
-                Cookie Settings
-              </button>
-              <span>·</span>
-              <span>Open-Source Project · Not affiliated with GitHub, Inc.</span>
-            </footer>
-          </RevealBlock>
-        </section>
+            <div className="lg:col-span-2 space-y-2.5">
+              <h3 className="font-semibold text-theme-text text-xs">Workspace</h3>
+              <ul className="space-y-1.5 text-theme-text-muted">
+                <li>
+                  <Link href="/explore" className="hover:text-theme-text transition-colors">
+                    Code Explorer
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/architecture" className="hover:text-theme-text transition-colors">
+                    Architecture Map
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/search" className="hover:text-theme-text transition-colors">
+                    Symbol Search
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/assistant" className="hover:text-theme-text transition-colors">
+                    Code Assistant
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/debugging" className="hover:text-theme-text transition-colors">
+                    Debugging
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/workplace" className="hover:text-theme-text transition-colors">
+                    My Workplace
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-2 space-y-2.5">
+              <h3 className="font-semibold text-theme-text text-xs">Resources</h3>
+              <ul className="space-y-1.5 text-theme-text-muted">
+                <li>
+                  <Link href="/docs" className="hover:text-theme-text transition-colors">
+                    Documentation
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/examples" className="hover:text-theme-text transition-colors">
+                    Examples
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/settings" className="hover:text-theme-text transition-colors">
+                    Settings
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/settings/ai" className="hover:text-theme-text transition-colors">
+                    Local AI (Ollama)
+                  </Link>
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/Mohit-Rocky-25/RepoPilot"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-theme-text transition-colors"
+                  >
+                    GitHub Repository
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-3 space-y-2.5">
+              <h3 className="font-semibold text-theme-text text-xs">Legal &amp; Privacy</h3>
+              <ul className="space-y-1.5 text-theme-text-muted">
+                <li>
+                  <a
+                    href="https://github.com/Mohit-Rocky-25/RepoPilot/blob/main/LICENSE"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-theme-text transition-colors"
+                  >
+                    MIT License
+                  </a>
+                </li>
+                <li>
+                  <Link href="/docs" className="hover:text-theme-text transition-colors">
+                    Security &amp; Read-Only Model
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={openCookieSettingsModal}
+                    className="text-theme-blue-text hover:underline font-medium cursor-pointer"
+                  >
+                    Cookie Settings
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </footer>
       </div>
     </LandingMotionRoot>
   );

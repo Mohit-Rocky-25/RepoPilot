@@ -3,10 +3,38 @@ import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import {
   validateGitHubOwner,
   validateGitHubRepo,
-  validateGitRevision
+  validateGitRevision,
+  sanitizeErrorMessage
 } from "@/lib/security";
 import { enforceRateLimit } from "@/lib/rateLimiter";
 import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
+
+const ROOT_MANIFEST_NAMES = new Set([
+  "package.json",
+  "cargo.toml",
+  "pyproject.toml",
+  "go.mod",
+  "go.work",
+  "requirements.txt",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "pnpm-workspace.yaml",
+  "lerna.json",
+  "turbo.json",
+  "nx.json"
+]);
+
+const PRIMARY_MANIFEST_PRIORITY = [
+  "package.json",
+  "cargo.toml",
+  "pyproject.toml",
+  "go.mod",
+  "requirements.txt",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts"
+];
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,35 +62,59 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const targetSha = sha || "HEAD";
     const { client } = await createServerGitHubClient(req);
-    const tree = await client.fetchTree(owner, repo, sha || "HEAD");
+    const tree = await client.fetchTree(owner, repo, targetSha);
 
-    // Attempt to load package.json or requirements.txt if present
-    let manifestContent: string | undefined;
-    const manifestFile = tree.find(
-      (f) =>
-        f.path === "package.json" ||
-        f.path === "requirements.txt" ||
-        f.path === "go.mod" ||
-        f.path === "pom.xml" ||
-        f.path === "build.gradle" ||
-        f.path === "build.gradle.kts"
+    // Select root manifests + shallow workspace manifests (up to 5 total)
+    const rootManifests = tree.filter(
+      (f) => !f.path.includes("/") && ROOT_MANIFEST_NAMES.has(f.path.toLowerCase())
+    );
+    const workspaceManifests = tree
+      .filter((f) => {
+        const parts = f.path.split("/");
+        if (parts.length < 2 || parts.length > 3) return false;
+        const base = parts[parts.length - 1].toLowerCase();
+        return PRIMARY_MANIFEST_PRIORITY.includes(base);
+      })
+      .slice(0, 4);
+
+    const candidates = [...rootManifests, ...workspaceManifests].slice(0, 5);
+    const extraManifests: Record<string, string> = {};
+
+    await Promise.allSettled(
+      candidates.map(async (manifestFile) => {
+        try {
+          const content = await client.fetchFileContent(
+            owner,
+            repo,
+            targetSha,
+            manifestFile.path
+          );
+          extraManifests[manifestFile.path] = content;
+        } catch {
+          // Continue even if an individual manifest retrieval fails
+        }
+      })
     );
 
-    if (manifestFile) {
-      try {
-        manifestContent = await client.fetchFileContent(
-          owner,
-          repo,
-          sha || "HEAD",
-          manifestFile.path
-        );
-      } catch (e) {
-        // Continue even if manifest retrieval fails
+    let primaryManifestPath: string | undefined;
+    for (const candidateName of PRIMARY_MANIFEST_PRIORITY) {
+      const exactRoot = Object.keys(extraManifests).find(
+        (p) => p.toLowerCase() === candidateName
+      );
+      if (exactRoot) {
+        primaryManifestPath = exactRoot;
+        break;
       }
     }
+    if (!primaryManifestPath) {
+      primaryManifestPath = Object.keys(extraManifests)[0];
+    }
 
-    const summary = ArchitectureAnalyzer.analyze(tree, manifestContent);
+    const manifestContent = primaryManifestPath ? extraManifests[primaryManifestPath] : undefined;
+
+    const summary = ArchitectureAnalyzer.analyze(tree, manifestContent, extraManifests);
     const graph = ArchitectureAnalyzer.generateGraph(tree, `${owner}/${repo}`);
 
     return NextResponse.json({
@@ -72,9 +124,13 @@ export async function POST(req: NextRequest) {
       rateLimit: client.lastRateLimit
     });
   } catch (error: any) {
+    const status =
+      typeof error?.status === "number" && error.status >= 400 && error.status < 600
+        ? error.status
+        : 500;
     return NextResponse.json(
-      { error: error.message || "Architecture analysis failed." },
-      { status: 500 }
+      { error: sanitizeErrorMessage(error?.message, "Architecture analysis failed.") },
+      { status }
     );
   }
 }

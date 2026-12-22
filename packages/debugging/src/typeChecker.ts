@@ -74,7 +74,7 @@ export function runLightweightTypeCheck(
 
     return {
       status: "passed",
-      reason: "In-memory syntax and structural type check passed with 0 errors."
+      reason: "syntax-only transpile check passed (no semantic type checking)"
     };
   } catch (err: any) {
     return {

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OllamaProvider, OpenAICompatibleProvider, OfflineProvider } from "@repopilot/ai";
+import { OllamaProvider, OpenAICompatibleProvider } from "@repopilot/ai";
 import { rateLimiter, getClientIp } from "@/lib/rateLimiter";
 import { validateAiEndpoint } from "@/lib/security";
+import { isOAuthEnabled } from "@/lib/featureFlags";
 
 export async function GET(req: NextRequest) {
   const clientIp = getClientIp(req);
@@ -29,8 +30,8 @@ export async function GET(req: NextRequest) {
       ollamaAvailable = status.available;
       ollamaModels = status.models || [];
       ollamaError = status.error;
-    } catch (e: any) {
-      ollamaError = e.message;
+    } catch (e: unknown) {
+      ollamaError = e instanceof Error ? e.message : "Failed to query local Ollama";
     }
   } else {
     ollamaError = ollamaValidation.reason;
@@ -63,7 +64,23 @@ export async function GET(req: NextRequest) {
   const hostedAvailable = hostedFlagEnabled && hostedKeyConfigured;
   const hostedModel = process.env.HOSTED_AI_MODEL || "gpt-4o-mini";
 
+  // 4. Auth provider configuration status (reconciles server/public feature flags cleanly)
+  const githubAuthConfigured = Boolean(
+    (process.env.AUTH_GITHUB_ID?.trim() || process.env.GITHUB_CLIENT_ID?.trim()) &&
+      (process.env.AUTH_GITHUB_SECRET?.trim() || process.env.GITHUB_CLIENT_SECRET?.trim())
+  );
+  const googleAuthConfigured = Boolean(
+    (process.env.AUTH_GOOGLE_ID?.trim() || process.env.GOOGLE_CLIENT_ID?.trim()) &&
+      (process.env.AUTH_GOOGLE_SECRET?.trim() || process.env.GOOGLE_CLIENT_SECRET?.trim())
+  );
+  const githubAppOAuth = isOAuthEnabled();
+
   return NextResponse.json({
+    authProviders: {
+      github: githubAuthConfigured,
+      google: googleAuthConfigured,
+      githubAppOAuth
+    },
     providers: {
       hosted: {
         type: "hosted",

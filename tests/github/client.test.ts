@@ -56,11 +56,11 @@ describe("GitHub Module - Rate-Limit & In-Memory Cache", () => {
     expect(match?.contents.get("README.md")).toBe("# Demo Readme Content");
   });
 
-  it("retrieves file content from globalRepoCache with case-insensitive and revision fallback (0 API calls)", async () => {
+  it("retrieves file content from globalRepoCache with case-insensitive path matching and exact commit/auth scope (0 API calls)", async () => {
     const contents = new Map<string, string>();
     contents.set("README.md", "# Test Readme");
 
-    globalRepoCache.set("pallets/flask@abc1234", {
+    globalRepoCache.set("public:pallets/flask@abc1234", {
       files: [],
       contents,
       totalFilesExtracted: 1,
@@ -68,8 +68,7 @@ describe("GitHub Module - Rate-Limit & In-Memory Cache", () => {
     });
 
     const client = new GitHubClient();
-    // Query with "HEAD" revision and lowercase "readme.md"
-    const content = await client.fetchFileContent("pallets", "flask", "HEAD", "readme.md");
+    const content = await client.fetchFileContent("pallets", "flask", "abc1234", "readme.md");
     expect(content).toBe("# Test Readme");
     expect(client.getApiCallCount()).toBe(0);
   });

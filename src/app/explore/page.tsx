@@ -13,21 +13,15 @@ import {
   AlertCircle,
   Loader2,
   ChevronRight,
-  Layers,
   Search,
   FileText,
-  Sparkles,
   ArrowUpRight,
-  File,
   Download,
   ShieldCheck,
-  Zap,
   Share2,
   Check,
   CornerLeftUp,
-  ArrowUpDown,
-  FolderOpen,
-  ArrowUp
+  FolderOpen
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRepository } from "@/context/RepositoryContext";
@@ -56,6 +50,7 @@ import { clientFetch } from "@/lib/api";
 import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
 import { generateMarkdownReport, downloadMarkdownReport } from "@/lib/reportGenerator";
 import { getIndexFromIndexedDB, saveIndexToIndexedDB } from "@/lib/browserIndexCache";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -81,7 +76,7 @@ function ExploreContent() {
   const ownerParam = searchParams.get("owner");
   const repoParam = searchParams.get("repo");
 
-  const { currentRepo, setCurrentRepo, files, setFiles, setIsImportModalOpen, saveRecentRepo } = useRepository();
+  const { currentRepo, setCurrentRepo, files, setFiles, updateFileContent, setIsImportModalOpen, saveRecentRepo } = useRepository();
 
   const [selectedFile, setSelectedFile] = useState<RepositoryFile | null>(null);
   const [selectedDirectory, setSelectedDirectory] = useState<string | null>(dirParam || null);
@@ -107,7 +102,9 @@ function ExploreContent() {
   } | null>(null);
   const [subfolderInput, setSubfolderInput] = useState("");
   const [filteringSubfolder, setFilteringSubfolder] = useState(false);
+  const [subfolderNotice, setSubfolderNotice] = useState<string | null>(null);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [exportingAudit, setExportingAudit] = useState(false);
 
   // If query params specify owner & repo, auto-connect if different from currentRepo
   useEffect(() => {
@@ -148,9 +145,16 @@ function ExploreContent() {
             sha: shaToFetch
           })
         })
-          .then((res) => res.json())
+          .then(async (res) => {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || `Failed to load repository tree (HTTP ${res.status}).`);
+            }
+            return data;
+          })
           .then((data) => {
-            if (data.tree) {
+            setError(null);
+            if (Array.isArray(data.tree)) {
               setFiles(data.tree);
               const commitSha = data.revision?.commitSha || data.repository?.selectedRevision;
               if (commitSha) {
@@ -171,7 +175,9 @@ function ExploreContent() {
               setCacheHit("server");
             }
           })
-          .catch(() => setError("Failed to load file tree."))
+          .catch((err) => {
+            setError(err instanceof Error ? err.message : "Failed to load file tree.");
+          })
           .finally(() => setLoadingTree(false));
       };
 
@@ -275,7 +281,10 @@ function ExploreContent() {
     }
 
     if (currentRepo?.isLocal) {
-      setFileContent("// Local file content is stored directly in memory.");
+      setFileContent(
+        "// Local file content is held in browser memory only.\n// Re-open the local folder via Connect Repository if this session was reloaded."
+      );
+      setSymbols([]);
       return;
     }
 
@@ -284,8 +293,7 @@ function ExploreContent() {
     setLoadingContent(true);
     try {
       const commitSha =
-        (currentRepo as any)?.selectedRevision ||
-        (currentRepo as any)?.commitSha ||
+        currentRepo.selectedRevision ||
         shaParam ||
         currentRepo.defaultBranch ||
         "HEAD";
@@ -298,14 +306,14 @@ function ExploreContent() {
           currentRepo.repo
         )}&path=${encodeURIComponent(file.path)}&sha=${encodeURIComponent(commitSha)}${blobParam}`
       );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to load file content");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed to load file content (HTTP ${res.status})`);
 
       setFileContent(data.content);
-      file.content = data.content;
+      updateFileContent(file.path, data.content);
       extractSymbolsForFile(file.path, data.content, file.language);
-    } catch (err: any) {
-      setError(err.message || "Failed to fetch file content");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch file content");
     } finally {
       setLoadingContent(false);
     }
@@ -343,10 +351,104 @@ function ExploreContent() {
     if (selectedFile) {
       url.searchParams.set("file", selectedFile.path);
     }
-    navigator.clipboard.writeText(url.toString()).then(() => {
-      setShareCopied(true);
-      setTimeout(() => setShareCopied(false), 2000);
+    void copyTextToClipboard(url.toString()).then((ok) => {
+      if (ok) {
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2000);
+      }
     });
+  };
+
+  const handleExportAudit = async () => {
+    if (!currentRepo) return;
+    setExportingAudit(true);
+    try {
+      const manifestFile = files.find(
+        (f) =>
+          f.path === "package.json" ||
+          f.path === "requirements.txt" ||
+          f.path === "go.mod" ||
+          f.path === "Cargo.toml" ||
+          f.path === "pyproject.toml"
+      );
+      let manifestContent = manifestFile?.content;
+      if (manifestFile && !manifestContent && !currentRepo.isLocal) {
+        const commitSha =
+          currentRepo.selectedRevision ||
+          shaParam ||
+          currentRepo.defaultBranch ||
+          "HEAD";
+        const blobParam =
+          manifestFile.sha && manifestFile.sha.trim() !== ""
+            ? `&blobSha=${encodeURIComponent(manifestFile.sha.trim())}`
+            : "";
+        try {
+          const res = await clientFetch(
+            `/api/github/file?owner=${encodeURIComponent(currentRepo.owner)}&repo=${encodeURIComponent(
+              currentRepo.repo
+            )}&path=${encodeURIComponent(manifestFile.path)}&sha=${encodeURIComponent(commitSha)}${blobParam}`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (typeof data.content === "string") {
+              manifestContent = data.content;
+              updateFileContent(manifestFile.path, data.content);
+            }
+          }
+        } catch {
+          // Proceed with tree-only audit if manifest fetch fails
+        }
+      }
+      const summary = ArchitectureAnalyzer.analyze(files, manifestContent);
+      const markdown = generateMarkdownReport(currentRepo, summary, files);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadMarkdownReport(`repopilot-audit-${currentRepo.repo}-${dateStr}.md`, markdown);
+    } finally {
+      setExportingAudit(false);
+    }
+  };
+
+  const handleSubfolderSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentRepo || currentRepo.isLocal) return;
+    setFilteringSubfolder(true);
+    setSubfolderNotice(null);
+    setError(null);
+    try {
+      const cleanSub = subfolderInput.trim();
+      const res = await clientFetch("/api/github/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: currentRepo.url,
+          sha: currentRepo.selectedRevision,
+          subfolder: cleanSub || undefined
+        })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(d.error || `Sub-folder ingest failed (HTTP ${res.status}).`);
+      }
+      if (Array.isArray(d.tree)) {
+        setSelectedFile(null);
+        setFileContent("");
+        setSymbols([]);
+        setSelectedDirectory(cleanSub || null);
+        setFiles(d.tree);
+        if (d.tree.length === 0) {
+          setSubfolderNotice(
+            cleanSub
+              ? `No files matched sub-folder "${cleanSub}". Clear the field and submit to restore the full tree.`
+              : "Repository returned 0 indexed files."
+          );
+        }
+      }
+      if (d.skippedReport) setSkippedReport(d.skippedReport);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to ingest sub-folder.");
+    } finally {
+      setFilteringSubfolder(false);
+    }
   };
 
   const [dirViewType, setDirViewType] = useState<"hierarchical" | "flat">("hierarchical");
@@ -491,16 +593,17 @@ function ExploreContent() {
           <FolderTree className="w-6 h-6" />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-theme-text">No Repository Active</h2>
+          <h1 className="text-base font-semibold text-theme-text">No Repository Active</h1>
           <p className="text-xs text-theme-text-muted mt-1.5 leading-relaxed max-w-md mx-auto">
-            Import a public GitHub repository to browse its file structure, inspect code line-by-line, and extract AST symbols with heuristic fallback.
+            Import a public GitHub repository or open a local folder to browse its file structure, inspect code line-by-line, and extract AST symbols with heuristic fallback.
           </p>
         </div>
-        <div className="flex items-center justify-center gap-3 pt-2">
-          <Link href="/">
-            <Button variant="secondary" size="md">
-              Go Home
-            </Button>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border text-theme-text text-sm font-medium transition-colors"
+          >
+            Go Home
           </Link>
           <Button variant="primary" size="md" onClick={() => setIsImportModalOpen(true)}>
             Connect Repository
@@ -531,32 +634,20 @@ function ExploreContent() {
           <span className="text-xs text-theme-text-muted">·</span>
           <Link
             href="/architecture"
-            className="text-xs font-mono text-theme-blue hover:underline flex items-center gap-1"
+            className="text-xs font-mono text-theme-blue-text hover:underline flex items-center gap-1"
           >
-            <span>3D Architecture Map</span>
+            <span>2D/3D Architecture</span>
             <ArrowUpRight className="w-3 h-3" />
           </Link>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
+            isLoading={exportingAudit}
             icon={<Download className="w-3.5 h-3.5 text-theme-blue" />}
-            onClick={() => {
-              const manifestFile = files.find(
-                (f) =>
-                  f.path === "package.json" ||
-                  f.path === "requirements.txt" ||
-                  f.path === "go.mod" ||
-                  f.path === "Cargo.toml" ||
-                  f.path === "pyproject.toml"
-              );
-              const summary = ArchitectureAnalyzer.analyze(files, manifestFile?.content);
-              const markdown = generateMarkdownReport(currentRepo, summary, files);
-              const dateStr = new Date().toISOString().slice(0, 10);
-              downloadMarkdownReport(`repopilot-audit-${currentRepo.repo}-${dateStr}.md`, markdown);
-            }}
+            onClick={() => void handleExportAudit()}
             title="Download complete Markdown audit report"
           >
             Export Audit (.md)
@@ -587,7 +678,7 @@ function ExploreContent() {
               href={`${currentRepo.url}/blob/${currentRepo.selectedRevision || currentRepo.defaultBranch}/${selectedFile.path}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs font-mono text-theme-text-muted hover:text-theme-blue flex items-center gap-1 transition-colors"
+              className="text-xs font-mono text-theme-text-muted hover:text-theme-blue-text flex items-center gap-1 transition-colors"
             >
               <span>View on GitHub</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -595,7 +686,7 @@ function ExploreContent() {
           )}
 
           {currentRepo.isLocal && (
-            <span className="text-xs font-mono text-theme-green flex items-center gap-1 px-2 py-0.5 rounded bg-theme-green/10 border border-theme-green/20">
+            <span className="text-xs font-mono text-theme-green-text flex items-center gap-1 px-2 py-0.5 rounded bg-theme-green-surface border border-theme-green/30">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Local Memory</span>
             </span>
@@ -603,11 +694,30 @@ function ExploreContent() {
         </div>
       </div>
 
+      {currentRepo.isLocal && files.length === 0 && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-theme-warning-surface border border-theme-yellow/30 text-xs font-mono text-theme-warning-text flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            This local repository is no longer cached in memory. Re-open the local folder to inspect its files.
+          </span>
+          <Button variant="secondary" size="sm" onClick={() => setIsImportModalOpen(true)}>
+            Re-open Folder
+          </Button>
+        </div>
+      )}
+
       {/* Skipped-Files Ingestion Report & Subfolder Picker */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 bg-theme-surface border border-theme-border rounded-lg text-xs shadow-xs">
         <div className="flex items-center gap-2 flex-wrap text-xs font-mono">
           <span className="font-semibold text-theme-text">Ingestion Report:</span>
-          <span className="text-theme-green font-medium">{files.length} indexed</span>
+          <span className="text-theme-green-text font-medium">{files.length} indexed</span>
+          {cacheHit && (
+            <Badge variant="neutral" size="sm">
+              {cacheHit === "indexeddb" ? "Browser Cache" : "Server Cache"}
+            </Badge>
+          )}
           <span className="text-theme-text-muted">·</span>
           <span className="text-theme-warning-text font-medium">
             {skippedReport ? skippedReport.totalSkipped : 0} skipped
@@ -615,52 +725,51 @@ function ExploreContent() {
           <span className="text-theme-text-muted">
             ({skippedReport ? skippedReport.ignoredDirectory : 0} ignored dirs,{" "}
             {skippedReport ? skippedReport.binary : 0} binary,{" "}
-            {skippedReport ? skippedReport.tooLarge : 0} &gt;100KB,{" "}
-            {skippedReport ? skippedReport.overFileCap : 0} over cap)
+            {skippedReport ? skippedReport.tooLarge : 0} &gt;100KB / oversized,{" "}
+            {skippedReport ? skippedReport.overFileCap : 0} over 1,500 cap)
           </span>
 
           {/* Tree-Sitter WASM Progress Indicator on slow networks */}
           {wasmState.status === "warming" && (
-            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-theme-blue-surface text-theme-blue font-medium text-[11px] animate-pulse">
+            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-theme-blue-surface text-theme-blue-text font-medium text-[11px] animate-pulse">
               <Loader2 className="w-3 h-3 animate-spin shrink-0" />
               <span>Loading {wasmState.language || "AST"} WASM...</span>
             </span>
           )}
         </div>
         {!currentRepo.isLocal && (
-          <div className="flex items-center gap-2">
+          <form onSubmit={(e) => void handleSubfolderSubmit(e)} className="flex flex-wrap items-center gap-2">
+            <label htmlFor="explore-subfolder-input" className="sr-only">
+              Sub-folder path to ingest
+            </label>
             <input
+              id="explore-subfolder-input"
               type="text"
               placeholder="Pick sub-folder (e.g. packages/core)..."
               value={subfolderInput}
               onChange={(e) => setSubfolderInput(e.target.value)}
-              className="bg-theme-surface-alt border border-theme-border rounded px-2.5 py-1 text-xs text-theme-text placeholder:text-theme-text-muted focus:outline-none focus:border-theme-blue font-mono min-w-[200px]"
+              className="bg-theme-surface-alt border border-theme-border rounded px-2.5 py-1 text-base sm:text-xs text-theme-text placeholder:text-theme-text-muted focus:outline-none focus:border-theme-blue font-mono min-w-[200px]"
             />
             <Button
+              type="submit"
               variant="secondary"
               size="sm"
               disabled={filteringSubfolder}
-              onClick={() => {
-                if (!currentRepo) return;
-                setFilteringSubfolder(true);
-                clientFetch("/api/github/import", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ url: currentRepo.url, subfolder: subfolderInput })
-                })
-                  .then((r) => r.json())
-                  .then((d) => {
-                    if (d.tree) setFiles(d.tree);
-                    if (d.skippedReport) setSkippedReport(d.skippedReport);
-                  })
-                  .finally(() => setFilteringSubfolder(false));
-              }}
             >
               {filteringSubfolder ? <Loader2 className="w-3 h-3 animate-spin" /> : "Ingest Sub-folder"}
             </Button>
-          </div>
+          </form>
         )}
       </div>
+
+      {subfolderNotice && (
+        <div
+          role="status"
+          className="px-3 py-2 rounded-lg bg-theme-warning-surface border border-theme-yellow/30 text-xs font-mono text-theme-warning-text"
+        >
+          {subfolderNotice}
+        </div>
+      )}
 
       {/* Mobile Tab Switcher */}
       <div className="flex md:hidden items-center p-1 rounded-lg bg-theme-surface-alt border border-theme-border gap-1 mb-2">
@@ -689,7 +798,7 @@ function ExploreContent() {
       </div>
 
       {/* Explorer Dual-Pane Layout */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 h-[calc(100vh-175px)]">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:h-[calc(100dvh-210px)] min-h-[480px]">
         {/* Left Pane: File Tree */}
         <div className={`md:col-span-4 lg:col-span-3 h-full ${activeMobileTab === "tree" ? "block" : "hidden md:block"}`}>
           {loadingTree ? (
@@ -713,7 +822,7 @@ function ExploreContent() {
           {/* Breadcrumb Navigation Bar & Mode Switcher */}
           <div className="flex items-center justify-between px-3 py-2 bg-theme-surface border border-theme-border rounded-lg text-xs font-mono shrink-0 shadow-xs">
             {/* Clickable Breadcrumbs & Directions */}
-            <div className="flex items-center gap-1.5 overflow-x-auto text-theme-text-muted truncate">
+            <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-theme-text-muted min-w-0">
               <button
                 onClick={() => {
                   if (viewMode === "directory") {
@@ -888,10 +997,11 @@ function ExploreContent() {
                   <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-theme-text-muted" />
                   <input
                     type="text"
+                    aria-label="Filter items in current directory"
                     placeholder={`Filter items in ${activeDirectoryPath ? `/${activeDirectoryPath}` : "root"}...`}
                     value={dirSearchQuery}
                     onChange={(e) => setDirSearchQuery(e.target.value)}
-                    className="w-full bg-theme-surface-alt border border-theme-border rounded-lg pl-9 pr-3 py-1.5 text-xs font-mono text-theme-text placeholder:text-theme-text-muted focus:outline-none focus:border-theme-blue"
+                    className="w-full bg-theme-surface-alt border border-theme-border rounded-lg pl-9 pr-3 py-1.5 text-base sm:text-xs font-mono text-theme-text placeholder:text-theme-text-muted focus:outline-none focus:border-theme-blue"
                   />
                 </div>
 
@@ -901,6 +1011,7 @@ function ExploreContent() {
                   <div className="flex items-center rounded-lg border border-theme-border bg-theme-surface-alt p-0.5">
                     <button
                       type="button"
+                      aria-pressed={dirViewType === "hierarchical"}
                       onClick={() => setDirViewType("hierarchical")}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
                         dirViewType === "hierarchical"
@@ -913,6 +1024,7 @@ function ExploreContent() {
                     </button>
                     <button
                       type="button"
+                      aria-pressed={dirViewType === "flat"}
                       onClick={() => setDirViewType("flat")}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
                         dirViewType === "flat"
@@ -927,6 +1039,7 @@ function ExploreContent() {
 
                   {/* Sort By Selector */}
                   <select
+                    aria-label="Sort directory items"
                     value={dirSortBy}
                     onChange={(e) => setDirSortBy(e.target.value as any)}
                     className="bg-theme-surface-alt border border-theme-border rounded-lg px-2 py-1.5 text-[11px] font-mono text-theme-text focus:outline-none focus:border-theme-blue cursor-pointer"
@@ -943,9 +1056,22 @@ function ExploreContent() {
               <div className="flex-1 overflow-y-auto border border-theme-border rounded-lg bg-theme-surface">
                 {dirViewType === "hierarchical" ? (
                   /* Hierarchical View: Folders First, then Direct Files */
-                  (filteredSubfolders.length === 0 && filteredDirectFiles.length === 0 && parentDirectoryPath === null) ? (
-                    <div className="p-8 text-center text-xs font-mono text-theme-text-muted">
-                      No files or folders found matching &quot;{dirSearchQuery}&quot; in this directory.
+                  (filteredSubfolders.length === 0 && filteredDirectFiles.length === 0) ? (
+                    <div className="p-8 text-center text-xs font-mono text-theme-text-muted space-y-2">
+                      <p>
+                        {dirSearchQuery.trim()
+                          ? `No files or folders found matching "${dirSearchQuery}" in this directory.`
+                          : "This directory is empty."}
+                      </p>
+                      {dirSearchQuery.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setDirSearchQuery("")}
+                          className="text-theme-blue-text hover:underline cursor-pointer"
+                        >
+                          Clear search
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <table className="w-full text-left font-mono text-xs">
@@ -961,17 +1087,24 @@ function ExploreContent() {
                         {/* Parent Directory Link */}
                         {parentDirectoryPath !== null && !dirSearchQuery && (
                           <tr
+                            tabIndex={0}
                             onClick={() => handleDirectorySelect(parentDirectoryPath)}
-                            className="hover:bg-theme-surface-alt cursor-pointer transition-colors bg-theme-surface-alt/40"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleDirectorySelect(parentDirectoryPath);
+                              }
+                            }}
+                            className="hover:bg-theme-surface-alt focus:bg-theme-surface-alt focus:outline-none cursor-pointer transition-colors bg-theme-surface-alt/40"
                           >
                             <td className="py-2.5 px-3" colSpan={3}>
-                              <div className="flex items-center gap-2 text-theme-blue font-semibold">
+                              <div className="flex items-center gap-2 text-theme-blue-text font-semibold">
                                 <CornerLeftUp className="w-4 h-4 shrink-0" />
                                 <span>.. (Go up to {parentDirectoryPath ? `/${parentDirectoryPath}` : "Root"})</span>
                               </div>
                             </td>
                             <td className="py-2.5 px-3 text-right">
-                              <span className="text-[11px] text-theme-blue font-medium hover:underline">
+                              <span className="text-[11px] text-theme-blue-text font-medium hover:underline">
                                 Up ↑
                               </span>
                             </td>
@@ -982,16 +1115,23 @@ function ExploreContent() {
                         {filteredSubfolders.map((folder) => (
                           <tr
                             key={folder.fullPath}
+                            tabIndex={0}
                             onClick={() => handleDirectorySelect(folder.fullPath)}
-                            className="hover:bg-theme-surface-alt cursor-pointer transition-colors group"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleDirectorySelect(folder.fullPath);
+                              }
+                            }}
+                            className="hover:bg-theme-surface-alt focus:bg-theme-surface-alt focus:outline-none cursor-pointer transition-colors group"
                           >
                             <td className="py-2.5 px-3">
                               <div className="flex items-center gap-2">
                                 <Folder className="w-4 h-4 text-theme-blue shrink-0 group-hover:scale-105 transition-transform" />
-                                <span className="font-semibold text-theme-text group-hover:text-theme-blue transition-colors">
+                                <span className="font-semibold text-theme-text group-hover:text-theme-blue-text transition-colors">
                                   {folder.name}
                                 </span>
-                                <span className="text-[9px] uppercase px-1.5 py-0.2 rounded bg-theme-blue/10 text-theme-blue border border-theme-blue/20">
+                                <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-theme-blue/10 text-theme-blue-text border border-theme-blue/20">
                                   Folder
                                 </span>
                               </div>
@@ -1026,8 +1166,15 @@ function ExploreContent() {
                           return (
                             <tr
                               key={file.path}
+                              tabIndex={0}
                               onClick={() => handleFileSelect(file)}
-                              className={`hover:bg-theme-surface-alt cursor-pointer transition-colors group ${
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  handleFileSelect(file);
+                                }
+                              }}
+                              className={`hover:bg-theme-surface-alt focus:bg-theme-surface-alt focus:outline-none cursor-pointer transition-colors group ${
                                 isCurrent ? "bg-theme-blue/10" : ""
                               }`}
                             >
@@ -1088,8 +1235,15 @@ function ExploreContent() {
                           return (
                             <tr
                               key={file.path}
+                              tabIndex={0}
                               onClick={() => handleFileSelect(file)}
-                              className={`hover:bg-theme-surface-alt cursor-pointer transition-colors group ${
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  handleFileSelect(file);
+                                }
+                              }}
+                              className={`hover:bg-theme-surface-alt focus:bg-theme-surface-alt focus:outline-none cursor-pointer transition-colors group ${
                                 isCurrent ? "bg-theme-blue/10" : ""
                               }`}
                             >
@@ -1151,9 +1305,9 @@ function ExploreContent() {
                       <span className="text-theme-text-muted">{sym.kind[0]}</span>
                       <span>{sym.name}</span>
                       <span
-                        className={`text-[9px] px-1 py-0.2 rounded font-sans uppercase font-medium ${
+                        className={`text-[9px] px-1 py-0.5 rounded font-sans uppercase font-medium ${
                           sym.confidence === "ast"
-                            ? "bg-theme-blue/10 text-theme-blue border border-theme-blue/20"
+                            ? "bg-theme-blue/10 text-theme-blue-text border border-theme-blue/20"
                             : "bg-theme-surface border border-theme-border text-theme-text-muted"
                         }`}
                       >
@@ -1177,8 +1331,11 @@ function ExploreContent() {
                     <span>Loading file content...</span>
                   </div>
                 ) : error ? (
-                  <div className="h-full flex items-center justify-center border border-theme-danger/20 rounded-xl bg-theme-danger/10 p-6 text-center text-xs font-mono text-theme-danger shadow-xs">
-                    <AlertCircle className="w-4 h-4 mr-2" />
+                  <div
+                    role="alert"
+                    className="h-full flex items-center justify-center border border-theme-red/30 rounded-xl bg-theme-danger-surface p-6 text-center text-xs font-mono text-theme-danger-text shadow-xs"
+                  >
+                    <AlertCircle className="w-4 h-4 mr-2 shrink-0" />
                     <span>{error}</span>
                   </div>
                 ) : selectedFile ? (
@@ -1200,7 +1357,7 @@ function ExploreContent() {
                         Select a file or module
                       </h3>
                       <p className="text-xs text-theme-text-muted max-w-sm mt-1 leading-relaxed font-mono">
-                        Browse the folder tree on the left, inspect code with AST symbol navigation, or open modules from the 3D architecture graph.
+                        Browse the folder tree on the left, inspect code with AST symbol navigation, or open modules from the 2D/3D architecture graph.
                       </p>
                     </div>
                     {files.length > 0 && (
@@ -1217,10 +1374,11 @@ function ExploreContent() {
                             View README
                           </Button>
                         )}
-                        <Link href="/architecture">
-                          <Button variant="primary" size="sm">
-                            Explore 3D Architecture
-                          </Button>
+                        <Link
+                          href="/architecture"
+                          className="inline-flex items-center justify-center h-8 px-3 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-xs font-medium transition-colors"
+                        >
+                          Explore 2D/3D Architecture
                         </Link>
                       </div>
                     )}

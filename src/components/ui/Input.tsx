@@ -12,17 +12,17 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <div className="w-full">
         <div className="relative flex items-center">
           {icon && (
-            <div className="absolute left-3 text-theme-text-subtle pointer-events-none shrink-0">
+            <div className="absolute left-3 text-theme-text-muted pointer-events-none shrink-0">
               {icon}
             </div>
           )}
           <input
             ref={ref}
-            className={`w-full min-h-[44px] sm:min-h-[38px] bg-theme-surface border border-theme-border text-theme-text placeholder:text-theme-text-subtle text-base sm:text-sm rounded-lg px-3 py-2 transition-all duration-150 focus:outline-none focus:border-theme-blue focus:ring-2 focus:ring-theme-blue/30 disabled:opacity-50 disabled:bg-theme-surface-alt ${
+            className={`w-full min-h-[44px] sm:min-h-[38px] bg-theme-surface border border-theme-border text-theme-text placeholder:text-theme-text-muted text-base sm:text-sm rounded-lg px-3 py-2 transition-colors duration-150 focus:outline-none focus-visible:border-theme-blue focus-visible:ring-2 focus-visible:ring-theme-blue/25 disabled:opacity-50 disabled:bg-theme-surface-alt ${
               icon ? "pl-9" : ""
             } ${rightElement ? "pr-10" : ""} ${
               error
-                ? "border-theme-red focus:border-theme-red focus:ring-theme-red/30"
+                ? "border-theme-red focus-visible:border-theme-red focus-visible:ring-theme-red/25"
                 : ""
             } ${className}`}
             {...props}
@@ -34,7 +34,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           )}
         </div>
         {error && (
-          <p className="mt-1 text-xs text-theme-danger-text font-mono">{error}</p>
+          <p className="mt-1 text-xs text-theme-danger-text font-medium">{error}</p>
         )}
       </div>
     );

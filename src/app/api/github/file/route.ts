@@ -68,9 +68,17 @@ export async function GET(req: NextRequest) {
       rateLimit: client.lastRateLimit
     });
   } catch (error: any) {
+    const status =
+      typeof error?.status === "number" && error.status >= 400 && error.status < 600
+        ? error.status
+        : 500;
     return NextResponse.json(
-      { error: sanitizeErrorMessage(error.message, "Failed to retrieve file content.") },
-      { status: 500 }
+      {
+        error: sanitizeErrorMessage(error?.message, "Failed to retrieve file content."),
+        ...(error?.code ? { code: error.code } : {}),
+        ...(error?.resetAt ? { resetAt: error.resetAt } : {})
+      },
+      { status }
     );
   }
 }

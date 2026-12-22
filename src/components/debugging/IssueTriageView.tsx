@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertOctagon,
+  AlertTriangle,
   ArrowRight,
   BookmarkPlus,
   Bug,
@@ -25,15 +26,30 @@ import { Badge } from "@/components/ui/Badge";
 import type { IssueInvestigationReport, IssueTriageItem } from "@/lib/engineClient";
 
 export type TriageFilter = "all" | "beginner" | "critical" | "traceback" | "claimable";
+export type IssueStateFilter = "open" | "closed" | "all";
 type TriageSort = "severity" | "quick_wins" | "newest" | "comments";
+
+interface IssueRepoContext {
+  owner: string;
+  repo: string;
+  sha?: string;
+  isLocal?: boolean;
+}
 
 interface IssueTriageViewProps {
   currentRepoIsLocal: boolean;
   hasRepoOrSample: boolean;
+  repoContext?: IssueRepoContext | null;
   issues: IssueTriageItem[];
+  issueState?: IssueStateFilter;
+  onIssueStateChange?: (state: IssueStateFilter) => void;
+  hasMoreIssues?: boolean;
+  loadingMoreIssues?: boolean;
+  onLoadMore?: () => void;
   triageLoading: boolean;
   triageError: string | null;
   rateLimitHit: boolean;
+  searchRateLimited?: boolean;
   isSampleTriage: boolean;
   filter: TriageFilter;
   setFilter: (f: TriageFilter) => void;
@@ -69,10 +85,17 @@ const DIFFICULTY_RANK: Record<IssueTriageItem["difficulty"], number> = {
 export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
   currentRepoIsLocal,
   hasRepoOrSample,
+  repoContext,
   issues,
+  issueState = "open",
+  onIssueStateChange,
+  hasMoreIssues = false,
+  loadingMoreIssues = false,
+  onLoadMore,
   triageLoading,
   triageError,
   rateLimitHit,
+  searchRateLimited = false,
   isSampleTriage,
   filter,
   setFilter,
@@ -94,6 +117,29 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<TriageSort>("severity");
+
+  const buildExploreHref = (filePath: string, line: number) => {
+    const params = new URLSearchParams();
+    if (isSampleTriage) {
+      params.set("owner", "vercel");
+      params.set("repo", "swr");
+    } else if (repoContext && !repoContext.isLocal) {
+      params.set("owner", repoContext.owner);
+      params.set("repo", repoContext.repo);
+      if (repoContext.sha) params.set("sha", repoContext.sha);
+    }
+    params.set("file", filePath);
+    params.set("line", String(line));
+    return `/explore?${params.toString()}`;
+  };
+
+  const buildAssistantHref = (issue: IssueTriageItem, report: IssueInvestigationReport) => {
+    const params = new URLSearchParams();
+    params.set("q", `Investigate issue #${issue.number}: ${issue.title}`);
+    const firstFile = report.mapped_frames?.[0]?.file_path;
+    if (firstFile) params.set("file", firstFile);
+    return `/assistant?${params.toString()}`;
+  };
 
   const filteredIssues = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -197,6 +243,7 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
               <button
                 key={pill.id}
                 type="button"
+                aria-pressed={filter === pill.id}
                 onClick={() => setFilter(pill.id)}
                 className={`px-3 py-1.5 rounded-full border transition-colors cursor-pointer ${
                   filter === pill.id
@@ -209,13 +256,36 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!currentRepoIsLocal && !isSampleTriage && onIssueStateChange && (
+              <div
+                className="inline-flex rounded-lg border border-theme-border bg-theme-surface p-0.5 text-[11px] font-mono"
+                role="group"
+                aria-label="Filter issues by GitHub state"
+              >
+                {(["open", "closed", "all"] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    aria-pressed={issueState === st}
+                    onClick={() => onIssueStateChange(st)}
+                    className={`px-2.5 py-1 rounded-md capitalize transition-colors cursor-pointer ${
+                      issueState === st
+                        ? "bg-theme-blue text-white font-semibold"
+                        : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-alt"
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            )}
             {isSampleTriage && (
               <Badge variant="primary" size="sm">
                 Offline Sample: vercel/swr
               </Badge>
             )}
-            {!currentRepoIsLocal && (
+            {!currentRepoIsLocal && !isSampleTriage && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -281,18 +351,60 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
       {triageLoading ? (
         <Card className="p-10 flex items-center justify-center gap-2 text-xs font-mono text-theme-text-muted">
           <Loader2 className="w-4 h-4 animate-spin text-theme-blue" />
-          <span>Fetching &amp; classifying top 30 open issues...</span>
+          <span>Fetching &amp; classifying {issueState} issues...</span>
         </Card>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Issues Column */}
           <div className={`${selectedIssue ? "lg:col-span-5" : "lg:col-span-12"} space-y-2.5`}>
-            {filteredIssues.length === 0 ? (
-              <Card className="p-6 text-center text-xs font-mono text-theme-text-muted">
-                No open issues match this filter or search query.
+            {triageError && issues.length === 0 ? (
+              <Card className="p-6 text-center text-xs font-mono text-theme-text-muted space-y-3">
+                <p>Issues could not be loaded. Check the message above and retry.</p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {!currentRepoIsLocal && !isSampleTriage && (
+                    <Button variant="secondary" size="sm" onClick={onRefresh}>
+                      Retry
+                    </Button>
+                  )}
+                  <Button variant="secondary" size="sm" onClick={onLoadSample}>
+                    Load Offline Sample Triage (vercel/swr)
+                  </Button>
+                </div>
+              </Card>
+            ) : issues.length === 0 ? (
+              <Card className="p-6 text-center text-xs font-mono text-theme-text-muted space-y-3">
+                <p>
+                  {currentRepoIsLocal && !isSampleTriage
+                    ? "No remote issues loaded for this local folder workspace."
+                    : `No ${issueState === "all" ? "" : `${issueState} `}issues found for this repository.`}
+                </p>
+                {!currentRepoIsLocal && !isSampleTriage && onIssueStateChange && issueState === "open" && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onIssueStateChange("all")}
+                  >
+                    View All States
+                  </Button>
+                )}
+              </Card>
+            ) : filteredIssues.length === 0 ? (
+              <Card className="p-6 text-center text-xs font-mono text-theme-text-muted space-y-2">
+                <p>No {issueState === "all" ? "" : `${issueState} `}issues match this filter or search query.</p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setFilter("all");
+                    setSearchQuery("");
+                  }}
+                >
+                  Clear Filters
+                </Button>
               </Card>
             ) : (
-              filteredIssues.map((issue) => {
+              <>
+              {filteredIssues.map((issue) => {
                 const isSelected = selectedIssue?.number === issue.number;
                 const isTracked = trackedIssueNumbers.has(issue.number);
                 return (
@@ -360,7 +472,23 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
                     )}
                   </button>
                 );
-              })
+              })}
+              {hasMoreIssues && !currentRepoIsLocal && !isSampleTriage && onLoadMore && (
+                <div className="pt-2 flex justify-center">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={onLoadMore}
+                    disabled={loadingMoreIssues}
+                    icon={
+                      loadingMoreIssues ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : undefined
+                    }
+                  >
+                    {loadingMoreIssues ? "Loading More..." : "Load More Issues"}
+                  </Button>
+                </div>
+              )}
+              </>
             )}
           </div>
 
@@ -420,7 +548,7 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
                       {trackedIssueNumbers.has(selectedIssue.number) ? "Update Case" : "Track Case"}
                     </Button>
                     <Link
-                      href={`/assistant`}
+                      href={buildAssistantHref(selectedIssue, investigation)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-theme-surface-alt border border-theme-border text-theme-text hover:border-theme-blue transition-colors"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-theme-blue" />
@@ -458,10 +586,31 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
                           </div>
                         )}
 
-                        {investigation.linked_prs.length === 0 ? (
-                          <div className="p-3 rounded-lg bg-theme-green-surface border border-theme-green/30 text-theme-green-text text-xs font-mono">
-                            No open or linked PRs found — clean opportunity to claim.
+                        {searchRateLimited && (
+                          <div
+                            role="status"
+                            className="p-2.5 rounded-lg bg-theme-warning-surface border border-theme-yellow/40 text-theme-warning-text text-xs font-mono flex items-start gap-2"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span>
+                              GitHub Search API rate limit hit while checking linked PRs. PR
+                              claimability may be incomplete — add a PAT in Settings for higher
+                              quota.
+                            </span>
                           </div>
+                        )}
+
+                        {investigation.linked_prs.length === 0 ? (
+                          searchRateLimited ? (
+                            <div className="p-3 rounded-lg bg-theme-surface-alt border border-theme-border text-theme-text-muted text-xs font-mono">
+                              Linked PR status could not be verified due to GitHub Search rate
+                              limiting. Check directly on GitHub before claiming.
+                            </div>
+                          ) : (
+                            <div className="p-3 rounded-lg bg-theme-green-surface border border-theme-green/30 text-theme-green-text text-xs font-mono">
+                              No open or linked PRs found — clean opportunity to claim.
+                            </div>
+                          )
                         ) : (
                           <div className="space-y-2.5">
                             {investigation.linked_prs.map((pr) => (
@@ -550,7 +699,7 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
                                     {frame.enclosing_symbol?.qualified_name || frame.function_name}
                                   </span>
                                   <Link
-                                    href={`/explore?file=${encodeURIComponent(frame.file_path)}&line=${frame.crash_line}`}
+                                    href={buildExploreHref(frame.file_path, frame.crash_line)}
                                     className="text-theme-blue hover:underline shrink-0 inline-flex items-center gap-1"
                                   >
                                     <span>Open Line {frame.crash_line}</span>

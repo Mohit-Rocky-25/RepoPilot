@@ -9,8 +9,13 @@ from pathlib import Path
 from repopilot.models import MappedFrame, SymbolRecord
 
 PYTHON_FRAME_RE = re.compile(r'^\s*File\s+"([^"]+)",\s+line\s+(\d+)(?:,\s+in\s+(\S+))?')
-V8_NAMED_FRAME_RE = re.compile(r"^\s*at\s+([^\s(]+)\s+\((.+):(\d+):(\d+)\)")
-V8_ANON_FRAME_RE = re.compile(r"^\s*at\s+([^()\s]+):(\d+):(\d+)")
+V8_NAMED_FRAME_RE = re.compile(
+    r"^\s*at\s+(?:async\s+)?(?:new\s+)?([^\s(]+)\s+"
+    r"\(((?:[A-Za-z]:[\\/])?[^:()]+):(\d+)(?::(\d+))?\)"
+)
+V8_ANON_FRAME_RE = re.compile(
+    r"^\s*at\s+(?:async\s+)?((?:[A-Za-z]:[\\/])?[^:()\s]+):(\d+)(?::(\d+))?"
+)
 
 VENDOR_MARKERS: tuple[str, ...] = (
     "site-packages",
@@ -91,21 +96,31 @@ def parse_stack_frames(trace_text: str, *, include_vendor: bool = False) -> list
     return frames
 
 
-def _paths_match(frame_path: str, symbol_path: str) -> bool:
-    f_norm = frame_path.replace("\\", "/").lstrip("./")
-    s_norm = symbol_path.replace("\\", "/").lstrip("./")
-    return f_norm == s_norm or f_norm.endswith("/" + s_norm) or s_norm.endswith("/" + f_norm)
+def _path_match_rank(frame_path: str, symbol_path: str) -> tuple[int, int]:
+    """Return match specificity rank: (3=exact, 2=suffix, 1=basename, 0=none), tie-break length."""
+    f_norm = frame_path.replace("\\", "/").lstrip("./").lower()
+    s_norm = symbol_path.replace("\\", "/").lstrip("./").lower()
+    if f_norm == s_norm:
+        return (3, len(s_norm))
+    if f_norm.endswith("/" + s_norm) or s_norm.endswith("/" + f_norm):
+        return (2, min(len(f_norm), len(s_norm)))
+    f_base = f_norm.rsplit("/", 1)[-1]
+    s_base = s_norm.rsplit("/", 1)[-1]
+    if f_base and f_base == s_base:
+        return (1, len(f_base))
+    return (0, 0)
 
 
 def _extract_snippet(repo_root: Path | None, file_path: str, crash_line: int) -> str:
-    if repo_root is None:
-        return ""
-    candidate = repo_root / file_path
-    if not candidate.is_file():
+    if repo_root is None or not file_path:
         return ""
     try:
+        root_resolved = repo_root.resolve(strict=True)
+        candidate = (root_resolved / file_path).resolve(strict=True)
+        if not candidate.is_relative_to(root_resolved) or not candidate.is_file():
+            return ""
         lines = candidate.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, ValueError):
         return ""
     start = max(0, crash_line - 3)
     end = min(len(lines), crash_line + 2)
@@ -123,16 +138,22 @@ def map_traceback_to_symbols(
 
     for frame in raw_frames:
         rel_path = normalize_frame_path(frame.file_path, repo_root=repo_root)
-        matching_symbols = [
-            s
-            for s in symbols
-            if _paths_match(rel_path, s.file_path)
-            and s.start_line <= frame.line_number <= s.end_line
-        ]
-        enclosing = min(
-            matching_symbols,
-            key=lambda s: s.end_line - s.start_line,
-            default=None,
+        scored_symbols: list[tuple[tuple[int, int], SymbolRecord]] = []
+        for s in symbols:
+            if not (s.start_line <= frame.line_number <= s.end_line):
+                continue
+            rank = _path_match_rank(rel_path, s.file_path)
+            if rank[0] > 0:
+                scored_symbols.append((rank, s))
+
+        # Prioritize exact > suffix > basename match, then innermost enclosing span.
+        enclosing = (
+            min(
+                scored_symbols,
+                key=lambda item: (-item[0][0], -item[0][1], item[1].end_line - item[1].start_line),
+            )[1]
+            if scored_symbols
+            else None
         )
         target_path = enclosing.file_path if enclosing is not None else rel_path
         snippet = _extract_snippet(repo_root, target_path, frame.line_number)

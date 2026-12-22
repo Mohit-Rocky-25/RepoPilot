@@ -2,7 +2,7 @@ import type { ExtractedRepository } from "./tarballExtractor";
 
 export interface IRepositoryCache {
   get(key: string): ExtractedRepository | null;
-  getByOwnerRepo(owner: string, repo: string): ExtractedRepository | null;
+  getByOwnerRepo(owner: string, repo: string, authScope?: string): ExtractedRepository | null;
   entries(): IterableIterator<[string, ExtractedRepository]>;
   set(key: string, data: ExtractedRepository): void;
   has(key: string): boolean;
@@ -28,8 +28,12 @@ export class InMemoryLruRepositoryCache implements IRepositoryCache {
     return item;
   }
 
-  getByOwnerRepo(owner: string, repo: string): ExtractedRepository | null {
-    const target = `${owner.toLowerCase()}/${repo.toLowerCase()}@`;
+  getByOwnerRepo(owner: string, repo: string, authScope?: string): ExtractedRepository | null {
+    const cleanOwner = owner.toLowerCase();
+    const cleanRepo = repo.toLowerCase();
+    const target = authScope
+      ? `${authScope.toLowerCase()}:${cleanOwner}/${cleanRepo}@`
+      : `${cleanOwner}/${cleanRepo}@`;
     for (const [key, item] of this.cache.entries()) {
       if (key.toLowerCase().startsWith(target)) {
         // Refresh LRU order

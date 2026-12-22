@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 /**
  * WCAG 2.1 Contrast & Relative Luminance Calculator
- * Single source of truth verifying DESIGN.md compliance.
+ * Verifies every real foreground/background pair rendered in RepoPilot.
  */
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace("#", "");
@@ -26,106 +26,124 @@ function contrastRatio(hex1: string, hex2: string): number {
   return Number(((brightest + 0.05) / (darkest + 0.05)).toFixed(2));
 }
 
-describe("WCAG 2.1 AA Contrast Verification (DESIGN.md Tokens)", () => {
-  describe("Light Theme Token Contrast against #FFFFFF Surface & #F8F9FA Background", () => {
+describe("WCAG 2.1 AA Contrast Verification (Semantic Tokens)", () => {
+  describe("Light Theme Tokens", () => {
     const SURFACE = "#FFFFFF";
     const BG = "#F8F9FA";
+    const SURFACE_ALT = "#F1F3F4";
+    const BLUE_SURFACE = "#E8F0FE";
+    const WARNING_SURFACE = "#FEF7E0";
+    const GREEN_SURFACE = "#E6F4EA";
 
-    it("Primary text (#202124) meets WCAG AAA (>= 7.0:1)", () => {
-      const ratio = contrastRatio("#202124", SURFACE);
-      expect(ratio).toBeGreaterThanOrEqual(15.0); // ~15.9:1
+    it("Primary text (#202124) meets WCAG AAA on surface and background", () => {
+      expect(contrastRatio("#202124", SURFACE)).toBeGreaterThanOrEqual(15.0);
+      expect(contrastRatio("#202124", BG)).toBeGreaterThanOrEqual(14.0);
     });
 
-    it("Muted text (#5F6368) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const surfaceRatio = contrastRatio("#5F6368", SURFACE);
-      const bgRatio = contrastRatio("#5F6368", BG);
-      expect(surfaceRatio).toBeGreaterThanOrEqual(4.5);
-      expect(bgRatio).toBeGreaterThanOrEqual(4.5);
+    it("Secondary text (#3C4043) meets WCAG AAA on light backgrounds", () => {
+      expect(contrastRatio("#3C4043", BG)).toBeGreaterThanOrEqual(9.0);
     });
 
-    it("Blue accent (#1A73E8) meets WCAG AA UI & large text (>= 4.0:1)", () => {
-      const ratio = contrastRatio("#1A73E8", SURFACE);
-      expect(ratio).toBeGreaterThanOrEqual(4.0);
+    it("Muted/subtle text (#5F6368) meets WCAG AA on surface, bg, and surface-alt", () => {
+      expect(contrastRatio("#5F6368", SURFACE)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#5F6368", BG)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#5F6368", SURFACE_ALT)).toBeGreaterThanOrEqual(4.5);
     });
 
-    it("Danger text (#D93025) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#D93025", SURFACE);
-      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    it("Blue text token (#185ABC) meets WCAG AA across all light surfaces", () => {
+      expect(contrastRatio("#185ABC", SURFACE)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#185ABC", BG)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#185ABC", SURFACE_ALT)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#185ABC", BLUE_SURFACE)).toBeGreaterThanOrEqual(4.5);
     });
 
-    it("Warning text (#B06000) strictly replaces yellow and meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#B06000", SURFACE);
-      expect(ratio).toBeGreaterThanOrEqual(4.5); // ~5.2:1
+    it("Primary button white text meets WCAG AA on default (#1A73E8) and hover (#174EA6)", () => {
+      expect(contrastRatio("#FFFFFF", "#1A73E8")).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#FFFFFF", "#174EA6")).toBeGreaterThanOrEqual(7.0);
     });
 
-    it("Yellow accent (#FBBC04) FAILS 4.5:1 text contrast and MUST NOT be used for text", () => {
-      const ratio = contrastRatio("#FBBC04", SURFACE);
-      expect(ratio).toBeLessThan(4.5); // Proves why warning text uses #B06000
+    it("Danger text (#D93025) meets WCAG AA on surface", () => {
+      expect(contrastRatio("#D93025", SURFACE)).toBeGreaterThanOrEqual(4.5);
     });
 
-    it("Green text (#137333) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#137333", SURFACE);
-      expect(ratio).toBeGreaterThanOrEqual(4.5); // ~4.8:1
+    it("Warning text (#9A5200) exceeds 5.0:1 on #FEF7E0 and #FFFFFF", () => {
+      expect(contrastRatio("#9A5200", WARNING_SURFACE)).toBeGreaterThanOrEqual(5.0);
+      expect(contrastRatio("#9A5200", SURFACE)).toBeGreaterThanOrEqual(5.5);
     });
 
-    it("Border (#DADCE0) meets WCAG AA non-text contrast against background (>= 1.2:1 subtle division)", () => {
-      const ratio = contrastRatio("#DADCE0", SURFACE);
-      expect(ratio).toBeGreaterThanOrEqual(1.2);
+    it("Yellow accent (#FBBC04) FAILS text contrast and MUST NOT be used for text", () => {
+      expect(contrastRatio("#FBBC04", SURFACE)).toBeLessThan(4.5);
+    });
+
+    it("Green text (#137333) meets WCAG AA on #FFFFFF and #E6F4EA", () => {
+      expect(contrastRatio("#137333", SURFACE)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#137333", GREEN_SURFACE)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("Border (#DADCE0) provides subtle division against surface", () => {
+      expect(contrastRatio("#DADCE0", SURFACE)).toBeGreaterThanOrEqual(1.2);
     });
   });
 
-  describe("Dark Theme Token Contrast against #010102 Background & #0F1011 Surface", () => {
+  describe("Dark Theme Tokens", () => {
     const DARK_BG = "#010102";
     const DARK_SURFACE = "#0F1011";
+    const DARK_SURFACE_ALT = "#141516";
+    const DARK_BLUE_SURFACE = "#1E1B4B";
 
-    it("Primary dark text (#F7F8F8) meets WCAG AAA (>= 7.0:1)", () => {
-      const ratio = contrastRatio("#F7F8F8", DARK_BG);
-      expect(ratio).toBeGreaterThanOrEqual(15.0); // ~19.5:1
+    it("Primary dark text (#F7F8F8) meets WCAG AAA", () => {
+      expect(contrastRatio("#F7F8F8", DARK_BG)).toBeGreaterThanOrEqual(15.0);
+      expect(contrastRatio("#F7F8F8", DARK_SURFACE)).toBeGreaterThanOrEqual(15.0);
     });
 
-    it("Muted dark text (#8A8F98) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#8A8F98", DARK_BG);
-      expect(ratio).toBeGreaterThanOrEqual(4.5); // ~5.6:1
+    it("Muted/subtle dark text (#8A8F98) meets WCAG AA across dark surfaces", () => {
+      expect(contrastRatio("#8A8F98", DARK_BG)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#8A8F98", DARK_SURFACE)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#8A8F98", DARK_SURFACE_ALT)).toBeGreaterThanOrEqual(4.5);
     });
 
-    it("Linear violet accent (#828FFF) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#828FFF", DARK_BG);
-      expect(ratio).toBeGreaterThanOrEqual(6.0); // ~6.8:1
+    it("Primary button white text passes AA on #5E6AD2 and #4F5BC0 hover (and proves old #828FFF failed)", () => {
+      expect(contrastRatio("#FFFFFF", "#5E6AD2")).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#FFFFFF", "#4F5BC0")).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#FFFFFF", "#828FFF")).toBeLessThan(4.5);
     });
 
-    it("Dark danger text (#F87171) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#F87171", DARK_BG);
-      expect(ratio).toBeGreaterThanOrEqual(5.0); // ~6.8:1
+    it("Dark blue text token (#8FA0FF) exceeds 6.5:1 on #0F1011 and 5.0:1 on #1E1B4B (vs raw #5E6AD2)", () => {
+      expect(contrastRatio("#8FA0FF", DARK_SURFACE)).toBeGreaterThanOrEqual(6.5);
+      expect(contrastRatio("#8FA0FF", DARK_BLUE_SURFACE)).toBeGreaterThanOrEqual(5.0);
+      expect(contrastRatio("#5E6AD2", DARK_SURFACE)).toBeLessThan(4.5);
+      expect(contrastRatio("#5E6AD2", DARK_BLUE_SURFACE)).toBeLessThan(4.5);
     });
 
-    it("Dark yellow accent (#FBBF24) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#FBBF24", DARK_BG);
-      expect(ratio).toBeGreaterThanOrEqual(9.0); // ~10.5:1
-    });
-
-    it("Dark green accent (#34D399) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#34D399", DARK_BG);
-      expect(ratio).toBeGreaterThanOrEqual(6.5); // ~9.2:1
-    });
-
-    it("Dark purple accent (#A855F7) meets WCAG AA text minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#A855F7", DARK_BG);
-      expect(ratio).toBeGreaterThanOrEqual(4.5); // ~5.2:1
+    it("Semantic status text colors meet WCAG AA on dark surfaces", () => {
+      expect(contrastRatio("#F87171", DARK_SURFACE)).toBeGreaterThanOrEqual(5.0);
+      expect(contrastRatio("#FBBF24", DARK_SURFACE)).toBeGreaterThanOrEqual(9.0);
+      expect(contrastRatio("#34D399", DARK_SURFACE)).toBeGreaterThanOrEqual(6.5);
+      expect(contrastRatio("#A855F7", DARK_SURFACE)).toBeGreaterThanOrEqual(4.5);
     });
   });
 
-  describe("Code Viewport Tokens", () => {
-    const CODE_BG = "#08090A";
-
-    it("Code text (#F7F8F8) on code background achieves high contrast (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#F7F8F8", CODE_BG);
-      expect(ratio).toBeGreaterThanOrEqual(10.0);
+  describe("CodeViewer Syntax Tokens (Light & Dark Viewports)", () => {
+    it("Light mode dark code viewport (#14171C) keeps every token >= 6.5:1", () => {
+      const bg = "#14171C";
+      expect(contrastRatio("#E8EAED", bg)).toBeGreaterThanOrEqual(12.0);
+      expect(contrastRatio("#9AA0A6", bg)).toBeGreaterThanOrEqual(6.5);
+      expect(contrastRatio("#C58AF9", bg)).toBeGreaterThanOrEqual(6.5);
+      expect(contrastRatio("#81C995", bg)).toBeGreaterThanOrEqual(8.0);
+      expect(contrastRatio("#FDD663", bg)).toBeGreaterThanOrEqual(10.0);
+      expect(contrastRatio("#78D9EC", bg)).toBeGreaterThanOrEqual(9.0);
+      expect(contrastRatio("#8AB4F8", bg)).toBeGreaterThanOrEqual(7.0);
     });
 
-    it("Code comment (#8A8F98) on code background meets AA minimum (>= 4.5:1)", () => {
-      const ratio = contrastRatio("#8A8F98", CODE_BG);
-      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    it("Dark mode obsidian code viewport (#08090A) keeps every token >= 5.5:1", () => {
+      const bg = "#08090A";
+      expect(contrastRatio("#F7F8F8", bg)).toBeGreaterThanOrEqual(15.0);
+      expect(contrastRatio("#8A8F98", bg)).toBeGreaterThanOrEqual(5.5);
+      expect(contrastRatio("#C4B5FD", bg)).toBeGreaterThanOrEqual(8.0);
+      expect(contrastRatio("#6EE7B7", bg)).toBeGreaterThanOrEqual(10.0);
+      expect(contrastRatio("#FCD34D", bg)).toBeGreaterThanOrEqual(10.0);
+      expect(contrastRatio("#67E8F9", bg)).toBeGreaterThanOrEqual(10.0);
+      expect(contrastRatio("#93C5FD", bg)).toBeGreaterThanOrEqual(8.0);
     });
   });
 });
-

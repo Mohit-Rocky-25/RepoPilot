@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useRef, Suspense } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Search as SearchIcon,
   FileCode,
-  ArrowRight
+  ArrowRight,
+  AlertTriangle,
+  DownloadCloud,
+  CheckCircle2
 } from "lucide-react";
 import { useRepository } from "@/context/RepositoryContext";
 import { Input } from "@/components/ui/Input";
@@ -19,97 +22,162 @@ import { extractSymbolsSync } from "@repopilot/indexer";
 import { probePythonEngineHealth, searchWithPythonEngine } from "@/lib/engineClient";
 
 function SearchContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const initialQuery = searchParams.get("q") || "";
+  const urlQuery = searchParams.get("q") || "";
 
-  const { currentRepo, files, setIsImportModalOpen } = useRepository();
+  const { currentRepo, files, hydrateFiles, setIsImportModalOpen } = useRepository();
 
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(urlQuery);
   const [searchType, setSearchType] = useState<"all" | "symbol" | "path" | "text">("all");
   const [selectedLanguage, setSelectedLanguage] = useState<string>("all");
   const [pathPrefix, setPathPrefix] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [isHydrating, setIsHydrating] = useState(false);
+  const [hydrateError, setHydrateError] = useState<string | null>(null);
+  const [hydratedNotice, setHydratedNotice] = useState<string | null>(null);
 
-  const languages = Array.from(
-    new Set(files.map((f) => f.language).filter(Boolean) as string[])
-  ).sort();
+  const languages = useMemo(
+    () => Array.from(new Set(files.map((f) => f.language).filter(Boolean) as string[])).sort(),
+    [files]
+  );
 
-  const handleSearch = async () => {
-    if (!query.trim()) {
-      setResults([]);
-      return;
-    }
+  const hydratedFileCount = useMemo(
+    () => files.filter((f) => typeof f.content === "string" && f.content.length > 0).length,
+    [files]
+  );
 
-    setIsSearching(true);
+  const isPathOnly = Boolean(currentRepo && !currentRepo.isLocal && files.length > 0 && hydratedFileCount === 0);
 
-    // Route to Python FTS5 Engine when online & local repo path is available
-    const pythonOnline = await probePythonEngineHealth(1000);
-    if (pythonOnline && currentRepo?.isLocal && currentRepo.url) {
-      const pyHits = await searchWithPythonEngine(currentRepo.url, query.trim(), {
-        language: selectedLanguage !== "all" ? selectedLanguage : undefined,
-        pathPrefix: pathPrefix.trim() || undefined,
-        limit: 50
-      });
-      if (pyHits && pyHits.length > 0) {
-        setResults(
-          pyHits.map((hit) => ({
-            filePath: hit.file_path,
-            lineNumber: hit.line_number,
-            matchType: "symbol" as const,
-            previewText: hit.snippet || hit.symbol_name,
-            score: hit.score,
-            symbolKind: "function"
-          }))
-        );
-        setIsSearching(false);
+  const buildExploreHref = useCallback(
+    (res: SearchResult) => {
+      const params = new URLSearchParams();
+      if (currentRepo && !currentRepo.isLocal) {
+        params.set("owner", currentRepo.owner);
+        params.set("repo", currentRepo.repo);
+        if (currentRepo.selectedRevision) {
+          params.set("sha", currentRepo.selectedRevision);
+        }
+      }
+      params.set("file", res.filePath);
+      if (res.lineNumber) params.set("line", String(res.lineNumber));
+      return `/explore?${params.toString()}`;
+    },
+    [currentRepo]
+  );
+
+  const runSearch = useCallback(
+    async (queryOverride?: string) => {
+      const q = (queryOverride ?? query).trim();
+      if (!q) {
+        setResults([]);
+        setHasSearched(false);
         return;
       }
-    }
 
-    const fileContents = new Map<string, string>();
-    const extractedSymbols = [];
-    for (const f of files) {
-      if (typeof f.content === "string" && f.content.length > 0) {
-        fileContents.set(f.path, f.content);
-        extractedSymbols.push(...extractSymbolsSync(f.path, f.content, f.language));
+      setIsSearching(true);
+      setHasSearched(true);
+
+      try {
+        // Only route to Python FTS5 Engine when online & local repo has a real filesystem path (not pseudo local:// URL)
+        const hasRealLocalPath = Boolean(
+          currentRepo?.isLocal &&
+            currentRepo.url &&
+            !currentRepo.url.startsWith("local://")
+        );
+
+        if (hasRealLocalPath && currentRepo) {
+          const pythonOnline = await probePythonEngineHealth(1000);
+          if (pythonOnline) {
+            const pyHits = await searchWithPythonEngine(currentRepo.url, q, {
+              language: selectedLanguage !== "all" ? selectedLanguage : undefined,
+              pathPrefix: pathPrefix.trim() || undefined,
+              limit: 50
+            });
+            if (pyHits && pyHits.length > 0) {
+              setResults(
+                pyHits.map((hit) => ({
+                  filePath: hit.file_path,
+                  lineNumber: hit.line_number,
+                  matchType: "symbol" as const,
+                  previewText: hit.snippet || hit.symbol_name,
+                  score: hit.score,
+                  symbolKind: "function"
+                }))
+              );
+              return;
+            }
+          }
+        }
+
+        const fileContents = new Map<string, string>();
+        const extractedSymbols = [];
+        for (const f of files) {
+          if (typeof f.content === "string" && f.content.length > 0) {
+            fileContents.set(f.path, f.content);
+            extractedSymbols.push(...extractSymbolsSync(f.path, f.content, f.language));
+          }
+        }
+
+        const engine = new SearchEngine({
+          files,
+          symbols: extractedSymbols,
+          fileContents
+        });
+
+        const matches = engine.search({
+          query: q,
+          type: searchType,
+          language: selectedLanguage !== "all" ? selectedLanguage : undefined,
+          pathPrefix: pathPrefix.trim() || undefined,
+          limit: 50
+        });
+
+        setResults(matches);
+      } finally {
+        setIsSearching(false);
       }
+    },
+    [query, currentRepo, files, searchType, selectedLanguage, pathPrefix]
+  );
+
+  // Keep input synced with URL query param changes
+  useEffect(() => {
+    if (urlQuery) {
+      setQuery(urlQuery);
     }
+  }, [urlQuery]);
 
-    const engine = new SearchEngine({
-      files,
-      symbols: extractedSymbols,
-      fileContents
-    });
-
-    const matches = engine.search({
-      query: query.trim(),
-      type: searchType,
-      language: selectedLanguage !== "all" ? selectedLanguage : undefined,
-      pathPrefix: pathPrefix.trim() || undefined,
-      limit: 50
-    });
-
-    setResults(matches);
-    setIsSearching(false);
-  };
-
-  const handleSearchRef = useRef(handleSearch);
-  handleSearchRef.current = handleSearch;
-  const initialQueryRef = useRef(initialQuery);
-  initialQueryRef.current = initialQuery;
+  // Re-run search whenever searchParams, files, searchType, or selectedLanguage change
+  const runSearchRef = useRef(runSearch);
+  runSearchRef.current = runSearch;
 
   useEffect(() => {
-    if (initialQueryRef.current) {
-      handleSearchRef.current();
+    const activeQ = urlQuery || query.trim();
+    if (activeQ && (hasSearched || urlQuery)) {
+      void runSearchRef.current(activeQ);
     }
-  }, [files]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, files, searchType, selectedLanguage]);
 
-  const handleNavigate = (res: SearchResult) => {
-    router.push(
-      `/explore?file=${encodeURIComponent(res.filePath)}&line=${res.lineNumber}`
-    );
+  const handleIndexKeyFiles = async () => {
+    if (!currentRepo || currentRepo.isLocal) return;
+    setIsHydrating(true);
+    setHydrateError(null);
+    setHydratedNotice(null);
+    try {
+      const count = await hydrateFiles(undefined, 120);
+      setHydratedNotice(
+        count > 0
+          ? `Indexed ${count} key source files into memory for full-text & symbol search.`
+          : "No additional source files were hydrated."
+      );
+    } catch (err) {
+      setHydrateError(err instanceof Error ? err.message : "Failed to hydrate repository files.");
+    } finally {
+      setIsHydrating(false);
+    }
   };
 
   if (!currentRepo) {
@@ -119,18 +187,19 @@ function SearchContent() {
           <SearchIcon className="w-6 h-6" />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-theme-text">
+          <h1 className="text-base font-semibold text-theme-text">
             No Repository Loaded
-          </h2>
+          </h1>
           <p className="text-xs text-theme-text-muted mt-1.5 leading-relaxed max-w-md mx-auto">
-            Import a public GitHub repository to perform deterministic code search and symbol navigation.
+            Import a public GitHub repository or open a local folder to perform deterministic code search and symbol navigation.
           </p>
         </div>
-        <div className="flex items-center justify-center gap-3 pt-2">
-          <Link href="/">
-            <Button variant="secondary" size="md">
-              Go Home
-            </Button>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border text-theme-text text-sm font-medium transition-colors"
+          >
+            Go Home
           </Link>
           <Button
             variant="primary"
@@ -145,35 +214,81 @@ function SearchContent() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-5xl mx-auto pb-12">
       {/* Search Header Bar */}
       <div>
         <h1 className="text-lg font-semibold text-theme-text font-sans flex items-center gap-2">
           <SearchIcon className="w-5 h-5 text-theme-blue" />
-          <span>Code & Symbol Search</span>
+          <span>Code &amp; Symbol Search</span>
         </h1>
         <p className="text-xs text-theme-text-muted mt-0.5 font-mono">
-          Deterministic indexed search across {files.length} repository files in {currentRepo.owner}/{currentRepo.repo}.
+          Deterministic indexed search across {files.length} files ({hydratedFileCount} with full text loaded) in {currentRepo.owner}/{currentRepo.repo}.
         </p>
       </div>
+
+      {/* Honest Path-Only Indexing Banner for GitHub Repos */}
+      {isPathOnly && (
+        <div className="p-4 rounded-xl bg-theme-warning-surface border border-theme-yellow/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-start gap-2.5 text-theme-warning-text">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <span className="font-semibold block">Path-Only Search Active</span>
+              <p className="leading-relaxed">
+                File contents have not been downloaded for this GitHub repository yet. Filename/path search works immediately; index key source files to enable full-text and AST symbol search.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            isLoading={isHydrating}
+            onClick={() => void handleIndexKeyFiles()}
+            icon={<DownloadCloud className="w-3.5 h-3.5 text-theme-blue" />}
+            className="shrink-0"
+          >
+            Index Key Files
+          </Button>
+        </div>
+      )}
+
+      {hydratedNotice && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-theme-green-surface border border-theme-green/30 text-xs font-mono text-theme-green-text flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{hydratedNotice}</span>
+        </div>
+      )}
+
+      {hydrateError && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-theme-danger-surface border border-theme-red/30 text-xs font-mono text-theme-danger-text flex items-center gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{hydrateError}</span>
+        </div>
+      )}
 
       {/* Query Form Box */}
       <Card className="p-4 space-y-3 bg-theme-surface border-theme-border shadow-xs">
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleSearch();
+            void runSearch();
           }}
           className="flex flex-col sm:flex-row gap-2"
         >
           <div className="flex-1">
             <Input
               type="text"
+              aria-label="Search code, symbols, or filenames"
               placeholder="Search functions, classes, file names, or code patterns..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               icon={<SearchIcon className="w-4 h-4" />}
-              autoFocus
             />
           </div>
           <Button
@@ -190,11 +305,13 @@ function SearchContent() {
 
         {/* Filter Controls Row */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-theme-border text-xs font-mono">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-theme-text-muted mr-1">Type:</span>
             {(["all", "symbol", "path", "text"] as const).map((t) => (
               <button
                 key={t}
+                type="button"
+                aria-pressed={searchType === t}
                 onClick={() => setSearchType(t)}
                 className={`px-2.5 py-1 rounded-full capitalize transition-colors cursor-pointer ${
                   searchType === t
@@ -207,94 +324,125 @@ function SearchContent() {
             ))}
           </div>
 
-          {languages.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <span className="text-theme-text-muted">Language:</span>
-              <select
-                value={selectedLanguage}
-                onChange={(e) => setSelectedLanguage(e.target.value)}
-                className="bg-theme-surface-alt border border-theme-border text-theme-text text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-theme-blue cursor-pointer"
-              >
-                <option value="all">All Languages</option>
-                {languages.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="search-path-prefix" className="text-theme-text-muted">
+                Path:
+              </label>
+              <input
+                id="search-path-prefix"
+                type="text"
+                value={pathPrefix}
+                onChange={(e) => setPathPrefix(e.target.value)}
+                placeholder="e.g. src/app"
+                className="w-32 bg-theme-surface-alt border border-theme-border text-theme-text text-base sm:text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-theme-blue"
+              />
             </div>
-          )}
+
+            {languages.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="search-language-select" className="text-theme-text-muted">
+                  Language:
+                </label>
+                <select
+                  id="search-language-select"
+                  value={selectedLanguage}
+                  onChange={(e) => setSelectedLanguage(e.target.value)}
+                  className="bg-theme-surface-alt border border-theme-border text-theme-text text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-theme-blue cursor-pointer"
+                >
+                  <option value="all">All Languages</option>
+                  {languages.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
         </div>
       </Card>
 
       {/* Results Section */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between text-xs font-mono text-theme-text-muted">
-          <span>
-            {results.length} {results.length === 1 ? "result" : "results"} found
-          </span>
-        </div>
+        {hasSearched && (
+          <div className="flex items-center justify-between text-xs font-mono text-theme-text-muted">
+            <span>
+              {results.length} {results.length === 1 ? "result" : "results"} found for &ldquo;{query.trim()}&rdquo;
+            </span>
+          </div>
+        )}
 
         {results.length > 0 ? (
           <div className="space-y-2">
             {results.map((res, idx) => (
-              <Card
+              <Link
                 key={`${res.filePath}:${res.lineNumber}:${idx}`}
-                onClick={() => handleNavigate(res)}
-                className="p-3.5 hover:border-theme-blue/40 hover:bg-theme-surface-alt transition-all cursor-pointer group font-mono text-xs bg-theme-surface border-theme-border shadow-xs"
+                href={buildExploreHref(res)}
+                className="block p-3.5 rounded-xl bg-theme-surface border border-theme-border hover:border-theme-blue/40 hover:bg-theme-surface-alt transition-all group font-mono text-xs shadow-xs focus:outline-none focus:ring-2 focus:ring-theme-blue"
               >
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="flex items-center gap-2 truncate">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <div className="flex items-center gap-2 truncate min-w-0">
                     <FileCode className="w-4 h-4 text-theme-blue shrink-0" />
-                    <span className="text-theme-text font-semibold group-hover:text-theme-blue truncate transition-colors">
+                    <span className="text-theme-text font-semibold group-hover:text-theme-blue-text truncate transition-colors">
                       {res.filePath}
                     </span>
-                    <span className="text-theme-text-muted">
+                    <span className="text-theme-text-muted shrink-0">
                       :line {res.lineNumber}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     <Badge
-                      variant={
-                        res.matchType === "symbol"
-                          ? "primary"
-                          : "neutral"
-                      }
+                      variant={res.matchType === "symbol" ? "primary" : "neutral"}
                       size="sm"
                     >
                       {res.matchType}
                     </Badge>
-                    <ArrowRight className="w-3.5 h-3.5 text-theme-text-muted group-hover:text-theme-blue group-hover:translate-x-0.5 transition-all" />
+                    <ArrowRight className="w-3.5 h-3.5 text-theme-text-muted group-hover:text-theme-blue-text group-hover:translate-x-0.5 transition-all" />
                   </div>
                 </div>
 
                 <div className="pl-6 text-theme-text-muted text-[11px] truncate bg-theme-surface-alt py-1 px-2 rounded-md border border-theme-border">
                   {res.previewText}
                 </div>
-              </Card>
+              </Link>
             ))}
           </div>
-        ) : !currentRepo ? (
-          <Card className="p-12 text-center space-y-3 bg-theme-surface border-theme-border shadow-xs">
-            <SearchIcon className="w-8 h-8 text-theme-blue mx-auto opacity-60" />
-            <h3 className="text-sm font-mono font-semibold text-theme-text">No Active Repository Loaded</h3>
-            <p className="text-xs text-theme-text-muted max-w-sm mx-auto">
-              Import a public GitHub repository or load an example to search files and extracted symbols deterministically.
+        ) : hasSearched && !isSearching ? (
+          <Card className="p-10 text-center space-y-3 bg-theme-surface border-theme-border shadow-xs">
+            <SearchIcon className="w-8 h-8 text-theme-text-muted mx-auto opacity-60" />
+            <h2 className="text-sm font-mono font-semibold text-theme-text">
+              0 results found for &ldquo;{query.trim()}&rdquo;
+            </h2>
+            <p className="text-xs text-theme-text-muted max-w-md mx-auto">
+              {isPathOnly
+                ? "Currently searching file paths only. Click \"Index Key Files\" above to search inside source code and symbol definitions."
+                : "Try broadening your query, clearing the path/language filter, or switching Type to \"All\"."}
             </p>
-            <div className="pt-2">
-              <Link
-                href="/examples"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-theme-blue text-white text-xs font-mono font-semibold hover:bg-theme-blue-hover transition-all"
-              >
-                <span>Browse Examples →</span>
-              </Link>
-            </div>
+            {(pathPrefix || selectedLanguage !== "all" || searchType !== "all") && (
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setPathPrefix("");
+                    setSelectedLanguage("all");
+                    setSearchType("all");
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              </div>
+            )}
           </Card>
         ) : (
           <Card className="p-12 text-center space-y-3 bg-theme-surface border-theme-border shadow-xs">
             <SearchIcon className="w-8 h-8 text-theme-blue mx-auto opacity-60" />
-            <h3 className="text-sm font-mono font-semibold text-theme-text">Deterministic Search Console</h3>
+            <h2 className="text-sm font-mono font-semibold text-theme-text">
+              Deterministic Search Console
+            </h2>
             <p className="text-xs text-theme-text-muted max-w-sm mx-auto">
               Type a filename, directory, or symbol identifier above to search across {currentRepo.owner}/{currentRepo.repo}.
             </p>

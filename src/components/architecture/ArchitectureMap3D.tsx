@@ -23,6 +23,9 @@ interface Props {
   graph: ArchitectureGraph;
   repoFullName: string;
   summary?: ArchitectureSummary | null;
+  owner?: string;
+  repo?: string;
+  sha?: string;
 }
 
 const LIGHT_TYPE_COLORS: Record<ArchitectureGraphNode["type"], string> = {
@@ -65,9 +68,24 @@ const HIGH_CONTRAST_MOVE_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://
 const HIGH_CONTRAST_GRAB_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='7' fill='%231A73E8' fill-opacity='0.22' stroke='%23FFFFFF' stroke-width='2.5'/%3E%3Ccircle cx='12' cy='12' r='6' fill='none' stroke='%23202124' stroke-width='1.75'/%3E%3Ccircle cx='12' cy='12' r='2.2' fill='%231A73E8'/%3E%3C/svg%3E") 12 12, grabbing`;
 const HIGH_CONTRAST_NODE_CURSOR = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M5 3l6.5 16 2.5-5.5L19.5 11 5 3z' fill='%231A73E8' stroke='%23FFFFFF' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, pointer`;
 
-export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
+export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo, sha }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const buildExploreUrl = useCallback(
+    (opts: { dir?: string; file?: string }) => {
+      const params = new URLSearchParams();
+      if (owner && repo) {
+        params.set("owner", owner);
+        params.set("repo", repo);
+        if (sha) params.set("sha", sha);
+      }
+      if (opts.dir) params.set("dir", opts.dir);
+      if (opts.file) params.set("file", opts.file);
+      return `/explore?${params.toString()}`;
+    },
+    [owner, repo, sha]
+  );
 
   // Active theme tracking
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -149,6 +167,8 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [dragMode, setDragMode] = useState<"orbit" | "pan">("orbit");
   const dragStartRef = useRef({ x: 0, y: 0, yaw: 0, pitch: 0, panX: 0, panY: 0 });
+  const dragDistanceRef = useRef(0);
+  const [resizeTick, setResizeTick] = useState(0);
 
   // Reduced motion preference
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -182,6 +202,42 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  // Re-render canvas cleanly on container resize
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setResizeTick((t) => t + 1);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Attach native non-passive wheel listener so preventDefault reliably blocks page scroll
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || viewFormat !== "canvas") return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY * 0.4;
+      setDistance((prev) => Math.max(140, Math.min(850, prev + delta)));
+    };
+    canvas.addEventListener("wheel", onNativeWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onNativeWheel);
+  }, [viewFormat]);
+
+  // Global Escape closes selected node drawer even when canvas is unfocused
+  useEffect(() => {
+    if (!selectedNode) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectedNode(null);
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [selectedNode]);
 
   // Filtered nodes
   const filteredNodes = useMemo(() => {
@@ -241,10 +297,15 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
     return map;
   }, [graph.nodes]);
 
-  // Search to focus on node
+  // Search to focus on node (switches to 2D planar mode so pan math centers accurately for any node)
   const focusNode = (node: ArchitectureGraphNode) => {
     setSelectedNode(node);
-    const scale = 500 / distance;
+    const targetDistance = Math.min(distance, 380);
+    const scale = 500 / targetDistance;
+    setIs2DMode(true);
+    setYaw(0);
+    setPitch(0);
+    setDistance(targetDistance);
     setPan({
       x: -(node.x || 0) * scale,
       y: -(node.y || 0) * scale
@@ -532,7 +593,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
       ctx.stroke();
       ctx.restore();
     }
-  }, [displayNodes, visibleEdges, hoveredNode, selectedNode, pointerPos, distance, is2DMode, project3D, viewFormat, theme, typeColors, isCanvasVisible]);
+  }, [displayNodes, visibleEdges, hoveredNode, selectedNode, pointerPos, distance, is2DMode, project3D, viewFormat, theme, typeColors, isCanvasVisible, resizeTick]);
 
   // Mouse interaction: Hover & Drag
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -541,6 +602,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
     } else {
       setDragMode("orbit");
     }
+    dragDistanceRef.current = 0;
     setIsDragging(true);
     dragStartRef.current = {
       x: e.clientX,
@@ -564,6 +626,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
     if (isDragging) {
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
+      dragDistanceRef.current = Math.max(dragDistanceRef.current, Math.hypot(dx, dy));
 
       if (dragMode === "pan") {
         setPan({
@@ -605,15 +668,9 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
   };
 
   const handleClick = () => {
-    if (!isDragging && hoveredNode) {
+    if (dragDistanceRef.current < 6 && hoveredNode) {
       setSelectedNode(hoveredNode);
     }
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const delta = e.deltaY * 0.4;
-    setDistance((prev) => Math.max(140, Math.min(850, prev + delta)));
   };
 
   // Mobile Touch Gestures
@@ -701,8 +758,12 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
         if (closestNode) {
           setSelectedNode(closestNode);
           if (isDoubleTap) {
-            // Double-tap to focus on node: center pan & zoom in
-            setPan({ x: -(closestNode.x || 0), y: -(closestNode.y || 0) });
+            // Double-tap to focus on node: switch to 2D, center pan & zoom in
+            const focusScale = 500 / 280;
+            setIs2DMode(true);
+            setYaw(0);
+            setPitch(0);
+            setPan({ x: -(closestNode.x || 0) * focusScale, y: -(closestNode.y || 0) * focusScale });
             setDistance(280);
           }
         } else if (isDoubleTap) {
@@ -775,6 +836,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
             <Search className="w-3.5 h-3.5 text-theme-text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Search architecture nodes"
               placeholder="Search to focus on node..."
               value={searchQuery}
               onChange={(e) => {
@@ -787,29 +849,43 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && filteredNodes.length > 0) {
                   focusNode(filteredNodes[0]);
+                } else if (e.key === "Escape") {
+                  setShowSearchResults(false);
                 }
               }}
-              className="w-full bg-theme-surface-alt border border-theme-border text-theme-text font-mono text-xs pl-8 pr-2.5 py-1.5 rounded-lg focus:outline-none focus:border-theme-blue"
+              className="w-full bg-theme-surface-alt border border-theme-border text-theme-text font-mono text-base sm:text-xs pl-8 pr-2.5 py-1.5 rounded-lg focus:outline-none focus:border-theme-blue"
             />
             {/* Search to focus suggestions dropdown */}
             {showSearchResults && searchQuery.trim() && (
-              <div className="absolute left-0 top-full mt-1 w-64 bg-theme-surface border border-theme-border rounded-lg shadow-xl z-50 max-h-48 overflow-y-auto divide-y divide-theme-border font-mono text-[11px]">
-                {filteredNodes.slice(0, 6).map((node) => (
-                  <div
-                    key={node.id}
-                    onClick={() => focusNode(node)}
-                    className="p-2 hover:bg-theme-surface-alt cursor-pointer flex items-center justify-between group transition-colors"
-                  >
-                    <span className="text-theme-text group-hover:text-theme-blue truncate">{node.name}</span>
-                    <span className="text-[10px] text-theme-text-muted">{TYPE_LABELS[node.type]?.slice(0, 10)}</span>
-                  </div>
-                ))}
+              <div
+                role="listbox"
+                aria-label="Matching architecture nodes"
+                className="absolute left-0 top-full mt-1 w-64 bg-theme-surface border border-theme-border rounded-lg shadow-xl z-50 max-h-48 overflow-y-auto divide-y divide-theme-border font-mono text-[11px]"
+              >
+                {filteredNodes.length === 0 ? (
+                  <div className="p-2 text-theme-text-muted">No matching nodes.</div>
+                ) : (
+                  filteredNodes.slice(0, 6).map((node) => (
+                    <button
+                      key={node.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selectedNode?.id === node.id}
+                      onClick={() => focusNode(node)}
+                      className="w-full text-left p-2 hover:bg-theme-surface-alt focus:bg-theme-surface-alt focus:outline-none cursor-pointer flex items-center justify-between group transition-colors"
+                    >
+                      <span className="text-theme-text group-hover:text-theme-blue-text truncate">{node.name}</span>
+                      <span className="text-[10px] text-theme-text-muted shrink-0 ml-2">{TYPE_LABELS[node.type]}</span>
+                    </button>
+                  ))
+                )}
               </div>
             )}
           </div>
 
           {/* Folder filter dropdown */}
           <select
+            aria-label="Filter graph by top-level folder"
             value={selectedFolder}
             onChange={(e) => setSelectedFolder(e.target.value)}
             className="bg-theme-surface-alt border border-theme-border text-theme-text-muted hover:text-theme-text font-mono text-xs px-2.5 py-1.5 rounded-lg focus:outline-none focus:border-theme-blue cursor-pointer"
@@ -834,6 +910,8 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
             ].map((tab) => (
               <button
                 key={tab.id}
+                type="button"
+                aria-pressed={filterType === tab.id}
                 onClick={() => setFilterType(tab.id)}
                 className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                   filterType === tab.id
@@ -888,6 +966,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                 size="sm"
                 onClick={() => setDistance((d) => Math.max(140, d - 60))}
                 icon={<ZoomIn className="w-3.5 h-3.5" />}
+                aria-label="Zoom in architecture map"
                 title="Zoom In"
               />
               <Button
@@ -895,6 +974,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                 size="sm"
                 onClick={() => setDistance((d) => Math.min(850, d + 60))}
                 icon={<ZoomOut className="w-3.5 h-3.5" />}
+                aria-label="Zoom out architecture map"
                 title="Zoom Out"
               />
               <Button
@@ -902,6 +982,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                 size="sm"
                 onClick={handleResetCamera}
                 icon={<RotateCcw className="w-3.5 h-3.5" />}
+                aria-label="Reset camera view"
                 title="Reset Camera View"
               />
             </>
@@ -961,11 +1042,11 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                       <Link
                         href={
                           node.type === "dir"
-                            ? `/explore?dir=${encodeURIComponent(node.path)}`
-                            : `/explore?file=${encodeURIComponent(node.path)}`
+                            ? buildExploreUrl({ dir: node.path })
+                            : buildExploreUrl({ file: node.path })
                         }
                         onClick={(e) => e.stopPropagation()}
-                        className="text-[11px] text-theme-blue hover:underline"
+                        className="text-[11px] text-theme-blue-text hover:underline"
                       >
                         inspect →
                       </Link>
@@ -1004,7 +1085,6 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
             onClick={handleClick}
-            onWheel={handleWheel}
             onContextMenu={(e) => e.preventDefault()}
           >
             <p className="text-xs text-theme-text-muted p-4">
@@ -1052,7 +1132,18 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
 
           {/* Selected Node Details Drawer / Mobile Bottom Sheet */}
           {selectedNode && (
-            <div className="fixed sm:absolute bottom-0 sm:bottom-auto sm:top-3 left-0 sm:left-auto right-0 sm:right-3 w-full sm:w-80 bg-theme-surface border-t sm:border border-theme-border rounded-t-2xl sm:rounded-xl shadow-2xl font-mono text-xs p-4 space-y-3 max-h-[65vh] sm:max-h-[480px] overflow-y-auto z-40 pb-safe">
+            <>
+              {/* Mobile backdrop scrim */}
+              <div
+                aria-hidden="true"
+                onClick={() => setSelectedNode(null)}
+                className="fixed inset-0 bg-black/40 z-30 sm:hidden"
+              />
+              <div
+                role="dialog"
+                aria-label={`${selectedNode.name} node details`}
+                className="fixed sm:absolute bottom-16 sm:bottom-auto sm:top-3 left-0 sm:left-auto right-0 sm:right-3 w-full sm:w-80 bg-theme-surface border-t sm:border border-theme-border rounded-t-2xl sm:rounded-xl shadow-2xl font-mono text-xs p-4 space-y-3 max-h-[60vh] sm:max-h-[480px] overflow-y-auto z-40 pb-4"
+              >
               {/* Mobile drag handle */}
               <div className="w-10 h-1 bg-theme-border rounded-full mx-auto -mt-1 mb-2 sm:hidden" />
               <div className="flex items-center justify-between border-b border-theme-border pb-2.5">
@@ -1098,6 +1189,27 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                 </div>
               </div>
 
+              {selectedNodeRelations.incoming.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <span className="text-[10px] text-theme-text-muted uppercase block">
+                    Incoming Relations ({selectedNodeRelations.incoming.length})
+                  </span>
+                  <div className="max-h-24 overflow-y-auto divide-y divide-theme-border border border-theme-border rounded bg-theme-surface-alt">
+                    {selectedNodeRelations.incoming.slice(0, 10).map((rel) => (
+                      <button
+                        key={rel.id}
+                        type="button"
+                        onClick={() => setSelectedNode(rel)}
+                        className="w-full text-left p-1.5 hover:bg-theme-surface focus:bg-theme-surface focus:outline-none cursor-pointer flex items-center justify-between text-[11px]"
+                      >
+                        <span className="text-theme-text truncate">{rel.name}</span>
+                        <span className="text-[10px] text-theme-text-muted shrink-0 ml-2">view</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {selectedNodeRelations.outgoing.length > 0 && (
                 <div className="space-y-1 pt-1">
                   <span className="text-[10px] text-theme-text-muted uppercase block">
@@ -1105,14 +1217,15 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                   </span>
                   <div className="max-h-24 overflow-y-auto divide-y divide-theme-border border border-theme-border rounded bg-theme-surface-alt">
                     {selectedNodeRelations.outgoing.slice(0, 10).map((rel) => (
-                      <div
+                      <button
                         key={rel.id}
+                        type="button"
                         onClick={() => setSelectedNode(rel)}
-                        className="p-1.5 hover:bg-theme-surface cursor-pointer flex items-center justify-between text-[11px]"
+                        className="w-full text-left p-1.5 hover:bg-theme-surface focus:bg-theme-surface focus:outline-none cursor-pointer flex items-center justify-between text-[11px]"
                       >
                         <span className="text-theme-text truncate">{rel.name}</span>
-                        <span className="text-[10px] text-theme-text-muted">view</span>
-                      </div>
+                        <span className="text-[10px] text-theme-text-muted shrink-0 ml-2">view</span>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -1144,9 +1257,9 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                 const exploreUrl =
                   selectedNode.type === "dir"
                     ? primaryChild
-                      ? `/explore?dir=${encodeURIComponent(selectedNode.path)}&file=${encodeURIComponent(primaryChild.path)}`
-                      : `/explore?dir=${encodeURIComponent(selectedNode.path)}`
-                    : `/explore?file=${encodeURIComponent(selectedNode.path)}`;
+                      ? buildExploreUrl({ dir: selectedNode.path, file: primaryChild.path })
+                      : buildExploreUrl({ dir: selectedNode.path })
+                    : buildExploreUrl({ file: selectedNode.path });
 
                 return (
                   <div className="space-y-2 pt-1">
@@ -1159,13 +1272,13 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                           {childFiles.slice(0, 10).map((child) => (
                             <Link
                               key={child.id}
-                              href={`/explore?dir=${encodeURIComponent(selectedNode.path!)}&file=${encodeURIComponent(child.path!)}`}
+                              href={buildExploreUrl({ dir: selectedNode.path!, file: child.path! })}
                               className="p-1.5 hover:bg-theme-surface flex items-center justify-between text-[11px] group transition-colors"
                             >
-                              <span className="text-theme-text group-hover:text-theme-blue truncate">
+                              <span className="text-theme-text group-hover:text-theme-blue-text truncate">
                                 {child.name}
                               </span>
-                              <span className="text-[10px] text-theme-text-muted group-hover:text-theme-text">
+                              <span className="text-[10px] text-theme-text-muted group-hover:text-theme-text shrink-0 ml-2">
                                 inspect →
                               </span>
                             </Link>
@@ -1174,20 +1287,20 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
                       </div>
                     )}
 
-                    <Link href={exploreUrl} className="w-full block">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        className="w-full"
-                        icon={<ExternalLink className="w-3.5 h-3.5" />}
-                      >
+                    <Link
+                      href={exploreUrl}
+                      className="w-full inline-flex items-center justify-center gap-2 h-8 px-3 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-xs font-medium transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>
                         {selectedNode.type === "dir" ? "Open Module in Code Explorer →" : "Open in Code Explorer →"}
-                      </Button>
+                      </span>
                     </Link>
                   </div>
                 );
               })()}
-            </div>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -1198,8 +1311,8 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary }) => {
           <span className="font-semibold text-theme-text">Nodes:</span>
           {Object.entries(typeColors).map(([type, color]) => (
             <div key={type} className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
-              <span className="capitalize">{type}</span>
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+              <span>{TYPE_LABELS[type as ArchitectureGraphNode["type"]] || type}</span>
             </div>
           ))}
         </div>

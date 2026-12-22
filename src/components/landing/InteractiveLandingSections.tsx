@@ -2,380 +2,520 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, ExternalLink, CheckCircle2 } from "lucide-react";
-import { AccentCard } from "@/components/ui/signature";
-import { Badge } from "@/components/ui/Badge";
 import {
-  InteractiveSpotlightCard,
-  AnimatedMetricValue,
-  StaggerGrid,
-  StaggerItem,
-  RevealBlock
-} from "./MotionPrimitives";
+  ArrowRight,
+  ExternalLink,
+  Folder,
+  FileCode2,
+  CheckCircle2,
+  AlertTriangle
+} from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import { MotionSectionReveal } from "./MotionPrimitives";
 
-const PATHWAY_STEPS = [
-  {
-    id: "ingest",
-    tag: "1. INGEST REPO",
-    tagClass: "text-theme-blue",
-    title: "Pin GitHub URL or folder",
-    desc: "Locks one commit SHA directly in-browser.",
-    href: "/explore"
-  },
-  {
-    id: "map",
-    tag: "2. MAP & SEARCH",
-    tagClass: "text-theme-green",
-    title: "Inspect AST & 2D/3D graphs",
-    desc: "Browse modules, symbols, and ranked matches.",
-    href: "/architecture"
-  },
-  {
-    id: "ai",
-    tag: "3. AI & DEBUG",
-    tagClass: "text-theme-warning-text",
-    title: "Query code & trace crashes",
-    desc: "Use Ollama, BYO API keys, or offline search.",
-    href: "/assistant"
-  }
+const SPEC_ITEMS = [
+  { label: "Analysis", value: "Read-only · zero repo execution" },
+  { label: "AST Parsing", value: "Tree-sitter WASM + lexical Go/Rust/Java" },
+  { label: "AI Modes", value: "Offline · Local Ollama · BYO key" },
+  { label: "Privacy", value: "Local-first · optional SHA cache" }
 ];
 
-export const InteractivePathwayStrip: React.FC = () => {
-  const [hoveredId, setHoveredId] = useState<string>("ingest");
-
-  return (
-    <div className="pt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
-      {PATHWAY_STEPS.map((item) => {
-        const isHighlighted = hoveredId === item.id;
-        return (
-          <motion.div
-            key={item.id}
-            onMouseEnter={() => setHoveredId(item.id)}
-            whileHover={{ y: -3 }}
-            whileTap={{ scale: 0.985 }}
-            transition={{ type: "spring", stiffness: 360, damping: 24 }}
-            className="relative"
-          >
-            {isHighlighted && (
-              <motion.div
-                layoutId="pathway-active-border"
-                className="absolute inset-0 rounded-xl border-2 border-theme-blue/40 pointer-events-none z-10"
-                transition={{ type: "spring", stiffness: 360, damping: 28 }}
-              />
-            )}
-            <Link
-              href={item.href}
-              className="block p-3 rounded-xl bg-theme-surface border border-theme-border shadow-xs hover:bg-theme-surface-alt/50 transition-colors h-full"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className={`text-[11px] font-mono font-semibold ${item.tagClass}`}>
-                  {item.tag}
-                </div>
-                <ArrowRight
-                  className={`w-3 h-3 transition-transform ${
-                    isHighlighted ? "text-theme-blue translate-x-0.5" : "text-theme-text-subtle"
-                  }`}
-                />
-              </div>
-              <div className="text-xs font-semibold text-theme-text mt-0.5">{item.title}</div>
-              <div className="text-[11px] text-theme-text-muted mt-0.5">{item.desc}</div>
-            </Link>
-          </motion.div>
-        );
-      })}
+export const SpecStrip: React.FC = () => (
+  <section
+    aria-label="Technical specifications"
+    className="border-y border-theme-border bg-theme-surface"
+  >
+    <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10">
+      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-theme-border">
+        {SPEC_ITEMS.map((item) => (
+          <div key={item.label} className="py-5 sm:px-5 first:sm:pl-0 last:sm:pr-0">
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-theme-text-muted">
+              {item.label}
+            </dt>
+            <dd className="text-sm font-medium text-theme-text mt-1 leading-snug">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
-  );
-};
+  </section>
+);
 
-type CapCategory = "all" | "core" | "ai";
-
-interface CapabilityCardData {
-  id: string;
-  index: number;
-  category: "core" | "ai";
-  title: string;
-  badgeText: string;
-  badgeVariant: "success" | "cyan";
-  body: React.ReactNode;
+interface MiniTreeFile {
+  path: string;
+  role: string;
+  detail: string;
 }
 
-const CAPABILITIES: CapabilityCardData[] = [
+const MINI_TREE_FILES: MiniTreeFile[] = [
   {
-    id: "import",
-    index: 0,
-    category: "core",
-    title: "1. Commit-Pinned Import & Auth Quota",
-    badgeText: "Implemented",
-    badgeVariant: "success",
-    body: "Imports public GitHub repos pinned to a commit SHA (up to 5,000 req/hr with Auth.js GitHub OAuth) or private local directories via browser IndexedDB—bounded at 25MB / 1,500 files for speed."
+    path: "package.json",
+    role: "Manifest · Node/TS",
+    detail: "Detects scripts, framework dependencies, and Vitest/Jest test runner."
   },
   {
-    id: "wasm",
-    index: 1,
-    category: "core",
-    title: "2. Tree-sitter WASM AST Extraction",
-    badgeText: "Implemented",
-    badgeVariant: "success",
-    body: "Runs Tree-sitter WebAssembly AST parsing right in your browser for TypeScript, JavaScript, and Python, with fast lexical/regex symbol extraction for Go, Rust, and Java."
+    path: "src/index.ts",
+    role: "Entry Point",
+    detail: "Primary export surface pinned at commit SHA 5d80486."
   },
   {
-    id: "search",
-    index: 2,
-    category: "core",
-    title: "3. Deterministic Symbol & Code Search",
-    badgeText: "Implemented",
-    badgeVariant: "success",
-    body: (
-      <>
-        Ranks exact symbol definitions, camelCase identifiers (such as{" "}
-        <code className="text-theme-text">useSWR</code>), file paths, and cached source lines
-        offline with language filters.
-      </>
-    )
+    path: "src/core/use-swr.ts",
+    role: "Core Module",
+    detail: "Main hook implementation — 7 AST symbols extracted in-browser."
   },
   {
-    id: "maps",
-    index: 3,
-    category: "core",
-    title: "4. 2D & 3D Architecture Maps",
-    badgeText: "Implemented",
-    badgeVariant: "success",
-    body: (
-      <>
-        Analyzes manifests (<code className="text-theme-text">package.json</code>,{" "}
-        <code className="text-theme-text">pyproject.toml</code>,{" "}
-        <code className="text-theme-text">go.mod</code>) to detect frameworks, entry points, and
-        module dependency graphs.
-      </>
-    )
-  },
-  {
-    id: "ai-qa",
-    index: 0,
-    category: "ai",
-    title: "5. Local Ollama & BYO API Keys Q&A",
-    badgeText: "Optional AI",
-    badgeVariant: "cyan",
-    body: "Works offline with heuristic search, or connect local Ollama or Bring Your Own API Key (OpenAI, Groq, OpenRouter). Every file citation is checked against the commit tree."
-  },
-  {
-    id: "diff-verify",
-    index: 1,
-    category: "ai",
-    title: "6. Stack Trace & Unified Diff Verifier",
-    badgeText: "Implemented",
-    badgeVariant: "success",
-    body: "Parses Node/V8 and Python stack traces, filters vendor frames, ranks bug hypotheses, and verifies candidate unified diffs in memory—never mutating your files."
+    path: "test/use-swr.test.tsx",
+    role: "Test Suite",
+    detail: "Maps regression specs directly to core modules."
   }
 ];
 
-export const InteractiveCapabilitiesGrid: React.FC = () => {
-  const [filter, setFilter] = useState<CapCategory>("all");
+interface CitationItem {
+  id: string;
+  citation: string;
+  status: "exists" | "review";
+  summary: string;
+}
 
-  const visibleCards =
-    filter === "all" ? CAPABILITIES : CAPABILITIES.filter((c) => c.category === filter);
+const CITATION_SAMPLES: CitationItem[] = [
+  {
+    id: "c1",
+    citation: "src/core/use-swr.ts:10-18",
+    status: "exists",
+    summary: "File and line range exist in pinned commit 5d80486. Contains revalidate()."
+  },
+  {
+    id: "c2",
+    citation: "src/utils/serialize.ts:14-29",
+    status: "exists",
+    summary: "Verified path in commit tree. Check snippet relevance before relying on answer."
+  },
+  {
+    id: "c3",
+    citation: "src/core/legacy-cache.ts:4",
+    status: "review",
+    summary: "Missing in pinned commit tree — automatically flagged as unverified."
+  }
+];
 
-  const tabs: Array<{ id: CapCategory; label: string }> = [
-    { id: "all", label: "All Capabilities (6)" },
-    { id: "core", label: "Core & AST Indexing (4)" },
-    { id: "ai", label: "AI & Debugging (2)" }
-  ];
+const TRACE_FILTER_SAMPLES = [
+  {
+    fn: "processTicksAndRejections",
+    loc: "node:internal/process/task_queues:95:5",
+    vendor: true
+  },
+  {
+    fn: "Object.emit",
+    loc: "node_modules/eventemitter3/index.js:182:35",
+    vendor: true
+  },
+  {
+    fn: "revalidate",
+    loc: "src/core/use-swr.ts:13:26",
+    vendor: false
+  },
+  {
+    fn: "handleFocus",
+    loc: "src/utils/web-preset.ts:41:12",
+    vendor: false
+  }
+];
+
+export const FeatureShowcases: React.FC = () => {
+  const [selectedFile, setSelectedFile] = useState<MiniTreeFile>(MINI_TREE_FILES[0]);
+  const [selectedCitation, setSelectedCitation] = useState<CitationItem>(CITATION_SAMPLES[0]);
+  const [hideVendor, setHideVendor] = useState(true);
+
+  const visibleFrames = hideVendor
+    ? TRACE_FILTER_SAMPLES.filter((f) => !f.vendor)
+    : TRACE_FILTER_SAMPLES;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
-        {tabs.map((tab) => {
-          const active = filter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilter(tab.id)}
-              className={`relative min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer border inline-flex items-center justify-center ${
-                active
-                  ? "text-white border-theme-blue font-semibold"
-                  : "bg-theme-surface border-theme-border text-theme-text-muted hover:text-theme-text"
-              }`}
+    <div className="divide-y divide-theme-border">
+      {/* Band 1: Map & Navigate */}
+      <section className="py-16 lg:py-20">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <MotionSectionReveal className="lg:col-span-5 space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
+              Map &amp; Navigate
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text leading-tight">
+              Pin a commit, detect manifests, and map modules before reading line one.
+            </h2>
+            <p className="text-[15px] text-theme-text-secondary leading-relaxed">
+              RepoPilot reads <code className="font-mono text-[13px] text-theme-text">package.json</code>,{" "}
+              <code className="font-mono text-[13px] text-theme-text">pyproject.toml</code>,{" "}
+              <code className="font-mono text-[13px] text-theme-text">go.mod</code>, and{" "}
+              <code className="font-mono text-[13px] text-theme-text">Cargo.toml</code> to highlight
+              entry points, test runners, and 2D/3D dependency edges. Archives stay capped at 25 MB /
+              1,500 files for predictable browser speed.
+            </p>
+            <Link
+              href="/explore"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-semibold text-theme-blue-text hover:underline"
             >
-              {active && (
-                <motion.span
-                  layoutId="capabilities-tab-pill"
-                  className="absolute inset-0 rounded-full bg-theme-blue"
-                  transition={{ type: "spring", stiffness: 380, damping: 28 }}
-                />
-              )}
-              <span className="relative z-10">{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+              <span>Open Explorer</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </MotionSectionReveal>
 
-      <motion.div layout className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <AnimatePresence mode="popLayout">
-          {visibleCards.map((card) => (
-            <motion.div
-              key={card.id}
-              layout
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: -8 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <InteractiveSpotlightCard className="h-full">
-                <AccentCard index={card.index} className="p-6 space-y-2.5 h-full">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono font-bold text-theme-text uppercase">
-                      {card.title}
-                    </span>
-                    <Badge variant={card.badgeVariant} size="sm">
-                      {card.badgeText}
+          <MotionSectionReveal delay={0.05} className="lg:col-span-7">
+            <div className="rounded-xl border border-theme-border bg-theme-surface overflow-hidden shadow-xs">
+              <div className="flex items-center justify-between px-4 py-2.5 bg-theme-surface-alt border-b border-theme-border text-xs">
+                <span className="inline-flex items-center gap-1.5 font-mono font-medium text-theme-text">
+                  <Folder className="w-3.5 h-3.5 text-theme-blue-text" />
+                  vercel/swr
+                </span>
+                <span className="text-theme-text-muted tabular-nums">Cap: 25 MB · 1,500 files</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x divide-theme-border">
+                <div className="sm:col-span-6 p-2 space-y-1">
+                  {MINI_TREE_FILES.map((file) => {
+                    const active = selectedFile.path === file.path;
+                    return (
+                      <button
+                        key={file.path}
+                        type="button"
+                        onClick={() => setSelectedFile(file)}
+                        className={`w-full text-left flex items-center gap-2 px-2.5 py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-mono transition-colors cursor-pointer ${
+                          active
+                            ? "bg-theme-blue-surface text-theme-blue-text font-semibold"
+                            : "text-theme-text-secondary hover:bg-theme-surface-alt"
+                        }`}
+                      >
+                        <FileCode2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{file.path}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="sm:col-span-6 p-4 flex flex-col justify-between gap-3 bg-theme-bg/40">
+                  <div>
+                    <Badge variant="neutral" size="sm">
+                      {selectedFile.role}
                     </Badge>
+                    <p className="font-mono text-xs font-semibold text-theme-text mt-2">
+                      {selectedFile.path}
+                    </p>
+                    <p className="text-xs text-theme-text-secondary leading-relaxed mt-1.5">
+                      {selectedFile.detail}
+                    </p>
                   </div>
-                  <p className="text-xs text-theme-text-muted leading-relaxed">{card.body}</p>
-                </AccentCard>
-              </InteractiveSpotlightCard>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </motion.div>
+                  <div className="text-[11px] text-theme-text-muted font-mono border-t border-theme-border pt-2">
+                    Manifests: package.json · pyproject.toml · go.mod · Cargo.toml
+                  </div>
+                </div>
+              </div>
+            </div>
+          </MotionSectionReveal>
+        </div>
+      </section>
+
+      {/* Band 2: Search & Cited Q&A */}
+      <section className="py-16 lg:py-20 bg-theme-surface-alt/40">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <MotionSectionReveal className="lg:col-span-7 order-2 lg:order-1">
+            <div className="rounded-xl border border-theme-border bg-theme-surface overflow-hidden shadow-xs p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-theme-border">
+                <span className="text-xs font-semibold text-theme-text">
+                  Citation existence check against pinned tree
+                </span>
+                <span className="text-[11px] font-mono text-theme-text-muted">sha: 5d80486</span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {CITATION_SAMPLES.map((item) => {
+                  const active = selectedCitation.id === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedCitation(item)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[44px] sm:min-h-0 rounded-md border text-xs font-mono transition-colors cursor-pointer ${
+                        active
+                          ? item.status === "exists"
+                            ? "border-theme-green bg-theme-green-surface text-theme-green-text font-semibold"
+                            : "border-theme-warning bg-theme-warning-surface text-theme-warning-text font-semibold"
+                          : "border-theme-border bg-theme-surface-alt/50 text-theme-text hover:bg-theme-surface-alt"
+                      }`}
+                    >
+                      {item.status === "exists" ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{item.citation}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-lg border border-theme-border bg-theme-bg/60 p-3 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-theme-text">
+                    {selectedCitation.citation}
+                  </span>
+                  <Badge
+                    variant={selectedCitation.status === "exists" ? "success" : "warning"}
+                    size="sm"
+                  >
+                    {selectedCitation.status === "exists" ? "Path verified" : "Flagged missing"}
+                  </Badge>
+                </div>
+                <p className="text-theme-text-secondary leading-relaxed">
+                  {selectedCitation.summary}
+                </p>
+              </div>
+            </div>
+          </MotionSectionReveal>
+
+          <MotionSectionReveal delay={0.05} className="lg:col-span-5 order-1 lg:order-2 space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
+              Search &amp; Cited Q&amp;A
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text leading-tight">
+              Rank real AST symbols first. Verify cited file paths against the commit tree.
+            </h2>
+            <p className="text-[15px] text-theme-text-secondary leading-relaxed">
+              Deterministic symbol search works offline with zero API keys. When you enable local
+              Ollama or a BYO key, every cited path is checked to exist in the pinned commit tree —
+              relevance is flagged for human review, never blindly guaranteed.
+            </p>
+            <Link
+              href="/assistant?mode=sample"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-semibold text-theme-blue-text hover:underline"
+            >
+              <span>Inspect Sample Q&amp;A</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </MotionSectionReveal>
+        </div>
+      </section>
+
+      {/* Band 3: Stack Trace & Verified Diffs */}
+      <section className="py-16 lg:py-20">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <MotionSectionReveal className="lg:col-span-5 space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
+              Stack Trace &amp; Verified Diffs
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text leading-tight">
+              Strip vendor noise and inspect unified diffs without touching your source files.
+            </h2>
+            <p className="text-[15px] text-theme-text-secondary leading-relaxed">
+              Paste Node/V8 or Python tracebacks to filter framework frames, rank root-cause
+              hypotheses against indexed code, and verify candidate unified diff hunks purely in
+              memory.
+            </p>
+            <Link
+              href="/debugging"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-semibold text-theme-blue-text hover:underline"
+            >
+              <span>Open Debugging Workbench</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </MotionSectionReveal>
+
+          <MotionSectionReveal delay={0.05} className="lg:col-span-7">
+            <div className="rounded-xl border border-theme-border bg-theme-surface overflow-hidden shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-theme-surface-alt border-b border-theme-border">
+                <span className="text-xs font-semibold text-theme-text">
+                  Culprit frame filter ({visibleFrames.length} shown)
+                </span>
+                <div className="inline-flex rounded-md border border-theme-border bg-theme-surface p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setHideVendor(true)}
+                    className={`px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded text-xs font-medium cursor-pointer transition-colors ${
+                      hideVendor
+                        ? "bg-theme-blue-surface text-theme-blue-text"
+                        : "text-theme-text-muted hover:text-theme-text"
+                    }`}
+                  >
+                    Vendor Filtered
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHideVendor(false)}
+                    className={`px-2.5 py-1 min-h-[36px] sm:min-h-0 rounded text-xs font-medium cursor-pointer transition-colors ${
+                      !hideVendor
+                        ? "bg-theme-blue-surface text-theme-blue-text"
+                        : "text-theme-text-muted hover:text-theme-text"
+                    }`}
+                  >
+                    All Frames
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3.5 space-y-1.5 font-mono text-xs">
+                {visibleFrames.map((frame) => (
+                  <div
+                    key={frame.loc}
+                    className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border ${
+                      frame.vendor
+                        ? "border-theme-border bg-theme-surface-alt/50 text-theme-text-muted"
+                        : "border-theme-blue/30 bg-theme-blue-surface/40 text-theme-text"
+                    }`}
+                  >
+                    <span className="truncate">at {frame.fn}</span>
+                    <span
+                      className={
+                        frame.vendor
+                          ? "text-theme-text-muted text-[11px]"
+                          : "text-theme-blue-text text-[11px] font-semibold"
+                      }
+                    >
+                      {frame.loc}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </MotionSectionReveal>
+        </div>
+      </section>
     </div>
   );
 };
 
-export const InteractiveBenchmarkSection: React.FC = () => {
-  const [hoveredRow, setHoveredRow] = useState<number | null>(null);
-
-  return (
-    <section className="px-6 lg:px-12 py-14 bg-theme-bg border-t border-theme-border">
-      <div className="max-w-5xl mx-auto space-y-6">
-        <RevealBlock className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+export const BenchmarksAndLimitsSection: React.FC = () => (
+  <section className="py-16 lg:py-20 border-t border-theme-border bg-theme-surface-alt/40">
+    <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+      {/* Left: Clean static tabular-nums benchmark table */}
+      <MotionSectionReveal className="lg:col-span-7 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
-            <span className="text-xs font-sans font-bold uppercase tracking-wider text-theme-blue">
-              Real Measured Speed
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text mt-1">
-              System Benchmarks
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
+              Smoke-Bench Fixtures
+            </p>
+            <h2 className="text-2xl font-bold tracking-tight text-theme-text mt-1">
+              Measured Sample Timings
             </h2>
           </div>
           <a
             href="https://github.com/Mohit-Rocky-25/RepoPilot/actions"
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs font-semibold text-theme-blue hover:underline shrink-0"
+            className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 text-xs font-semibold text-theme-blue-text hover:underline shrink-0"
           >
-            <span>View CI Test Suite</span>
+            <span>View CI suite</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
-        </RevealBlock>
+        </div>
 
-        <RevealBlock delay={0.08}>
-          <div
-            tabIndex={0}
-            aria-label="System benchmarks comparison table"
-            className="overflow-x-auto rounded-2xl border border-theme-border bg-theme-surface shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue"
-          >
-            <table className="w-full text-left text-xs font-sans">
-              <thead className="bg-theme-surface-alt border-b border-theme-border text-theme-text-muted uppercase tracking-wider">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Component</th>
-                  <th className="px-4 py-3 font-semibold">Measured Speed / Accuracy</th>
-                  <th className="px-4 py-3 font-semibold">Tested Sample</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-theme-border text-theme-text">
-                <tr
-                  onMouseEnter={() => setHoveredRow(0)}
-                  onMouseLeave={() => setHoveredRow(null)}
-                  className={`transition-colors ${
-                    hoveredRow === 0 ? "bg-theme-surface-alt/70" : ""
-                  }`}
-                >
-                  <td className="px-4 py-3 font-semibold">Tree-sitter WASM (pallets/flask)</td>
-                  <td className="px-4 py-3 font-mono">
-                    <AnimatedMetricValue target={19.57} decimals={2} suffix=" ms" /> ·{" "}
-                    <AnimatedMetricValue target={153.29} decimals={2} suffix=" files/sec" />
-                  </td>
-                  <td className="px-4 py-3 text-theme-text-muted">
-                    12 AST symbols (3 core Python files)
-                  </td>
-                </tr>
-                <tr
-                  onMouseEnter={() => setHoveredRow(1)}
-                  onMouseLeave={() => setHoveredRow(null)}
-                  className={`transition-colors ${
-                    hoveredRow === 1 ? "bg-theme-surface-alt/70" : ""
-                  }`}
-                >
-                  <td className="px-4 py-3 font-semibold">Tree-sitter WASM (vercel/swr)</td>
-                  <td className="px-4 py-3 font-mono">
-                    <AnimatedMetricValue target={18.7} decimals={2} suffix=" ms" /> ·{" "}
-                    <AnimatedMetricValue target={160.43} decimals={2} suffix=" files/sec" />
-                  </td>
-                  <td className="px-4 py-3 text-theme-text-muted">
-                    7 AST symbols (3 core TypeScript files)
-                  </td>
-                </tr>
-                <tr
-                  onMouseEnter={() => setHoveredRow(2)}
-                  onMouseLeave={() => setHoveredRow(null)}
-                  className={`transition-colors ${
-                    hoveredRow === 2 ? "bg-theme-surface-alt/70" : ""
-                  }`}
-                >
-                  <td className="px-4 py-3 font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-theme-green shrink-0" />
-                    <span>Deterministic Unified Diff Verifier</span>
-                  </td>
-                  <td className="px-4 py-3 font-mono">
-                    <AnimatedMetricValue target={100} decimals={0} suffix="% accuracy" /> (4/4
-                    fixtures)
-                  </td>
-                  <td className="px-4 py-3 text-theme-text-muted">
-                    Clean, fuzzy, mismatch &amp; invalid diff fixtures
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Smoke benchmark fixtures table"
+          className="overflow-x-auto rounded-xl border border-theme-border bg-theme-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue"
+        >
+          <table className="w-full text-left text-xs border-collapse">
+            <caption className="sr-only">
+              Small smoke-bench fixture timings for Tree-sitter WASM and unified diff verification
+            </caption>
+            <thead className="bg-theme-surface-alt border-b border-theme-border text-theme-text-muted uppercase tracking-wider text-[11px]">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Fixture
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Recorded Result
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Sample Scope
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-theme-border text-theme-text">
+              <tr>
+                <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
+                  Tree-sitter WASM (flask)
+                </th>
+                <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
+                  19.57 ms · 153.29 files/s
+                </td>
+                <td className="px-4 py-3 text-theme-text-muted">
+                  3 Python files, 12 AST symbols (smoke fixture)
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
+                  Tree-sitter WASM (swr)
+                </th>
+                <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
+                  18.70 ms · 160.43 files/s
+                </td>
+                <td className="px-4 py-3 text-theme-text-muted">
+                  3 TypeScript files, 7 AST symbols (smoke fixture)
+                </td>
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-theme-green-text shrink-0" />
+                    <span>Unified Diff Verifier</span>
+                  </span>
+                </th>
+                <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
+                  4 / 4 fixtures passed
+                </td>
+                <td className="px-4 py-3 text-theme-text-muted">
+                  Clean, fuzzy, mismatch, and invalid hunks
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p className="text-[11.5px] text-theme-text-muted leading-relaxed">
+          Small smoke-bench samples only — real repository latency depends on file count, network
+          speed, and browser hardware.
+        </p>
+      </MotionSectionReveal>
+
+      {/* Right: Honest scope & trade-offs panel */}
+      <MotionSectionReveal delay={0.06} className="lg:col-span-5">
+        <aside className="rounded-xl border border-theme-border bg-theme-surface p-5 space-y-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-warning-text">
+              Honest Scope
+            </p>
+            <h2 className="text-lg font-bold tracking-tight text-theme-text mt-1">
+              Where RepoPilot Is Not the Right Tool
+            </h2>
           </div>
-        </RevealBlock>
-      </div>
-    </section>
-  );
-};
 
-export const AnimatedStepsTimeline: React.FC<{
-  steps: Array<{ step: string; title: string; desc: string }>;
-}> = ({ steps }) => {
-  return (
-    <div className="relative">
-      {/* Horizontal animated timeline connector behind desktop cards */}
-      <div
-        aria-hidden="true"
-        className="hidden lg:block absolute top-6 left-8 right-8 h-[2px] bg-theme-border overflow-hidden rounded-full"
-      >
-        <motion.div
-          initial={{ scaleX: 0 }}
-          whileInView={{ scaleX: 1 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-          className="h-full w-full bg-theme-blue/40 origin-left"
-        />
-      </div>
-
-      <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 relative z-10">
-        {steps.map((st, i) => (
-          <StaggerItem key={st.step}>
-            <InteractiveSpotlightCard className="h-full">
-              <AccentCard index={i} className="p-5 space-y-2 h-full">
-                <div className="text-xs font-mono font-bold text-theme-blue">STEP {st.step}</div>
-                <h3 className="text-sm font-semibold text-theme-text font-mono">{st.title}</h3>
-                <p className="text-xs text-theme-text-muted leading-relaxed">{st.desc}</p>
-              </AccentCard>
-            </InteractiveSpotlightCard>
-          </StaggerItem>
-        ))}
-      </StaggerGrid>
+          <dl className="space-y-3 text-xs leading-relaxed">
+            <div className="border-t border-theme-border pt-3">
+              <dt className="font-semibold text-theme-text">
+                Code editing &amp; commits (vs Aider)
+              </dt>
+              <dd className="text-theme-text-secondary mt-0.5">
+                Strictly read-only. RepoPilot verifies candidate diffs in memory and exports patches
+                for review — it never writes to disk or commits branches.
+              </dd>
+            </div>
+            <div className="border-t border-theme-border pt-3">
+              <dt className="font-semibold text-theme-text">
+                Multi-repo &amp; enterprise search (vs Sourcegraph Cody)
+              </dt>
+              <dd className="text-theme-text-secondary mt-0.5">
+                Single-repository scope capped at 25 MB / 1,500 files per browser session. No
+                cross-repo fleet indexing.
+              </dd>
+            </div>
+            <div className="border-t border-theme-border pt-3">
+              <dt className="font-semibold text-theme-text">
+                Full type-aware semantics (vs LSP / IDE compilers)
+              </dt>
+              <dd className="text-theme-text-secondary mt-0.5">
+                Uses Tree-sitter WASM (TS/JS/Python) and lexical symbol heuristics (Go/Rust/Java),
+                not a full compiler or language server.
+              </dd>
+            </div>
+          </dl>
+        </aside>
+      </MotionSectionReveal>
     </div>
-  );
-};
+  </section>
+);

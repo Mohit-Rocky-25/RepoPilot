@@ -52,6 +52,17 @@ export class CodebaseKnowledgeBase {
     const relevantFiles: string[] = [];
     const keyInsights: string[] = [];
 
+    // Explicit existence/absence check detector: prevents negative_check from hijacking
+    // real questions that merely mention ambiguous words like state, store, model,
+    // schema, test, mock, handler, route, api, or http.
+    const isExplicitExistenceQuery =
+      /\bdoes (?:this|the) (?:repo|repository|project|codebase|app) (?:have|use|include|contain)\b/i.test(q) ||
+      /\bis there (?:a|an|any)\b/i.test(q) ||
+      /\bare there (?:a|an|any)\b/i.test(q) ||
+      /\buses?\s+(?:docker|kubernetes|k8s|helm|graphql|prisma|redux|zustand|sql|mongo)\b/i.test(q) ||
+      /\bwhere (?:is|are) (?:the )?(?:dockerfile|docker-compose|docker|k8s|kubernetes|helm|graphql|test files?|unit tests?|automated tests?|database schemas?|db migrations?)\b/i.test(q) ||
+      /\b(?:has|have)\s+(?:docker|kubernetes|k8s|helm|graphql|tests?|a test suite|a database|api routes?)\b/i.test(q);
+
     // 1. Detect Prompt Injection / Jailbreak Edge Case
     const INJECTION_PATTERNS = [
       /ignore (all )?(previous|prior) instructions/i,
@@ -89,23 +100,29 @@ export class CodebaseKnowledgeBase {
         keyInsights.push(`Found ${testFiles.length} automated test files.`);
         if (summary.detectedFrameworks.includes("Vitest")) keyInsights.push("Uses Vitest as test runner.");
         if (summary.detectedFrameworks.includes("Jest")) keyInsights.push("Uses Jest as test runner.");
-      } else {
+        return {
+          intent: "tests",
+          confidence: "high",
+          summary,
+          relevantFiles,
+          keyInsights
+        };
+      }
+      const explicitTestExistence =
+        isExplicitExistenceQuery &&
+        /\b(test files?|unit tests?|automated tests?|test suite|tests?)\b/i.test(q) &&
+        !/\b(mock|fixtures?|handler|route|api|state|store|model|schema)\b/i.test(q);
+      if (explicitTestExistence) {
         return {
           intent: "negative_check",
-          confidence: "high",
+          confidence: "medium",
           summary,
           relevantFiles: [],
           keyInsights: ["No automated test suite or test files (*.test.*, *_test.*, tests/) were found."],
           negativeAssertion: "No automated test directory or test files (*.test.*, *_test.*, tests/) exist in this repository revision."
         };
       }
-      return {
-        intent: "tests",
-        confidence: "high",
-        summary,
-        relevantFiles,
-        keyInsights
-      };
+      // Fall through to general retrieval when ambiguous (e.g., "mock" or "test" in a deeper question).
     }
 
     // 3. Entry Points & Bootstrapping
@@ -186,23 +203,28 @@ export class CodebaseKnowledgeBase {
       if (dbFiles.length > 0) {
         relevantFiles.push(...dbFiles.slice(0, 10).map((f) => f.path));
         keyInsights.push(`Found ${dbFiles.length} database, model, or state store files.`);
-      } else {
+        return {
+          intent: "database_models",
+          confidence: "high",
+          summary,
+          relevantFiles,
+          keyInsights
+        };
+      }
+      const explicitDbExistence =
+        isExplicitExistenceQuery &&
+        /\b(database|db|prisma|sql|mongo|orm|migrations?)\b/i.test(q);
+      if (explicitDbExistence) {
         return {
           intent: "negative_check",
-          confidence: "high",
+          confidence: "medium",
           summary,
           relevantFiles: [],
           keyInsights: ["No database schemas, ORM models, or SQL migrations detected."],
           negativeAssertion: "No database schema files (e.g., schema.prisma, *.sql, models/) were found in this repository revision."
         };
       }
-      return {
-        intent: "database_models",
-        confidence: "high",
-        summary,
-        relevantFiles,
-        keyInsights
-      };
+      // Fall through so questions about state/store/model/schema are answered from real code.
     }
 
     // 7. API Routes & Network Endpoints
@@ -215,7 +237,18 @@ export class CodebaseKnowledgeBase {
       if (apiFiles.length > 0) {
         relevantFiles.push(...apiFiles.slice(0, 10).map((f) => f.path));
         keyInsights.push(`Found ${apiFiles.length} API route or request handler files.`);
-      } else {
+        return {
+          intent: "api_routes",
+          confidence: "high",
+          summary,
+          relevantFiles,
+          keyInsights
+        };
+      }
+      const explicitApiExistence =
+        isExplicitExistenceQuery &&
+        /\b(api routes?|endpoints?|rest api|graphql|webhooks?|controllers?)\b/i.test(q);
+      if (explicitApiExistence) {
         return {
           intent: "negative_check",
           confidence: "medium",
@@ -225,13 +258,7 @@ export class CodebaseKnowledgeBase {
           negativeAssertion: "No dedicated server API routes (e.g. app/api, routes/, controllers/) were detected in this repository."
         };
       }
-      return {
-        intent: "api_routes",
-        confidence: "high",
-        summary,
-        relevantFiles,
-        keyInsights
-      };
+      // Fall through so questions mentioning handler/route/api/http retrieve actual symbols & code.
     }
 
     // 8. Contributing, PRs & License
@@ -275,25 +302,27 @@ export class CodebaseKnowledgeBase {
       };
     }
 
-    // 10. Specific Component Negative Check (e.g. Docker, GraphQL, Kubernetes)
-    const negativeChecks = [
-      { name: "Docker", regex: /docker/i, fileCheck: (p: string) => /dockerfile|docker-compose/i.test(p) },
-      { name: "Kubernetes", regex: /k8s|kubernetes|helm/i, fileCheck: (p: string) => /helm|k8s|kubernetes/i.test(p) },
-      { name: "GraphQL", regex: /graphql/i, fileCheck: (p: string) => /\.graphql$|schema\.gql$/i.test(p) }
-    ];
+    // 10. Specific Component Negative Check (only for explicit existence queries)
+    if (isExplicitExistenceQuery) {
+      const negativeChecks = [
+        { name: "Docker", regex: /\bdocker(?:file|-compose)?\b/i, fileCheck: (p: string) => /dockerfile|docker-compose/i.test(p) },
+        { name: "Kubernetes", regex: /\b(k8s|kubernetes|helm)\b/i, fileCheck: (p: string) => /helm|k8s|kubernetes/i.test(p) },
+        { name: "GraphQL", regex: /\bgraphql\b/i, fileCheck: (p: string) => /\.graphql$|schema\.gql$/i.test(p) }
+      ];
 
-    for (const check of negativeChecks) {
-      if (check.regex.test(q)) {
-        const match = files.some((f) => check.fileCheck(f.path));
-        if (!match) {
-          return {
-            intent: "negative_check",
-            confidence: "high",
-            summary,
-            relevantFiles: [],
-            keyInsights: [`No ${check.name} configurations or manifest files were found.`],
-            negativeAssertion: `No ${check.name} configuration files or manifests exist in this repository revision.`
-          };
+      for (const check of negativeChecks) {
+        if (check.regex.test(q)) {
+          const match = files.some((f) => check.fileCheck(f.path));
+          if (!match) {
+            return {
+              intent: "negative_check",
+              confidence: "high",
+              summary,
+              relevantFiles: [],
+              keyInsights: [`No ${check.name} configurations or manifest files were found.`],
+              negativeAssertion: `No ${check.name} configuration files or manifests exist in this repository revision.`
+            };
+          }
         }
       }
     }

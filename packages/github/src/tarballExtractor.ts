@@ -7,16 +7,21 @@ export interface SkippedFilesReport {
   binary: number;
   ignoredDirectory: number;
   overFileCap: number;
+  symlinks?: number;
+  oversizedFiles?: number;
 }
 
 export interface TarballExtractionOptions {
   maxArchiveSizeBytes?: number; // default: 25 MB
   maxTotalExtractedBytes?: number; // default: 50 MB
   maxFileSize?: number; // default: 100 KB (cached text content cap)
-  maxSingleFileSize?: number; // default: 10 MB (strict abort cap per file)
-  maxFileCount?: number; // default: 1500 (strict abort cap)
+  maxSingleFileSize?: number; // default: 10 MB (strict abort cap per file unless skipOversizedFiles=true)
+  maxFileCount?: number; // default: 1500 (strict abort cap unless truncateOnFileCap=true)
   maxPathLength?: number; // default: 512 (strict abort cap)
   subfolder?: string; // optional subfolder filter
+  skipSymlinksAndHardlinks?: boolean; // when true, skip typeflag '1'/'2' instead of aborting repo
+  skipOversizedFiles?: boolean; // when true, skip files > maxSingleFileSize instead of aborting repo
+  truncateOnFileCap?: boolean; // when true, stop ingesting at maxFileCount with truncated=true
 }
 
 export interface ExtractedRepository {
@@ -24,6 +29,7 @@ export interface ExtractedRepository {
   contents: Map<string, string>; // path -> content
   totalFilesExtracted: number;
   totalBytesExtracted: number;
+  truncated?: boolean;
   skippedReport?: SkippedFilesReport;
 }
 
@@ -34,7 +40,10 @@ const DEFAULT_OPTIONS: Required<Omit<TarballExtractionOptions, "subfolder">> & {
   maxSingleFileSize: 10 * 1024 * 1024, // 10 MB
   maxFileCount: 1500,
   maxPathLength: 512,
-  subfolder: undefined
+  subfolder: undefined,
+  skipSymlinksAndHardlinks: false,
+  skipOversizedFiles: false,
+  truncateOnFileCap: false
 };
 
 const IGNORED_PREFIXES = [
@@ -106,6 +115,24 @@ function detectLanguage(ext?: string, path?: string): string {
   }
 }
 
+function parsePaxPath(data: Buffer): string | null {
+  const text = data.toString("utf-8");
+  let pos = 0;
+  while (pos < text.length) {
+    const spaceIdx = text.indexOf(" ", pos);
+    if (spaceIdx === -1) break;
+    const len = Number.parseInt(text.slice(pos, spaceIdx), 10);
+    if (!Number.isFinite(len) || len <= 0) break;
+    const recordEnd = pos + len;
+    const record = text.slice(spaceIdx + 1, recordEnd).replace(/\n$/, "");
+    if (record.startsWith("path=")) {
+      return record.slice(5);
+    }
+    pos = recordEnd;
+  }
+  return null;
+}
+
 /**
  * Safely extracts a gzipped tarball stream/buffer into an in-memory repository structure.
  * Defends against tar-bombs, path traversal (../), absolute paths, null bytes, and malicious symlinks.
@@ -142,14 +169,18 @@ export function extractTarballSafely(
     tooLarge: 0,
     binary: 0,
     ignoredDirectory: 0,
-    overFileCap: 0
+    overFileCap: 0,
+    symlinks: 0,
+    oversizedFiles: 0
   };
   let totalBytes = 0;
+  let truncated = false;
 
   const cleanSubfolder = opts.subfolder ? opts.subfolder.trim().replace(/^\/+|\/+$/g, "") : null;
 
   let offset = 0;
-  let nextOverrideName: string | null = null;
+  let nextGnuLongName: string | null = null;
+  let nextPaxPath: string | null = null;
 
   while (offset + 512 <= tarBuffer.length) {
     const headerBlock = tarBuffer.subarray(offset, offset + 512);
@@ -158,30 +189,6 @@ export function extractTarballSafely(
     // Two consecutive zero blocks indicate the end of the archive
     if (headerBlock.every((b) => b === 0)) {
       break;
-    }
-
-    // Check for null bytes in raw header name block
-    const nameField = headerBlock.subarray(0, 100);
-    const firstNull = nameField.indexOf(0);
-    if (firstNull !== -1) {
-      for (let i = firstNull + 1; i < 100; i++) {
-        if (nameField[i] !== 0) {
-          throw new Error(`Security Violation: Null byte in archive path detected.`);
-        }
-      }
-    }
-
-    // Read header fields
-    let rawName = nextOverrideName || nameField.toString("utf-8").replace(/\0.*$/, "").trim();
-    if (nextOverrideName && nextOverrideName.includes("\0")) {
-      throw new Error(`Security Violation: Null byte in archive path detected.`);
-    }
-    nextOverrideName = null;
-
-    // Check ustar prefix (bytes 345..500)
-    const prefix = headerBlock.subarray(345, 500).toString("utf-8").replace(/\0.*$/, "").trim();
-    if (prefix && !rawName.startsWith(prefix)) {
-      rawName = `${prefix}/${rawName}`;
     }
 
     // File size in octal (bytes 124..136)
@@ -199,18 +206,66 @@ export function extractTarballSafely(
     const fileData = tarBuffer.subarray(offset, offset + fileSize);
     offset += paddedSize;
 
-    // Handle GNU LongName / Pax header (typeflag 'L' or 'x')
-    if (typeFlag === "L") {
-      nextOverrideName = fileData.toString("utf-8").replace(/\0.*$/, "").trim();
+    // Handle POSIX PAX extended headers ('x' per-entry, 'g' global) so they never leak as fake files
+    if (typeFlag === "x") {
+      const paxPath = parsePaxPath(fileData);
+      if (paxPath !== null) {
+        nextPaxPath = paxPath;
+      }
+      continue;
+    }
+    if (typeFlag === "g" || typeFlag === "K") {
       continue;
     }
 
-    // Strict Entry Type Enforcement:
-    // Reject symlinks ('2'), hardlinks ('1'), char devices ('3'), block devices ('4'), FIFOs ('6')
-    if (typeFlag === "2") {
-      throw new Error(`Security Violation: Prohibited tar entry type: Malicious symlink detected ("${rawName}").`);
+    // Handle GNU LongName header (typeflag 'L')
+    if (typeFlag === "L") {
+      nextGnuLongName = fileData.toString("utf-8").replace(/\0.*$/, "").trim();
+      continue;
     }
-    if (typeFlag === "1") {
+
+    // Check for null bytes in raw header name block
+    const nameField = headerBlock.subarray(0, 100);
+    const firstNull = nameField.indexOf(0);
+    if (firstNull !== -1) {
+      for (let i = firstNull + 1; i < 100; i++) {
+        if (nameField[i] !== 0) {
+          throw new Error(`Security Violation: Null byte in archive path detected.`);
+        }
+      }
+    }
+
+    // Read header fields (prefer PAX path, then GNU LongName, then ustar name)
+    const overrideName = nextPaxPath || nextGnuLongName;
+    nextPaxPath = null;
+    nextGnuLongName = null;
+
+    if (overrideName && overrideName.includes("\0")) {
+      throw new Error(`Security Violation: Null byte in archive path detected.`);
+    }
+    let rawName = overrideName || nameField.toString("utf-8").replace(/\0.*$/, "").trim();
+
+    // Check ustar prefix (bytes 345..500) only when no full-path override was supplied
+    if (!overrideName) {
+      const prefix = headerBlock.subarray(345, 500).toString("utf-8").replace(/\0.*$/, "").trim();
+      if (prefix && !rawName.startsWith(prefix)) {
+        rawName = `${prefix}/${rawName}`;
+      }
+    }
+
+    // Entry Type Enforcement:
+    // Devices ('3', '4') and FIFOs ('6') are always prohibited.
+    // Symlinks ('2') and hardlinks ('1') are skipped gracefully when skipSymlinksAndHardlinks=true
+    // (used for real GitHub repos), or rejected in strict mode.
+    if (typeFlag === "2" || typeFlag === "1") {
+      if (opts.skipSymlinksAndHardlinks) {
+        skippedReport.symlinks = (skippedReport.symlinks ?? 0) + 1;
+        skippedReport.totalSkipped += 1;
+        continue;
+      }
+      if (typeFlag === "2") {
+        throw new Error(`Security Violation: Prohibited tar entry type: Malicious symlink detected ("${rawName}").`);
+      }
       throw new Error(`Security Violation: Prohibited tar entry type: Hard link detected ("${rawName}").`);
     }
     if (typeFlag === "3" || typeFlag === "4") {
@@ -264,8 +319,14 @@ export function extractTarballSafely(
       continue;
     }
 
-    // Single file size limit enforcement (streaming abort)
+    // Single file size limit enforcement
     if (fileSize > opts.maxSingleFileSize) {
+      if (opts.skipOversizedFiles) {
+        skippedReport.tooLarge += 1;
+        skippedReport.oversizedFiles = (skippedReport.oversizedFiles ?? 0) + 1;
+        skippedReport.totalSkipped += 1;
+        continue;
+      }
       throw new Error(
         `Security Violation: File "${relativePath}" exceeds maximum single file size limit of ${opts.maxSingleFileSize} bytes.`
       );
@@ -283,10 +344,14 @@ export function extractTarballSafely(
       continue;
     }
 
-    // Abort if exceeding max file count cap
+    // Handle max file count cap (truncate gracefully or strict abort)
     if (files.length >= opts.maxFileCount) {
       skippedReport.overFileCap += 1;
       skippedReport.totalSkipped += 1;
+      if (opts.truncateOnFileCap) {
+        truncated = true;
+        continue;
+      }
       throw new Error(
         `Security Violation: Repository exceeds maximum file count limit of ${opts.maxFileCount}.`
       );
@@ -333,6 +398,7 @@ export function extractTarballSafely(
     contents,
     totalFilesExtracted: files.length,
     totalBytesExtracted: totalBytes,
+    truncated,
     skippedReport
   };
 }

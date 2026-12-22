@@ -32,7 +32,6 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
     const active = resolveActiveTheme(initialPref);
     applyActiveThemeToDom(active);
 
-    // Cross-tab sync via storage event
     const handleStorage = (e: StorageEvent) => {
       if (e.key === THEME_STORAGE_KEY) {
         const newPref = getStoredThemePreference();
@@ -41,7 +40,6 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
       }
     };
 
-    // In-window custom event sync
     const handleThemeChange = (e: Event) => {
       const customEvent = e as CustomEvent<{ preference: ThemePreference }>;
       if (customEvent.detail?.preference) {
@@ -49,7 +47,6 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
       }
     };
 
-    // System theme live update listener
     let mql: MediaQueryList | null = null;
     const handleSystemChange = () => {
       const current = getStoredThemePreference();
@@ -62,8 +59,8 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
       mql = window.matchMedia("(prefers-color-scheme: dark)");
       if (mql.addEventListener) {
         mql.addEventListener("change", handleSystemChange);
-      } else if ((mql as any).addListener) {
-        (mql as any).addListener(handleSystemChange);
+      } else if ((mql as unknown as { addListener?: (cb: () => void) => void }).addListener) {
+        (mql as unknown as { addListener: (cb: () => void) => void }).addListener(handleSystemChange);
       }
     }
 
@@ -76,8 +73,10 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
       if (mql) {
         if (mql.removeEventListener) {
           mql.removeEventListener("change", handleSystemChange);
-        } else if ((mql as any).removeListener) {
-          (mql as any).removeListener(handleSystemChange);
+        } else if ((mql as unknown as { removeListener?: (cb: () => void) => void }).removeListener) {
+          (mql as unknown as { removeListener: (cb: () => void) => void }).removeListener(
+            handleSystemChange
+          );
         }
       }
     };
@@ -87,6 +86,24 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
     setPreference(pref);
     setStoredThemePreference(pref);
   };
+
+  const options: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
+    {
+      value: "light",
+      label: "Light",
+      icon: <Sun className="w-3.5 h-3.5 shrink-0" />
+    },
+    {
+      value: "dark",
+      label: "Dark",
+      icon: <Moon className="w-3.5 h-3.5 shrink-0" />
+    },
+    {
+      value: "system",
+      label: "System",
+      icon: <Laptop className="w-3.5 h-3.5 shrink-0" />
+    }
+  ];
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex = index;
@@ -108,54 +125,37 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
     }
   };
 
-  const options: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
-    {
-      value: "light",
-      label: "Light",
-      icon: <Sun className="w-3.5 h-3.5 shrink-0" />
-    },
-    {
-      value: "dark",
-      label: "Dark",
-      icon: <Moon className="w-3.5 h-3.5 shrink-0" />
-    },
-    {
-      value: "system",
-      label: "System",
-      icon: <Laptop className="w-3.5 h-3.5 shrink-0" />
-    }
-  ];
-
   return (
     <div
       role="radiogroup"
       aria-label="Theme selection"
-      className={`inline-flex items-center p-0.5 rounded-lg bg-theme-surface-alt border border-theme-border text-xs font-mono select-none ${className}`}
+      className={`inline-flex items-center p-0.5 rounded-lg bg-theme-surface-alt border border-theme-border font-sans select-none shrink-0 ${className}`}
     >
       {options.map((opt, idx) => {
         const isSelected = mounted ? preference === opt.value : opt.value === "light";
         return (
           <button
             key={opt.value}
+            type="button"
             role="radio"
             aria-checked={isSelected}
             aria-label={`${opt.label} theme`}
             title={`${opt.label} theme`}
-            tabIndex={0}
+            tabIndex={isSelected ? 0 : -1}
             onClick={() => handleSelect(opt.value)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 sm:px-2 sm:py-1 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-theme-blue cursor-pointer ${
               isSelected
                 ? "bg-theme-surface text-theme-text font-medium shadow-xs border border-theme-border"
-                : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface/50 border border-transparent"
+                : "text-theme-text-muted hover:text-theme-text hover:bg-theme-surface/60 border border-transparent"
             } ${size === "sm" ? "text-[11px]" : "text-xs"}`}
           >
             <span
               className={
                 isSelected
                   ? opt.value === "light"
-                    ? "text-theme-yellow"
-                    : "text-theme-blue"
+                    ? "text-theme-warning-text"
+                    : "text-theme-blue-text"
                   : "text-theme-text-muted"
               }
             >

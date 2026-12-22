@@ -23,14 +23,33 @@ export class OpenAICompatibleProvider implements ModelProvider {
     this.timeoutMs = options.timeoutMs || 25000;
   }
 
+  private hasVersionSegment(): boolean {
+    try {
+      const parsed = new URL(this.baseUrl);
+      return /\/v\d+(?:alpha|beta)?(?:\/|$)/i.test(parsed.pathname);
+    } catch {
+      return /\/v\d+(?:alpha|beta)?(?:\/|$)/i.test(this.baseUrl);
+    }
+  }
+
   private getChatCompletionsUrl(): string {
     if (this.baseUrl.endsWith("/chat/completions")) {
       return this.baseUrl;
     }
-    if (this.baseUrl.endsWith("/v1")) {
+    if (this.hasVersionSegment()) {
       return `${this.baseUrl}/chat/completions`;
     }
     return `${this.baseUrl}/v1/chat/completions`;
+  }
+
+  private getModelsUrl(): string {
+    if (this.baseUrl.endsWith("/chat/completions")) {
+      return `${this.baseUrl.slice(0, -"/chat/completions".length)}/models`;
+    }
+    if (this.hasVersionSegment()) {
+      return `${this.baseUrl}/models`;
+    }
+    return `${this.baseUrl}/v1/models`;
   }
 
   async isAvailable(): Promise<{ available: boolean; error?: string; models?: string[] }> {
@@ -45,9 +64,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6000);
 
-      const modelsUrl = this.baseUrl.endsWith("/v1")
-        ? `${this.baseUrl}/models`
-        : `${this.baseUrl}/v1/models`;
+      const modelsUrl = this.getModelsUrl();
 
       const res = await fetch(modelsUrl, {
         method: "GET",
@@ -92,9 +109,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const onExternalAbort = () => controller.abort();
     if (options.signal) {
       if (options.signal.aborted) controller.abort();
-      else options.signal.addEventListener("abort", () => controller.abort());
+      else options.signal.addEventListener("abort", onExternalAbort, { once: true });
     }
 
     const messages: Array<{ role: string; content: string }> = [];
@@ -133,9 +151,13 @@ export class OpenAICompatibleProvider implements ModelProvider {
       const content = data.choices?.[0]?.message?.content || "";
       return content;
     } catch (err: any) {
-      clearTimeout(timer);
       const safeMsg = redactSecret(err.message || "Request failed", this.apiKey);
       throw new Error(safeMsg);
+    } finally {
+      clearTimeout(timer);
+      if (options.signal) {
+        options.signal.removeEventListener("abort", onExternalAbort);
+      }
     }
   }
 }

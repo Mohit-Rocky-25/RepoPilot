@@ -319,21 +319,73 @@ export async function enforceRateLimit(
 
 /**
  * DoS Defense: Enforces maximum request body size (default: 64 KB).
- * Returns 413 Payload Too Large if Content-Length exceeds maxBytes.
+ * Checks Content-Length header when present AND actual body byte length when rawBody is provided
+ * to prevent chunked-encoding bypasses when Content-Length is omitted.
+ * Returns 413 Payload Too Large if size exceeds maxBytes.
  */
 export function checkPayloadSize(
   req: NextRequest,
-  maxBytes: number = 65536
+  maxBytes: number = 65536,
+  rawBody?: string | Uint8Array | ArrayBuffer
 ): NextResponse | null {
-  const contentLength = req.headers.get("content-length");
-  if (contentLength && parseInt(contentLength, 10) > maxBytes) {
-    return NextResponse.json(
+  const payloadTooLarge = () =>
+    NextResponse.json(
       {
         error: `Request payload exceeds maximum allowed size (${Math.round(maxBytes / 1024)} KB).`,
         code: "PAYLOAD_TOO_LARGE"
       },
       { status: 413 }
     );
+
+  const contentLength = req.headers.get("content-length");
+  if (contentLength) {
+    const parsedLength = parseInt(contentLength, 10);
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      return payloadTooLarge();
+    }
   }
+
+  if (rawBody !== undefined) {
+    const actualBytes =
+      typeof rawBody === "string"
+        ? new TextEncoder().encode(rawBody).byteLength
+        : rawBody.byteLength;
+    if (actualBytes > maxBytes) {
+      return payloadTooLarge();
+    }
+  }
+
   return null;
+}
+
+/**
+ * Safely reads and parses a JSON request body while enforcing maxBytes even on chunked transfers
+ * that omit the Content-Length header.
+ */
+export async function readJsonWithSizeLimit<T = any>(
+  req: NextRequest,
+  maxBytes: number = 65536
+): Promise<{ data: T | null; errorResponse: NextResponse | null }> {
+  const headerCheck = checkPayloadSize(req, maxBytes);
+  if (headerCheck) {
+    return { data: null, errorResponse: headerCheck };
+  }
+
+  const rawText = await req.text();
+  const bodyCheck = checkPayloadSize(req, maxBytes, rawText);
+  if (bodyCheck) {
+    return { data: null, errorResponse: bodyCheck };
+  }
+
+  try {
+    return { data: JSON.parse(rawText) as T, errorResponse: null };
+  } catch {
+    return {
+      data: null,
+      errorResponse: NextResponse.json(
+        { error: "Invalid JSON request body.", code: "INVALID_JSON" },
+        { status: 400 }
+      )
+    };
+  }
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertOctagon,
   AlertTriangle,
   BookmarkPlus,
   Bug,
@@ -21,7 +22,8 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
-import { copyToClipboard } from "@/lib/clipboard";
+import { clientFetch } from "@/lib/api";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { buildRawGitHubUrl } from "@/lib/rawCdnFetcher";
 import type {
   BugHypothesis,
@@ -29,13 +31,15 @@ import type {
   RepositoryFile,
   RepositoryReference
 } from "@repopilot/core";
-import type { ParsedTrace, StackFrame } from "@repopilot/debugging";
+import type { DiffValidationResult, ParsedTrace, StackFrame } from "@repopilot/debugging";
 import { buildAiFixPrompt, getCodeWindow, type SampleTracePreset } from "@/lib/debugWorkbench";
 
 export interface DebugAnalysisPayload {
   parsedTrace: ParsedTrace;
   hypotheses: BugHypothesis[];
   candidatePatch?: PatchProposal;
+  diffValidation?: DiffValidationResult;
+  frameSnippets?: Record<string, string>;
   suggestedTests: string[];
   reproducibleReport: string;
   detectedFramework?: string;
@@ -43,7 +47,7 @@ export interface DebugAnalysisPayload {
   fixGuidance?: string[];
   relatedTestFiles?: string[];
   crashingLineContent?: string;
-  aiStatus?: "used" | "unavailable" | "failed" | "skipped";
+  aiStatus?: "used" | "diff_rejected" | "unavailable" | "failed" | "skipped";
   aiNote?: string;
 }
 
@@ -59,6 +63,8 @@ interface TraceInvestigatorViewProps {
   setStackTrace: (v: string) => void;
   loading: boolean;
   error: string | null;
+  pythonEngineWarning?: string | null;
+  isSampleTarget?: boolean;
   copied: boolean;
   analysisResult: DebugAnalysisPayload | null;
   onOpenImport: () => void;
@@ -80,6 +86,8 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
   setStackTrace,
   loading,
   error,
+  pythonEngineWarning,
+  isSampleTarget = false,
   copied,
   analysisResult,
   onOpenImport,
@@ -93,8 +101,35 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
   const [activeFrameIdx, setActiveFrameIdx] = useState(0);
   const [remoteSnippets, setRemoteSnippets] = useState<Record<string, string>>({});
   const [loadingFrameFile, setLoadingFrameFile] = useState<string | null>(null);
+  const [frameFetchError, setFrameFetchError] = useState<Record<string, string>>({});
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedTest, setCopiedTest] = useState(false);
+  const [copyWarning, setCopyWarning] = useState<string | null>(null);
+  const copyPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTestTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyPromptTimerRef.current) clearTimeout(copyPromptTimerRef.current);
+      if (copyTestTimerRef.current) clearTimeout(copyTestTimerRef.current);
+      if (copyWarnTimerRef.current) clearTimeout(copyWarnTimerRef.current);
+    };
+  }, []);
+
+  // Reset frame selection and cached remote snippets on each new analysis result
+  useEffect(() => {
+    setActiveFrameIdx(0);
+    setShowAllFrames(false);
+    setRemoteSnippets({});
+    setFrameFetchError({});
+  }, [analysisResult]);
+
+  const showCopyWarning = (msg: string) => {
+    if (copyWarnTimerRef.current) clearTimeout(copyWarnTimerRef.current);
+    setCopyWarning(msg);
+    copyWarnTimerRef.current = setTimeout(() => setCopyWarning(null), 2600);
+  };
 
   const visibleFrames = useMemo(() => {
     const all = analysisResult?.parsedTrace.frames || [];
@@ -110,34 +145,101 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
     if (!activeFrame) return "";
     const inMem = files.find((f) => f.path === activeFrame.filePath)?.content;
     if (typeof inMem === "string" && inMem.length > 0) return inMem;
+    const fromServer = analysisResult?.frameSnippets?.[activeFrame.filePath];
+    if (typeof fromServer === "string" && fromServer.length > 0) return fromServer;
     return remoteSnippets[activeFrame.filePath] || "";
-  }, [activeFrame, files, remoteSnippets]);
+  }, [activeFrame, files, analysisResult?.frameSnippets, remoteSnippets]);
 
   const codeWindow = useMemo(() => {
     if (!activeFrame || !activeFileContent) return null;
     return getCodeWindow(activeFileContent, activeFrame.lineNumber, 6);
   }, [activeFrame, activeFileContent]);
 
-  const handleSelectFrame = async (idx: number, frame: StackFrame) => {
-    setActiveFrameIdx(idx);
-    if (!currentRepo || currentRepo.isLocal) return;
-    const inMem = files.find((f) => f.path === frame.filePath)?.content;
-    if (inMem || remoteSnippets[frame.filePath]) return;
+  // Auto-load snippet for active frame (including frame 0) if missing from files[] & frameSnippets
+  useEffect(() => {
+    if (!activeFrame || !currentRepo || currentRepo.isLocal) return;
+    if (activeFileContent) return;
+    const filePath = activeFrame.filePath;
+    if (frameFetchError[filePath]) return;
 
-    setLoadingFrameFile(frame.filePath);
-    try {
+    let cancelled = false;
+    setLoadingFrameFile(filePath);
+
+    const fetchFrameSnippet = async () => {
       const sha = currentRepo.selectedRevision || currentRepo.defaultBranch || "HEAD";
-      const rawUrl = buildRawGitHubUrl(currentRepo.owner, currentRepo.repo, sha, frame.filePath);
-      const res = await fetch(rawUrl);
-      if (res.ok) {
-        const text = await res.text();
-        setRemoteSnippets((prev) => ({ ...prev, [frame.filePath]: text }));
+      try {
+        if (currentRepo.visibility !== "private") {
+          try {
+            const rawUrl = buildRawGitHubUrl(currentRepo.owner, currentRepo.repo, sha, filePath);
+            const rawRes = await fetch(rawUrl);
+            if (rawRes.ok) {
+              const text = await rawRes.text();
+              if (!cancelled) {
+                setRemoteSnippets((prev) => ({ ...prev, [filePath]: text }));
+              }
+              return;
+            }
+          } catch {
+            // Fall through to authenticated server proxy
+          }
+        }
+
+        const qs = new URLSearchParams({
+          owner: currentRepo.owner,
+          repo: currentRepo.repo,
+          sha,
+          path: filePath
+        });
+        const proxyRes = await clientFetch(`/api/github/file?${qs.toString()}`);
+        if (proxyRes.ok) {
+          const data = (await proxyRes.json()) as { content?: unknown };
+          if (typeof data.content === "string") {
+            if (!cancelled) {
+              setRemoteSnippets((prev) => ({ ...prev, [filePath]: data.content as string }));
+            }
+            return;
+          }
+        }
+        if (!cancelled) {
+          setFrameFetchError((prev) => ({
+            ...prev,
+            [filePath]: `Could not load ${filePath} (HTTP ${proxyRes.status}).`
+          }));
+        }
+      } catch {
+        if (!cancelled) {
+          setFrameFetchError((prev) => ({
+            ...prev,
+            [filePath]: `Source preview unavailable for ${filePath}.`
+          }));
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingFrameFile((curr) => (curr === filePath ? null : curr));
+        }
       }
-    } catch {
-      // Non-fatal preview fetch
-    } finally {
-      setLoadingFrameFile(null);
+    };
+
+    void fetchFrameSnippet();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFrame, activeFileContent, currentRepo, frameFetchError]);
+
+  const handleSelectFrame = (idx: number) => {
+    setActiveFrameIdx(idx);
+  };
+
+  const buildExploreHref = (filePath: string, line?: number) => {
+    const params = new URLSearchParams();
+    if (currentRepo && !currentRepo.isLocal) {
+      params.set("owner", currentRepo.owner);
+      params.set("repo", currentRepo.repo);
+      if (currentRepo.selectedRevision) params.set("sha", currentRepo.selectedRevision);
     }
+    params.set("file", filePath);
+    if (line) params.set("line", String(line));
+    return `/explore?${params.toString()}`;
   };
 
   const handleCopyAiPrompt = async () => {
@@ -147,7 +249,10 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
       analysisResult.parsedTrace.frames[0];
     const culpritFile = culprit?.filePath || "unknown";
     const culpritContent =
-      files.find((f) => f.path === culpritFile)?.content || remoteSnippets[culpritFile] || "";
+      files.find((f) => f.path === culpritFile)?.content ||
+      analysisResult.frameSnippets?.[culpritFile] ||
+      remoteSnippets[culpritFile] ||
+      "";
 
     const prompt = buildAiFixPrompt({
       repoKey: currentRepo.fullName,
@@ -159,18 +264,34 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
       fileContent: culpritContent,
       errorCategory: analysisResult.errorCategory
     });
-    await copyToClipboard(prompt);
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 2000);
+    const ok = await copyTextToClipboard(prompt);
+    if (ok) {
+      if (copyPromptTimerRef.current) clearTimeout(copyPromptTimerRef.current);
+      setCopiedPrompt(true);
+      copyPromptTimerRef.current = setTimeout(() => setCopiedPrompt(false), 2000);
+    } else {
+      showCopyWarning("Clipboard blocked by browser — copy prompt manually.");
+    }
   };
 
   const handleCopyTest = async () => {
     const testText = (analysisResult?.suggestedTests || []).join("\n\n");
     if (!testText) return;
-    await copyToClipboard(testText);
-    setCopiedTest(true);
-    setTimeout(() => setCopiedTest(false), 2000);
+    const ok = await copyTextToClipboard(testText);
+    if (ok) {
+      if (copyTestTimerRef.current) clearTimeout(copyTestTimerRef.current);
+      setCopiedTest(true);
+      copyTestTimerRef.current = setTimeout(() => setCopiedTest(false), 2000);
+    } else {
+      showCopyWarning("Clipboard blocked by browser — copy test manually.");
+    }
   };
+
+  const hasValidatedPatch =
+    analysisResult?.aiStatus === "used" && Boolean(analysisResult?.candidatePatch);
+  const diffRejected =
+    analysisResult?.aiStatus === "diff_rejected" ||
+    Boolean(analysisResult?.diffValidation && !analysisResult.diffValidation.valid);
 
   if (!currentRepo) {
     return (
@@ -217,11 +338,21 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
             </div>
           )}
 
+          {isSampleTarget && (
+            <div className="p-2.5 rounded-lg bg-theme-blue-surface border border-theme-blue/30 text-theme-blue-text text-xs font-mono flex items-center justify-between gap-2">
+              <span>Analyzing against sample repository: {currentRepo.fullName}</span>
+            </div>
+          )}
+
           <div>
-            <label className="text-xs font-mono text-theme-text-muted block mb-1">
+            <label
+              htmlFor="debug-bug-title"
+              className="text-xs font-mono text-theme-text-muted block mb-1"
+            >
               Bug Title / Summary
             </label>
             <Input
+              id="debug-bug-title"
               placeholder="e.g. TypeError when parsing nested tree nodes"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -229,10 +360,14 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
           </div>
 
           <div>
-            <label className="text-xs font-mono text-theme-text-muted block mb-1">
+            <label
+              htmlFor="debug-bug-description"
+              className="text-xs font-mono text-theme-text-muted block mb-1"
+            >
               Context / Reproduction Steps
             </label>
             <textarea
+              id="debug-bug-description"
               rows={2}
               placeholder="What were you doing when this happened?"
               value={description}
@@ -243,7 +378,10 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-mono text-theme-text-muted">
+              <label
+                htmlFor="debug-stack-trace"
+                className="text-xs font-mono text-theme-text-muted"
+              >
                 Error Log / Stack Trace
               </label>
               <button
@@ -255,6 +393,7 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
               </button>
             </div>
             <textarea
+              id="debug-stack-trace"
               rows={9}
               placeholder="Paste Node.js, Python, Go, or Rust stack trace here..."
               value={stackTrace}
@@ -264,6 +403,12 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
               }`}
             />
           </div>
+
+          {pythonEngineWarning && (
+            <div className="p-2.5 rounded-lg bg-theme-warning-surface border border-theme-yellow/40 text-theme-warning-text text-xs font-mono">
+              {pythonEngineWarning}
+            </div>
+          )}
 
           {error && (
             <div className="p-2.5 rounded-lg bg-theme-danger-surface border border-theme-red/20 text-theme-danger-text text-xs font-mono">
@@ -353,7 +498,7 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={handleCopyAiPrompt}
+                    onClick={() => void handleCopyAiPrompt()}
                     icon={
                       copiedPrompt ? (
                         <Check className="w-3.5 h-3.5 text-theme-green" />
@@ -373,25 +518,53 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
                     Send to Patch Review
                   </Button>
                 </div>
+                {copyWarning && (
+                  <p className="text-[11px] font-mono text-theme-warning-text">{copyWarning}</p>
+                )}
               </div>
 
-              {/* AI Diff Drafting Status Banner */}
-              {analysisResult.aiNote && (
+              {/* Honest AI Diff Drafting & Validation Status Banner */}
+              {hasValidatedPatch ? (
+                <div className="p-2.5 rounded-lg border text-xs font-mono flex items-start gap-2 bg-theme-green-surface border-theme-green/30 text-theme-green-text">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    {analysisResult.aiNote ||
+                      `Candidate diff for ${analysisResult.candidatePatch?.filePath} validated in memory (unverified: run tests locally).`}
+                  </span>
+                </div>
+              ) : diffRejected ? (
                 <div
-                  className={`p-2.5 rounded-lg border text-xs font-mono flex items-center gap-2 ${
-                    analysisResult.aiStatus === "used"
-                      ? "bg-theme-green-surface border-theme-green/30 text-theme-green-text"
-                      : "bg-theme-warning-surface border-theme-yellow/40 text-theme-warning-text"
-                  }`}
+                  role="alert"
+                  className="p-2.5 rounded-lg border text-xs font-mono flex items-start gap-2 bg-theme-danger-surface border-theme-red/30 text-theme-danger-text"
                 >
-                  {analysisResult.aiStatus === "used" ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  )}
+                  <AlertOctagon className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-semibold">AI diff rejected by in-memory validator</div>
+                    {analysisResult.aiNote && <div>{analysisResult.aiNote}</div>}
+                    {analysisResult.diffValidation?.error &&
+                      (!analysisResult.aiNote ||
+                        !analysisResult.aiNote.includes(analysisResult.diffValidation.error)) && (
+                        <div>{analysisResult.diffValidation.error}</div>
+                      )}
+                  </div>
+                </div>
+              ) : analysisResult.aiStatus === "failed" ? (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-lg border text-xs font-mono flex items-start gap-2 bg-theme-danger-surface border-theme-red/30 text-theme-danger-text"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    {analysisResult.aiNote ||
+                      "AI diff generation failed; showing deterministic analysis only."}
+                  </span>
+                </div>
+              ) : analysisResult.aiNote ? (
+                <div className="p-2.5 rounded-lg border text-xs font-mono flex items-start gap-2 bg-theme-warning-surface border-theme-yellow/40 text-theme-warning-text">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   <span>{analysisResult.aiNote}</span>
                 </div>
-              )}
+              ) : null}
 
               {/* Chained Exceptions Timeline (Python) */}
               {analysisResult.parsedTrace.chainedExceptions &&
@@ -434,7 +607,7 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => void handleSelectFrame(idx, frame)}
+                        onClick={() => handleSelectFrame(idx)}
                         className={`w-full text-left p-2.5 rounded-lg border flex items-center justify-between gap-2 text-xs font-mono transition-colors cursor-pointer ${
                           isSelected
                             ? "bg-theme-blue/5 border-theme-blue"
@@ -452,7 +625,7 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
                           </Badge>
                         </div>
                         <Link
-                          href={`/explore?file=${encodeURIComponent(frame.filePath)}&line=${frame.lineNumber || 1}`}
+                          href={buildExploreHref(frame.filePath, frame.lineNumber || 1)}
                           onClick={(e) => e.stopPropagation()}
                           className="text-theme-blue hover:underline shrink-0"
                         >
@@ -491,6 +664,16 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
                             <pre className="whitespace-pre flex-1">{line.text || " "}</pre>
                           </div>
                         ))}
+                      </div>
+                    ) : loadingFrameFile === activeFrame.filePath ? (
+                      <div className="p-3 text-[11px] font-mono text-theme-code-comment flex items-center gap-2">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Loading source snippet for {activeFrame.filePath}...</span>
+                      </div>
+                    ) : frameFetchError[activeFrame.filePath] ? (
+                      <div className="p-3 text-[11px] font-mono text-theme-code-comment">
+                        {frameFetchError[activeFrame.filePath]} Click &ldquo;Inspect →&rdquo; to
+                        open in Explorer.
                       </div>
                     ) : (
                       <div className="p-3 text-[11px] font-mono text-theme-code-comment">
@@ -550,7 +733,7 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
                           {analysisResult.relatedTestFiles.map((tf) => (
                             <li key={tf}>
                               <Link
-                                href={`/explore?file=${encodeURIComponent(tf)}`}
+                                href={buildExploreHref(tf)}
                                 className="text-theme-blue hover:underline break-all"
                               >
                                 {tf}
@@ -572,7 +755,7 @@ export const TraceInvestigatorView: React.FC<TraceInvestigatorViewProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={handleCopyTest}
+                      onClick={() => void handleCopyTest()}
                       className="text-[11px] font-mono text-theme-blue hover:underline cursor-pointer inline-flex items-center gap-1"
                     >
                       {copiedTest ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}

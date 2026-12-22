@@ -49,6 +49,14 @@ import {
   type AssistantEngineMode,
   type HostedCapabilityState
 } from "@/components/assistant/ProviderWorkbench";
+import {
+  loadAssistantHistory,
+  saveAssistantHistory,
+  clearAssistantHistory,
+  type StoredAssistantMessage
+} from "@/lib/assistantHistory";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { downloadTextFile } from "@/lib/download";
 
 interface QAItem {
   id: string;
@@ -65,6 +73,8 @@ interface QAItem {
   citationWarning?: string;
   limitations?: string[];
   learningMode?: AssistantLearningMode;
+  resolvedSha?: string;
+  shaFallback?: boolean;
   contextSummary?: {
     includedFiles: string[];
     droppedFiles?: string[];
@@ -233,12 +243,181 @@ function buildOfflineSampleQA(questionText: string): QAItem {
   };
 }
 
+function serializeHistoryToMessages(items: QAItem[]): StoredAssistantMessage[] {
+  const chronological = [...items].reverse();
+  const messages: StoredAssistantMessage[] = [];
+  const now = Date.now();
+  chronological.forEach((item, idx) => {
+    const baseTs = now - (chronological.length - idx) * 2000;
+    messages.push({
+      id: `${item.id}:u`,
+      role: "user",
+      content: item.question,
+      timestamp: baseTs,
+      qaId: item.id,
+      displayTime: item.timestamp
+    });
+    messages.push({
+      id: `${item.id}:a`,
+      role: "assistant",
+      content: item.answer,
+      timestamp: baseTs + 1000,
+      qaId: item.id,
+      displayTime: item.timestamp,
+      citations: item.citations.map((c) => ({
+        filePath: c.filePath,
+        startLine: c.startLine,
+        endLine: c.endLine,
+        verified: item.validatedCitations?.some(
+          (v) => v.filePath === c.filePath && v.startLine === c.startLine && v.isValid
+        )
+      })),
+      sourceReferences: item.citations,
+      validatedCitations: item.validatedCitations,
+      weakCitations: item.weakCitations,
+      uncitedClaims: item.uncitedClaims,
+      modelUsed: item.modelUsed,
+      confidence: item.confidence,
+      qualityWarning: item.qualityWarning,
+      citationWarning: item.citationWarning,
+      limitations: item.limitations,
+      learningMode: item.learningMode,
+      contextSummary: item.contextSummary,
+      contextMeta: item.contextMeta,
+      refused: item.refused,
+      resolvedSha: item.resolvedSha,
+      shaFallback: item.shaFallback,
+      isSampleAnalysis: item.isSampleAnalysis,
+      sampleBadge: item.sampleBadge
+    });
+  });
+  return messages;
+}
+
+function deserializeMessagesToHistory(messages: StoredAssistantMessage[], repoKey: string): QAItem[] {
+  const qaItems: QAItem[] = [];
+  let lastUserQuestion = "";
+  let lastUserTime = "";
+
+  for (const msg of messages) {
+    if (msg.role === "user") {
+      lastUserQuestion = msg.content;
+      lastUserTime =
+        typeof msg.displayTime === "string"
+          ? msg.displayTime
+          : new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      continue;
+    }
+
+    if (msg.role === "assistant") {
+      const displayTime =
+        typeof msg.displayTime === "string"
+          ? msg.displayTime
+          : lastUserTime ||
+            new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const rawSourceRefs = Array.isArray(msg.sourceReferences)
+        ? (msg.sourceReferences as SourceReference[])
+        : (msg.citations || []).map((c) => ({
+            repoKey,
+            commitSha: "HEAD",
+            filePath: c.filePath,
+            startLine: c.startLine,
+            endLine: c.endLine,
+            codeSnippet: ""
+          }));
+
+      qaItems.push({
+        id: typeof msg.qaId === "string" ? msg.qaId : msg.id,
+        question: lastUserQuestion || "Previous question",
+        answer: msg.content,
+        citations: rawSourceRefs,
+        validatedCitations: Array.isArray(msg.validatedCitations)
+          ? (msg.validatedCitations as ParsedCitation[])
+          : undefined,
+        weakCitations: Array.isArray(msg.weakCitations)
+          ? (msg.weakCitations as ParsedCitation[])
+          : undefined,
+        uncitedClaims: Array.isArray(msg.uncitedClaims)
+          ? (msg.uncitedClaims as UncitedClaim[])
+          : undefined,
+        modelUsed: typeof msg.modelUsed === "string" ? msg.modelUsed : undefined,
+        confidence: typeof msg.confidence === "string" ? msg.confidence : undefined,
+        timestamp: displayTime,
+        qualityWarning: typeof msg.qualityWarning === "string" ? msg.qualityWarning : undefined,
+        citationWarning: typeof msg.citationWarning === "string" ? msg.citationWarning : undefined,
+        limitations: Array.isArray(msg.limitations) ? (msg.limitations as string[]) : undefined,
+        learningMode: typeof msg.learningMode === "string" ? (msg.learningMode as AssistantLearningMode) : undefined,
+        contextSummary: msg.contextSummary as QAItem["contextSummary"],
+        contextMeta: msg.contextMeta as QAItem["contextMeta"],
+        refused: Boolean(msg.refused),
+        resolvedSha: typeof msg.resolvedSha === "string" ? msg.resolvedSha : undefined,
+        shaFallback: Boolean(msg.shaFallback),
+        isSampleAnalysis: Boolean(msg.isSampleAnalysis),
+        sampleBadge: typeof msg.sampleBadge === "string" ? msg.sampleBadge : undefined
+      });
+      lastUserQuestion = "";
+    }
+  }
+
+  return qaItems.reverse();
+}
+
+// Bound local repository context comfortably under the 256 KB /api/ai/ask payload ceiling
+function buildLocalContextFiles(
+  allFiles: RepositoryFile[],
+  question: string,
+  targetFilePath?: string
+) {
+  const MAX_TOTAL_BYTES = 180_000;
+  const terms = question
+    .toLowerCase()
+    .split(/[^a-z0-9_./-]+/)
+    .filter((t) => t.length >= 3);
+
+  const ranked = [...allFiles]
+    .filter((f) => f.type === "blob" && !f.isBinary)
+    .map((f) => {
+      let score = 0;
+      const lowerPath = f.path.toLowerCase();
+      if (targetFilePath && f.path === targetFilePath) score += 100;
+      if (/^(package\.json|pyproject\.toml|go\.mod|cargo\.toml|readme\.md)$/i.test(f.path)) score += 25;
+      if (/(index|main|app|server|route)\.(ts|tsx|js|py|go|rs)$/i.test(f.path)) score += 10;
+      for (const term of terms) {
+        if (lowerPath.includes(term)) score += 12;
+        if (f.content && f.content.toLowerCase().includes(term)) score += 6;
+      }
+      return { f, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  let usedBytes = 0;
+  const out: Array<{ path: string; content?: string; language?: string; size?: number; lineCount?: number }> = [];
+  for (const { f } of ranked) {
+    if (out.length >= 400) break;
+    let content: string | undefined;
+    if (typeof f.content === "string" && usedBytes < MAX_TOTAL_BYTES) {
+      const remaining = MAX_TOTAL_BYTES - usedBytes;
+      const snippet = f.content.slice(0, Math.min(20_000, remaining));
+      if (snippet.length > 0) {
+        content = snippet;
+        usedBytes += snippet.length;
+      }
+    }
+    out.push({
+      path: f.path,
+      language: f.language,
+      size: f.size,
+      lineCount: f.lineCount,
+      ...(content !== undefined ? { content } : {})
+    });
+  }
+  return out;
+}
+
 export default function AssistantPage() {
   const {
     currentRepo,
     files,
-    setCurrentRepo,
-    saveRecentRepo,
     aiConfig,
     setAiConfig,
     setIsImportModalOpen
@@ -253,9 +432,16 @@ export default function AssistantPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSampleMode, setIsSampleMode] = useState(false);
+  const [targetFileParam, setTargetFileParam] = useState<string | undefined>(undefined);
   const [expandedContexts, setExpandedContexts] = useState<Record<string, boolean>>({});
   const threadTopRef = useRef<HTMLDivElement | null>(null);
   const initialOllamaModelRef = useRef(aiConfig.modelName || "qwen2.5-coder:7b");
+  const initialOllamaUrlRef = useRef(aiConfig.baseUrl || "http://localhost:11434");
+  const historyHydratedKeyRef = useRef<string | null>(null);
+  const autoAskedQueryRef = useRef<string | null>(null);
+
+  // Isolate Sample Mode so it never overwrites the user's real active repo or recentRepos
+  const effectiveRepo = isSampleMode ? SAMPLE_SWR_REPO : currentRepo;
 
   // Live provider states
   const [hostedCap, setHostedCap] = useState<HostedCapabilityState>({
@@ -279,29 +465,68 @@ export default function AssistantPage() {
     lines: string[];
     baseLine: number;
     loading: boolean;
+    error?: string;
   } | null>(null);
 
   const [copiedItemId, setCopiedItemId] = useState<string | null>(null);
   const [copiedMermaidId, setCopiedMermaidId] = useState<string | null>(null);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
 
-  const sampleInitRef = useRef({ currentRepo, setCurrentRepo, saveRecentRepo });
-  sampleInitRef.current = { currentRepo, setCurrentRepo, saveRecentRepo };
+  const buildExploreUrl = useCallback(
+    (filePath: string, startLine?: number) => {
+      const params = new URLSearchParams();
+      if (effectiveRepo && !effectiveRepo.isLocal) {
+        params.set("owner", effectiveRepo.owner);
+        params.set("repo", effectiveRepo.repo);
+        if (effectiveRepo.selectedRevision) {
+          params.set("sha", effectiveRepo.selectedRevision);
+        }
+      }
+      params.set("file", filePath);
+      if (startLine) params.set("line", String(startLine));
+      return `/explore?${params.toString()}`;
+    },
+    [effectiveRepo]
+  );
 
+  // Close citation preview modal on Escape & lock scroll
+  useEffect(() => {
+    if (!previewCitation) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewCitation(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [previewCitation]);
+
+  // Parse URL params (?mode=sample, ?q=..., ?file=...) once on mount
   useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get("mode") === "sample" || urlParams.get("sample") === "true") {
+      const sample = urlParams.get("mode") === "sample" || urlParams.get("sample") === "true";
+      const fileQ = urlParams.get("file");
+      const queryQ = urlParams.get("q");
+
+      if (fileQ) {
+        setTargetFileParam(fileQ);
+      }
+      if (queryQ) {
+        setQuestion(queryQ);
+      }
+
+      if (sample) {
         setIsSampleMode(true);
-        if (!sampleInitRef.current.currentRepo) {
-          sampleInitRef.current.setCurrentRepo(SAMPLE_SWR_REPO);
-          sampleInitRef.current.saveRecentRepo(SAMPLE_SWR_REPO);
-        }
         setHistory((prev) =>
           prev.length === 0
             ? [
                 buildOfflineSampleQA(
-                  "Where is the main application entry point and how does initialization work?"
+                  queryQ?.trim() ||
+                    "Where is the main application entry point and how does initialization work?"
                 )
               ]
             : prev
@@ -309,6 +534,36 @@ export default function AssistantPage() {
       }
     } catch {}
   }, []);
+
+  // Load persisted assistant history for the active repository/revision (skipped in Sample Mode)
+  useEffect(() => {
+    if (isSampleMode || !effectiveRepo) return;
+    const storageKey = `${effectiveRepo.fullName}@${effectiveRepo.selectedRevision || ""}`;
+    if (historyHydratedKeyRef.current === storageKey) return;
+    historyHydratedKeyRef.current = storageKey;
+
+    const stored = loadAssistantHistory(effectiveRepo.fullName, effectiveRepo.selectedRevision);
+    if (stored.length > 0) {
+      setHistory(deserializeMessagesToHistory(stored, effectiveRepo.fullName));
+    } else {
+      setHistory([]);
+    }
+  }, [effectiveRepo, isSampleMode]);
+
+  // Save assistant history whenever history updates (skipped in Sample Mode)
+  useEffect(() => {
+    if (isSampleMode || !effectiveRepo) return;
+    const storageKey = `${effectiveRepo.fullName}@${effectiveRepo.selectedRevision || ""}`;
+    if (historyHydratedKeyRef.current !== storageKey) return;
+
+    if (history.length > 0) {
+      saveAssistantHistory(
+        effectiveRepo.fullName,
+        serializeHistoryToMessages(history),
+        effectiveRepo.selectedRevision
+      );
+    }
+  }, [history, effectiveRepo, isSampleMode]);
 
   useEffect(() => {
     try {
@@ -338,10 +593,26 @@ export default function AssistantPage() {
     }
   }, [ollamaUrl]);
 
-  // Probe capabilities once per base URL without resetting user-picked models
+  // Probe capabilities ONCE on mount (never re-probe on every keystroke in ollamaUrl!)
   useEffect(() => {
     let active = true;
-    const defaultModel = initialOllamaModelRef.current;
+    let initialUrl = initialOllamaUrlRef.current;
+    let defaultModel = initialOllamaModelRef.current;
+
+    try {
+      const storedCfg = localStorage.getItem("REPOPILOT_AI_CONFIG");
+      if (storedCfg) {
+        const parsed = JSON.parse(storedCfg);
+        if (typeof parsed?.baseUrl === "string" && parsed.baseUrl.trim()) {
+          initialUrl = parsed.baseUrl.trim();
+          setOllamaUrl(initialUrl);
+        }
+        if (typeof parsed?.modelName === "string" && parsed.modelName.trim()) {
+          defaultModel = parsed.modelName.trim();
+          setOllamaModel(defaultModel);
+        }
+      }
+    } catch {}
 
     const initCapabilities = async () => {
       let hasByo = false;
@@ -377,7 +648,7 @@ export default function AssistantPage() {
         }
       } catch {}
 
-      const diag = await diagnoseOllamaConnection(ollamaUrl);
+      const diag = await diagnoseOllamaConnection(initialUrl);
       if (!active) return;
       setOllamaDiag(diag);
       const ollamaReady = diag.status === "connected";
@@ -391,34 +662,45 @@ export default function AssistantPage() {
           modelName: savedByoModel,
           isAvailable: true
         });
-      } else if (storedProvider === "hosted" || (!storedProvider && !hasByo && hostedReady)) {
+      } else if (storedProvider === "hosted" && hostedReady) {
         setEngineMode("hosted");
         setAiConfig({
           provider: "none",
-          baseUrl: ollamaUrl,
-          modelName: hostedReady ? "hosted-free-tier" : defaultModel,
-          isAvailable: hostedReady
+          baseUrl: initialUrl,
+          modelName: "hosted-free-tier",
+          isAvailable: true
+        });
+      } else if (!storedProvider && !hasByo && hostedReady) {
+        setEngineMode("hosted");
+        setAiConfig({
+          provider: "none",
+          baseUrl: initialUrl,
+          modelName: "hosted-free-tier",
+          isAvailable: true
         });
       } else if (storedProvider === "ollama" || (!storedProvider && ollamaReady)) {
         setEngineMode("ollama");
         const bestModel =
-          diag.models.find((m) => /qwen|coder|deepseek|llama/i.test(m)) ||
-          diag.models[0] ||
-          defaultModel;
+          diag.models.includes(defaultModel)
+            ? defaultModel
+            : diag.models.find((m) => /qwen|coder|deepseek|llama/i.test(m)) ||
+              diag.models[0] ||
+              defaultModel;
         setOllamaModel(bestModel);
         setAiConfig({
           provider: "ollama",
-          baseUrl: ollamaUrl,
+          baseUrl: initialUrl,
           modelName: bestModel,
           isAvailable: ollamaReady
         });
       } else if (hasByo) {
         setEngineMode("openai-compatible");
       } else {
+        // Never silently select hosted when !hostedReady
         setEngineMode("offline");
         setAiConfig({
           provider: "none",
-          baseUrl: ollamaUrl,
+          baseUrl: initialUrl,
           modelName: defaultModel,
           isAvailable: false
         });
@@ -430,7 +712,7 @@ export default function AssistantPage() {
     return () => {
       active = false;
     };
-  }, [ollamaUrl, setAiConfig]);
+  }, [setAiConfig]);
 
   const handleSelectEngineMode = (mode: AssistantEngineMode) => {
     setEngineMode(mode);
@@ -508,22 +790,32 @@ export default function AssistantPage() {
       sessionStorage.removeItem("REPOPILOT_BYO_AI_KEY");
       sessionStorage.removeItem("REPOPILOT_BYO_AI_BASE_URL");
       sessionStorage.removeItem("REPOPILOT_BYO_AI_MODEL");
-      sessionStorage.setItem("REPOPILOT_AI_PROVIDER", "offline");
+      sessionStorage.removeItem("REPOPILOT_AI_PROVIDER");
     } catch {}
     setByoConfigured(false);
     setEngineMode("offline");
+    setAiConfig({
+      provider: "none",
+      baseUrl: ollamaUrl,
+      modelName: "grounded-deterministic",
+      isAvailable: false
+    });
+    window.dispatchEvent(new Event("repopilot-ai-mode-change"));
   };
 
   // Repo-aware smart learning prompts adapted to the active repository & learning mode
   const smartPrompts = useMemo(() => {
-    if (!currentRepo) return [];
-    const summary = ArchitectureAnalyzer.analyze(files);
+    if (!effectiveRepo) return [];
+    const summary = ArchitectureAnalyzer.analyze(isSampleMode ? [] : files);
     const codeEntries = summary.entryPoints.filter(
       (ep) => !/^(license|readme|changelog|contributing)/i.test(ep)
     );
     const entry =
+      targetFileParam ||
       codeEntries[0] ||
-      files.find((f) => /^(src|core|lib|app)\/.*\.(ts|tsx|js|py|go|rs)$/i.test(f.path))?.path ||
+      (!isSampleMode
+        ? files.find((f) => /^(src|core|lib|app)\/.*\.(ts|tsx|js|py|go|rs)$/i.test(f.path))?.path
+        : undefined) ||
       summary.entryPoints[0] ||
       "the main entry point";
     const sourceModules = summary.keyModules.filter(
@@ -531,7 +823,7 @@ export default function AssistantPage() {
     );
     const mod1 = sourceModules[0]?.directory || summary.keyModules[0]?.directory || "src";
     const mod2 = sourceModules[1]?.directory || summary.keyModules[1]?.directory || mod1;
-    const repoName = `${currentRepo.owner}/${currentRepo.repo}`;
+    const repoName = `${effectiveRepo.owner}/${effectiveRepo.repo}`;
 
     switch (learningMode) {
       case "trace":
@@ -571,245 +863,345 @@ export default function AssistantPage() {
           `Where are automated tests configured and how do I run them?`
         ];
     }
-  }, [currentRepo, files, learningMode]);
+  }, [effectiveRepo, files, learningMode, isSampleMode, targetFileParam]);
 
   const abortControllerRef = React.useRef<AbortController | null>(null);
 
-  const handleAsk = async (qText: string) => {
-    if (!currentRepo || !qText.trim()) return;
+  const handleAsk = useCallback(
+    async (qText: string) => {
+      if (!effectiveRepo || !qText.trim()) return;
 
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
-    setLoading(true);
-    setError(null);
-    setPendingQuestion(qText.trim());
-    requestAnimationFrame(() => {
-      threadTopRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
+      setLoading(true);
+      setError(null);
+      setPendingQuestion(qText.trim());
+      requestAnimationFrame(() => {
+        threadTopRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
 
-    const recentHistory = history
-      .slice(0, 2)
-      .reverse()
-      .flatMap((h) => [
-        { role: "user" as const, content: h.question },
-        { role: "assistant" as const, content: h.answer.slice(0, 350) }
-      ]);
+      const recentHistory = history
+        .slice(0, 2)
+        .reverse()
+        .flatMap((h) => [
+          { role: "user" as const, content: h.question },
+          { role: "assistant" as const, content: h.answer.slice(0, 350) }
+        ]);
 
-    try {
-      // Path A: Local Ollama connected in browser -> fetch grounded prompt & run browser-direct to localhost:11434!
-      if (!isSampleMode && engineMode === "ollama" && ollamaDiag?.status === "connected") {
-        const ctxRes = await clientFetch("/api/ai/ask", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            owner: currentRepo.owner,
-            repo: currentRepo.repo,
-            sha: currentRepo.selectedRevision,
-            question: qText.trim(),
-            providerType: "ollama",
-            baseUrl: ollamaUrl,
-            model: ollamaModel,
-            contextTokenBudget,
-            learningMode,
-            conversationHistory: recentHistory,
-            contextOnly: true
-          })
-        });
+      const localPayload = effectiveRepo.isLocal
+        ? {
+            isLocal: true,
+            localContext: {
+              repoKey: effectiveRepo.fullName,
+              files: buildLocalContextFiles(files, qText.trim(), targetFileParam),
+              symbols: []
+            }
+          }
+        : { isLocal: false };
 
-        const ctxData = await ctxRes.json();
-        if (!ctxRes.ok) throw new Error(ctxData.error || "Failed to retrieve repository context.");
+      // Validate selected Ollama model against actually installed models when available
+      const effectiveOllamaModel =
+        ollamaDiag?.status === "connected" && ollamaDiag.models.length > 0 && !ollamaDiag.models.includes(ollamaModel)
+          ? ollamaDiag.models[0]
+          : ollamaModel;
 
-        if (ctxData.refused || !ctxData.contextOnly) {
-          const item: QAItem = {
-            id: "qa-" + Date.now(),
-            question: qText.trim(),
-            answer: ctxData.answer,
-            citations: ctxData.citations || [],
-            validatedCitations: ctxData.validatedCitations || [],
-            modelUsed: ctxData.modelUsed || "grounded-refusal",
-            confidence: ctxData.confidence,
-            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            qualityWarning: ctxData.qualityWarning,
-            limitations: ctxData.limitations,
-            contextSummary: ctxData.contextSummary,
-            contextMeta: ctxData.contextMeta,
-            refused: ctxData.refused,
-            learningMode
-          };
-          setHistory((prev) => [item, ...prev]);
-          setQuestion("");
-          return;
+      const buildShaLimitations = (data: { limitations?: string[]; shaFallback?: boolean; resolvedSha?: string }) => {
+        const list = Array.isArray(data.limitations) ? [...data.limitations] : [];
+        if (data.shaFallback) {
+          list.unshift(
+            `Pinned revision "${effectiveRepo.selectedRevision?.slice(0, 7)}" could not be resolved; answered using ${data.resolvedSha || "HEAD"}.`
+          );
         }
+        return list.length > 0 ? list : undefined;
+      };
 
-        // Execute inference directly against user's localhost Ollama from the browser
-        try {
-          const cleanOllama = ollamaUrl.replace(/\/+$/, "");
-          const genRes = await fetch(`${cleanOllama}/api/generate`, {
+      try {
+        // Path A: Local Ollama connected in browser -> fetch grounded prompt & run browser-direct to localhost:11434!
+        if (!isSampleMode && engineMode === "ollama" && ollamaDiag?.status === "connected") {
+          const ctxRes = await clientFetch("/api/ai/ask", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: controller.signal,
             body: JSON.stringify({
-              model: ollamaModel,
-              prompt: ctxData.userPrompt,
-              system: ctxData.systemPrompt,
-              stream: false,
-              options: { temperature: 0.1, num_ctx: 4096 }
+              owner: effectiveRepo.owner,
+              repo: effectiveRepo.repo,
+              sha: effectiveRepo.selectedRevision,
+              question: qText.trim(),
+              targetFilePath: targetFileParam,
+              providerType: "ollama",
+              baseUrl: ollamaUrl,
+              model: effectiveOllamaModel,
+              contextTokenBudget,
+              learningMode,
+              conversationHistory: recentHistory,
+              contextOnly: true,
+              ...localPayload
             })
           });
 
-          if (!genRes.ok) {
-            throw new Error(`Ollama returned HTTP ${genRes.status}`);
+          const ctxData = await ctxRes.json();
+          if (!ctxRes.ok) throw new Error(ctxData.error || "Failed to retrieve repository context.");
+
+          if (ctxData.refused || !ctxData.contextOnly) {
+            const item: QAItem = {
+              id: "qa-" + Date.now(),
+              question: qText.trim(),
+              answer: ctxData.answer,
+              citations: ctxData.citations || [],
+              validatedCitations: ctxData.validatedCitations || [],
+              modelUsed: ctxData.modelUsed || "grounded-refusal",
+              confidence: ctxData.confidence,
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              qualityWarning: ctxData.qualityWarning,
+              limitations: buildShaLimitations(ctxData),
+              resolvedSha: ctxData.resolvedSha,
+              shaFallback: Boolean(ctxData.shaFallback),
+              contextSummary: ctxData.contextSummary,
+              contextMeta: ctxData.contextMeta,
+              refused: ctxData.refused,
+              learningMode
+            };
+            setHistory((prev) => [item, ...prev]);
+            setQuestion("");
+            return;
           }
 
-          const genData = await genRes.json();
-          const rawResponse: string = genData.response || "";
+          try {
+            const cleanOllama = ollamaUrl.replace(/\/+$/, "");
+            const genRes = await fetch(`${cleanOllama}/api/generate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: controller.signal,
+              body: JSON.stringify({
+                model: effectiveOllamaModel,
+                prompt: ctxData.userPrompt,
+                system: ctxData.systemPrompt,
+                stream: false,
+                options: { temperature: 0.1, num_ctx: 4096 }
+              })
+            });
 
-          const treeFiles: RepositoryFile[] = (ctxData.treePaths || []).map((p: string) => ({
-            path: p,
-            type: "blob",
-            isBinary: false
-          }));
-          const fileContentsMap = new Map<string, string>(
-            Object.entries((ctxData.fileContents || {}) as Record<string, string>)
-          );
+            if (!genRes.ok) {
+              throw new Error(`Ollama returned HTTP ${genRes.status}`);
+            }
 
-          const extracted = CitationValidator.extractCitations(rawResponse);
-          const validated = CitationValidator.validate(
-            extracted,
-            treeFiles,
-            ctxData.matchedSymbols || [],
-            fileContentsMap,
-            rawResponse
-          );
-          const cleanedAnswer =
-            validated.invalidCitations.length > 0
-              ? CitationValidator.cleanInvalidCitations(rawResponse, validated.invalidCitations)
-              : rawResponse;
+            const genData = await genRes.json();
+            const rawResponse: string = genData.response || "";
 
-          const newItem: QAItem = {
-            id: "qa-" + Date.now(),
-            question: qText.trim(),
-            answer: cleanedAnswer || ctxData.deterministicAnswer,
-            citations: ctxData.citations || [],
-            validatedCitations: validated.validCitations,
-            weakCitations: validated.weakCitations,
-            uncitedClaims: validated.uncitedClaims,
-            citationWarning: validated.warning,
-            modelUsed: `${ollamaModel} (local browser bridge)`,
-            confidence: validated.validCitations.length > 0 ? "high" : "medium",
-            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            qualityWarning: ctxData.qualityWarning,
-            contextSummary: ctxData.contextSummary,
-            contextMeta: ctxData.contextMeta,
-            learningMode
-          };
-          setHistory((prev) => [newItem, ...prev]);
-          setQuestion("");
-          return;
-        } catch (ollamaErr: unknown) {
-          if (ollamaErr instanceof Error && ollamaErr.name === "AbortError") throw ollamaErr;
-          const errMsg = ollamaErr instanceof Error ? ollamaErr.message : "connection interrupted";
-          // Fall back cleanly to the retrieved deterministic grounded answer
-          const fallbackItem: QAItem = {
-            id: "qa-" + Date.now(),
-            question: qText.trim(),
-            answer: ctxData.deterministicAnswer,
-            citations: ctxData.citations || [],
-            modelUsed: "deterministic-knowledge-base",
-            confidence: "high",
-            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            qualityWarning: ctxData.qualityWarning,
-            limitations: [
-              `Local Ollama inference failed (${errMsg}); answered with grounded symbol retrieval.`
-            ],
-            contextSummary: ctxData.contextSummary,
-            contextMeta: ctxData.contextMeta,
-            learningMode
-          };
-          setHistory((prev) => [fallbackItem, ...prev]);
-          setQuestion("");
-          return;
+            const treeFiles: RepositoryFile[] = (ctxData.treePaths || []).map((p: string) => ({
+              path: p,
+              type: "blob",
+              isBinary: false
+            }));
+            const fileContentsMap = new Map<string, string>(
+              Object.entries((ctxData.fileContents || {}) as Record<string, string>)
+            );
+
+            const extracted = CitationValidator.extractCitations(rawResponse);
+            const validated = CitationValidator.validate(
+              extracted,
+              treeFiles,
+              ctxData.matchedSymbols || [],
+              fileContentsMap,
+              rawResponse
+            );
+            const cleanedAnswer =
+              validated.invalidCitations.length > 0
+                ? CitationValidator.cleanInvalidCitations(rawResponse, validated.invalidCitations)
+                : rawResponse;
+
+            const newItem: QAItem = {
+              id: "qa-" + Date.now(),
+              question: qText.trim(),
+              answer: cleanedAnswer || ctxData.deterministicAnswer,
+              citations: ctxData.citations || [],
+              validatedCitations: validated.validCitations,
+              weakCitations: validated.weakCitations,
+              uncitedClaims: validated.uncitedClaims,
+              citationWarning: validated.warning,
+              modelUsed: `${effectiveOllamaModel} (local browser bridge)`,
+              confidence: validated.validCitations.length > 0 ? "high" : "medium",
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              qualityWarning: ctxData.qualityWarning,
+              limitations: buildShaLimitations(ctxData),
+              resolvedSha: ctxData.resolvedSha,
+              shaFallback: Boolean(ctxData.shaFallback),
+              contextSummary: ctxData.contextSummary,
+              contextMeta: ctxData.contextMeta,
+              learningMode
+            };
+            setHistory((prev) => [newItem, ...prev]);
+            setQuestion("");
+            return;
+          } catch (ollamaErr: unknown) {
+            if (ollamaErr instanceof Error && ollamaErr.name === "AbortError") throw ollamaErr;
+            const errMsg = ollamaErr instanceof Error ? ollamaErr.message : "connection interrupted";
+            const fallbackItem: QAItem = {
+              id: "qa-" + Date.now(),
+              question: qText.trim(),
+              answer: ctxData.deterministicAnswer,
+              citations: ctxData.citations || [],
+              modelUsed: "deterministic-knowledge-base",
+              confidence: "high",
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              qualityWarning: ctxData.qualityWarning,
+              limitations: [
+                ...(buildShaLimitations(ctxData) || []),
+                `Local Ollama inference failed (${errMsg}); answered with grounded symbol retrieval.`
+              ],
+              resolvedSha: ctxData.resolvedSha,
+              shaFallback: Boolean(ctxData.shaFallback),
+              contextSummary: ctxData.contextSummary,
+              contextMeta: ctxData.contextMeta,
+              learningMode
+            };
+            setHistory((prev) => [fallbackItem, ...prev]);
+            setQuestion("");
+            return;
+          }
         }
-      }
 
-      // Path B: Hosted Free AI, BYO Key, Sample Analysis, or Offline Deterministic Engine
-      const res = await clientFetch("/api/ai/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          owner: currentRepo.owner,
-          repo: currentRepo.repo,
-          sha: currentRepo.selectedRevision,
+        // Path B: Hosted Free AI, BYO Key, Sample Analysis, or Offline Deterministic Engine
+        const res = await clientFetch("/api/ai/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            owner: effectiveRepo.owner,
+            repo: effectiveRepo.repo,
+            sha: effectiveRepo.selectedRevision,
+            question: qText.trim(),
+            targetFilePath: targetFileParam,
+            providerType: engineMode,
+            baseUrl: ollamaUrl,
+            model: engineMode === "openai-compatible" ? byoModel : effectiveOllamaModel,
+            contextTokenBudget,
+            learningMode,
+            conversationHistory: recentHistory,
+            isSampleAnalysis: isSampleMode,
+            ...localPayload
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to get an answer.");
+
+        const newItem: QAItem = {
+          id: "qa-" + Date.now(),
           question: qText.trim(),
-          providerType: engineMode,
-          baseUrl: ollamaUrl,
-          model: engineMode === "openai-compatible" ? byoModel : ollamaModel,
-          contextTokenBudget,
+          answer: data.answer,
+          citations: data.citations || [],
+          validatedCitations: data.validatedCitations || [],
+          weakCitations: data.weakCitations || [],
+          uncitedClaims: data.uncitedClaims || [],
+          modelUsed: data.modelUsed,
+          confidence: data.confidence,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          qualityWarning: data.qualityWarning,
+          citationWarning: data.citationWarning,
+          limitations: buildShaLimitations(data),
+          resolvedSha: data.resolvedSha,
+          shaFallback: Boolean(data.shaFallback),
+          contextSummary: data.contextSummary,
+          contextMeta: data.contextMeta,
+          refused: data.refused,
           learningMode,
-          conversationHistory: recentHistory,
-          isSampleAnalysis: isSampleMode
-        })
-      });
+          isSampleAnalysis: Boolean(data.isSampleAnalysis || isSampleMode),
+          sampleBadge: data.sampleBadge || (isSampleMode ? "Pre-recorded example" : undefined)
+        };
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to get an answer.");
-
-      const newItem: QAItem = {
-        id: "qa-" + Date.now(),
-        question: qText.trim(),
-        answer: data.answer,
-        citations: data.citations || [],
-        validatedCitations: data.validatedCitations || [],
-        weakCitations: data.weakCitations || [],
-        uncitedClaims: data.uncitedClaims || [],
-        modelUsed: data.modelUsed,
-        confidence: data.confidence,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        qualityWarning: data.qualityWarning,
-        citationWarning: data.citationWarning,
-        limitations: data.limitations,
-        contextSummary: data.contextSummary,
-        contextMeta: data.contextMeta,
-        refused: data.refused,
-        learningMode,
-        isSampleAnalysis: Boolean(data.isSampleAnalysis || isSampleMode),
-        sampleBadge: data.sampleBadge || (isSampleMode ? "Pre-recorded example" : undefined)
-      };
-
-      setHistory((prev) => [newItem, ...prev]);
-      setQuestion("");
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === "AbortError") {
-        setError("Request was cancelled.");
-      } else if (isSampleMode) {
-        setHistory((prev) => [buildOfflineSampleQA(qText.trim()), ...prev]);
+        setHistory((prev) => [newItem, ...prev]);
         setQuestion("");
-      } else {
-        setError(err instanceof Error ? err.message : "Failed to process question.");
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === "AbortError") {
+          setError("Request was cancelled.");
+        } else if (isSampleMode) {
+          setHistory((prev) => [buildOfflineSampleQA(qText.trim()), ...prev]);
+          setQuestion("");
+        } else {
+          setError(err instanceof Error ? err.message : "Failed to process question.");
+        }
+      } finally {
+        setLoading(false);
+        setPendingQuestion(null);
+        abortControllerRef.current = null;
       }
-    } finally {
-      setLoading(false);
-      setPendingQuestion(null);
-      abortControllerRef.current = null;
-    }
-  };
+    },
+    [
+      effectiveRepo,
+      history,
+      files,
+      targetFileParam,
+      ollamaDiag,
+      ollamaModel,
+      ollamaUrl,
+      isSampleMode,
+      engineMode,
+      contextTokenBudget,
+      learningMode,
+      byoModel
+    ]
+  );
+
+  // Auto-run ?q= once when arriving from Debugging / BugQuerySolver with a real repo (not sample)
+  useEffect(() => {
+    if (isSampleMode || !effectiveRepo) return;
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const q = urlParams.get("q")?.trim();
+      if (q && autoAskedQueryRef.current !== q) {
+        autoAskedQueryRef.current = q;
+        void handleAsk(q);
+      }
+    } catch {}
+  }, [effectiveRepo, isSampleMode, handleAsk]);
 
   const handleOpenCitationPreview = async (cit: SourceReference) => {
-    const embedded = SAMPLE_FILE_PREVIEWS[cit.filePath];
-    if (embedded) {
+    // Gate embedded sample previews strictly to Sample Mode on vercel/swr
+    if (isSampleMode && effectiveRepo?.fullName === "vercel/swr") {
+      const embedded = SAMPLE_FILE_PREVIEWS[cit.filePath];
+      if (embedded) {
+        setPreviewCitation({
+          filePath: cit.filePath,
+          startLine: cit.startLine,
+          endLine: cit.endLine,
+          lines: embedded.lines,
+          baseLine: embedded.startLine,
+          loading: false
+        });
+        return;
+      }
+    }
+
+    // For local repositories, read straight from in-memory files[] instead of calling /api/github/file?owner=local
+    if (effectiveRepo?.isLocal) {
+      const localFile = files.find((f) => f.path === cit.filePath);
+      if (localFile && typeof localFile.content === "string") {
+        const allLines = localFile.content.split("\n");
+        const sliceStart = Math.max(0, cit.startLine - 4);
+        const sliceEnd = Math.min(allLines.length, Math.max(cit.endLine + 4, cit.startLine + 24));
+        setPreviewCitation({
+          filePath: cit.filePath,
+          startLine: cit.startLine,
+          endLine: cit.endLine,
+          lines: allLines.slice(sliceStart, sliceEnd),
+          baseLine: sliceStart + 1,
+          loading: false
+        });
+        return;
+      }
       setPreviewCitation({
         filePath: cit.filePath,
         startLine: cit.startLine,
         endLine: cit.endLine,
-        lines: embedded.lines,
-        baseLine: embedded.startLine,
-        loading: false
+        lines: cit.codeSnippet ? cit.codeSnippet.split("\n") : [],
+        baseLine: cit.startLine,
+        loading: false,
+        error: "Local file content is not available in memory. Re-open the local folder to inspect full source lines."
       });
       return;
     }
@@ -818,15 +1210,19 @@ export default function AssistantPage() {
       filePath: cit.filePath,
       startLine: cit.startLine,
       endLine: cit.endLine,
-      lines: cit.codeSnippet ? cit.codeSnippet.split("\n") : ["Loading file preview..."],
+      lines: cit.codeSnippet ? cit.codeSnippet.split("\n") : [],
       baseLine: cit.startLine,
       loading: true
     });
 
-    if (currentRepo) {
+    if (effectiveRepo) {
       try {
         const res = await clientFetch(
-          `/api/github/file?owner=${encodeURIComponent(currentRepo.owner)}&repo=${encodeURIComponent(currentRepo.repo)}&path=${encodeURIComponent(cit.filePath)}&sha=${encodeURIComponent(currentRepo.selectedRevision || currentRepo.defaultBranch)}`
+          `/api/github/file?owner=${encodeURIComponent(effectiveRepo.owner)}&repo=${encodeURIComponent(
+            effectiveRepo.repo
+          )}&path=${encodeURIComponent(cit.filePath)}&sha=${encodeURIComponent(
+            effectiveRepo.selectedRevision || effectiveRepo.defaultBranch
+          )}`
         );
         const data = await res.json();
         if (res.ok && typeof data.content === "string") {
@@ -843,10 +1239,39 @@ export default function AssistantPage() {
           });
           return;
         }
-      } catch {}
+        setPreviewCitation((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                error: data.error || `Could not load file preview (HTTP ${res.status}).`
+              }
+            : null
+        );
+        return;
+      } catch {
+        setPreviewCitation((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                error: "Network error while loading file preview from GitHub."
+              }
+            : null
+        );
+        return;
+      }
     }
 
-    setPreviewCitation((prev) => (prev ? { ...prev, loading: false } : null));
+    setPreviewCitation((prev) =>
+      prev
+        ? {
+            ...prev,
+            loading: false,
+            error: "No active repository context available to load full file lines."
+          }
+        : null
+    );
   };
 
   const handlePasteFromClipboard = async () => {
@@ -857,24 +1282,37 @@ export default function AssistantPage() {
   };
 
   const handleCopyAnswer = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedItemId(id);
-    setTimeout(() => setCopiedItemId(null), 2000);
+    void copyTextToClipboard(text).then((ok) => {
+      if (ok) {
+        setCopiedItemId(id);
+        setTimeout(() => setCopiedItemId(null), 2000);
+      }
+    });
   };
 
   const handleCopyMermaidOnly = (id: string, text: string) => {
     const match = text.match(/```mermaid([\s\S]*?)```/);
     const mermaidCode = match ? match[0] : text;
-    navigator.clipboard.writeText(mermaidCode);
-    setCopiedMermaidId(id);
-    setTimeout(() => setCopiedMermaidId(null), 2000);
+    void copyTextToClipboard(mermaidCode).then((ok) => {
+      if (ok) {
+        setCopiedMermaidId(id);
+        setTimeout(() => setCopiedMermaidId(null), 2000);
+      }
+    });
+  };
+
+  const handleClearHistory = () => {
+    setHistory([]);
+    if (!isSampleMode && effectiveRepo) {
+      clearAssistantHistory(effectiveRepo.fullName, effectiveRepo.selectedRevision);
+    }
   };
 
   const handleExportStudyGuide = () => {
-    if (!currentRepo || history.length === 0) return;
+    if (!effectiveRepo || history.length === 0) return;
     const chronological = [...history].reverse();
     const md = [
-      `# ${currentRepo.owner}/${currentRepo.repo} — RepoPilot Learning & Code Study Guide`,
+      `# ${effectiveRepo.owner}/${effectiveRepo.repo} — RepoPilot Learning & Code Study Guide`,
       `Exported: ${new Date().toISOString()}`,
       "",
       ...chronological.map(
@@ -882,45 +1320,61 @@ export default function AssistantPage() {
           `## ${idx + 1}. ${item.question}\n*Engine: ${item.modelUsed || "grounded"}*\n\n${item.answer}\n\n---\n`
       )
     ].join("\n");
-    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${currentRepo.owner}_${currentRepo.repo}_study_guide.md`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadTextFile(
+      `${effectiveRepo.owner}_${effectiveRepo.repo}_study_guide.md`,
+      md,
+      "text/markdown;charset=utf-8"
+    );
   };
 
-  if (!currentRepo) {
+  const handleToggleSampleMode = () => {
+    const next = !isSampleMode;
+    setIsSampleMode(next);
+    setError(null);
+    if (next) {
+      setHistory((prev) =>
+        prev.length === 0
+          ? [
+              buildOfflineSampleQA(
+                "Where is the main application entry point and how does initialization work?"
+              )
+            ]
+          : prev
+      );
+    } else if (currentRepo) {
+      const stored = loadAssistantHistory(currentRepo.fullName, currentRepo.selectedRevision);
+      setHistory(stored.length > 0 ? deserializeMessagesToHistory(stored, currentRepo.fullName) : []);
+      historyHydratedKeyRef.current = `${currentRepo.fullName}@${currentRepo.selectedRevision || ""}`;
+    } else {
+      setHistory([]);
+    }
+  };
+
+  if (!effectiveRepo) {
     return (
       <Card className="p-8 text-center max-w-xl mx-auto my-12 space-y-4 bg-theme-surface border-theme-border">
         <div className="w-12 h-12 rounded-full bg-theme-blue/10 border border-theme-blue/30 flex items-center justify-center text-theme-blue mx-auto shadow-xs">
           <Bot className="w-6 h-6" />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-theme-text">No Active Repository</h2>
+          <h1 className="text-base font-semibold text-theme-text">No Active Repository</h1>
           <p className="text-xs text-theme-text-muted mt-1 leading-relaxed">
-            Import any public GitHub repository or try the pre-recorded sample to explore code,
+            Import any public GitHub repository, open a local folder, or try the pre-recorded sample to explore code,
             trace symbols, and ask questions grounded in real lines.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          <Link href="/">
-            <Button variant="secondary" size="md">
-              Go Home
-            </Button>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border text-theme-text text-sm font-medium transition-colors"
+          >
+            Go Home
           </Link>
           <Button
             variant="secondary"
             size="md"
-            onClick={() => {
-              setIsSampleMode(true);
-              setCurrentRepo(SAMPLE_SWR_REPO);
-              saveRecentRepo(SAMPLE_SWR_REPO);
-            }}
-            className="border-theme-warning/30 text-theme-warning-text hover:bg-theme-warning/10"
+            onClick={handleToggleSampleMode}
+            className="border-theme-yellow/30 text-theme-warning-text hover:bg-theme-warning-surface"
           >
             Sample Analysis (Pre-recorded)
           </Button>
@@ -932,34 +1386,41 @@ export default function AssistantPage() {
     );
   }
 
+  const modelMismatch =
+    engineMode === "ollama" &&
+    ollamaDiag?.status === "connected" &&
+    ollamaDiag.models.length > 0 &&
+    !ollamaDiag.models.includes(ollamaModel);
+
   return (
-    <div className="space-y-5 max-w-5xl mx-auto">
+    <div className="space-y-5 max-w-5xl mx-auto pb-8">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-theme-border gap-3">
         <div>
           <h1 className="text-lg font-semibold text-theme-text font-mono flex items-center gap-2">
-            <Bot className="w-5 h-5 text-theme-blue" />
+            <Bot className="w-5 h-5 text-theme-blue shrink-0" />
             <span>Code Assistant &amp; Learning Workbench</span>
           </h1>
           <p className="text-xs text-theme-text-muted mt-0.5 font-mono">
-            Evidence-grounded exploration and synthesis for {currentRepo.owner}/{currentRepo.repo}.
+            Evidence-grounded exploration and synthesis for {effectiveRepo.owner}/{effectiveRepo.repo}
+            {effectiveRepo.isLocal ? " (Local Memory)" : ""}.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {engineMode === "openai-compatible" ? (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-green/10 border border-theme-green/30 text-xs font-mono text-theme-green">
-              <Globe className="w-3.5 h-3.5 text-theme-green" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-green-surface border border-theme-green/30 text-xs font-mono text-theme-green-text">
+              <Globe className="w-3.5 h-3.5 shrink-0" />
               <span>AI Mode: BYO Key ({byoModel})</span>
             </div>
           ) : engineMode === "ollama" ? (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-blue/10 border border-theme-blue/30 text-xs font-mono text-theme-blue">
-              <Laptop className="w-3.5 h-3.5 text-theme-blue" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-blue-surface border border-theme-blue/30 text-xs font-mono text-theme-blue-text">
+              <Laptop className="w-3.5 h-3.5 shrink-0" />
               <span>AI Mode: Local Ollama ({ollamaModel})</span>
             </div>
           ) : engineMode === "hosted" ? (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-blue/10 border border-theme-blue/30 text-xs font-mono text-theme-blue">
-              <Sparkles className="w-3.5 h-3.5 text-theme-blue" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-blue-surface border border-theme-blue/30 text-xs font-mono text-theme-blue-text">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {hostedCap.available
                   ? `AI Mode: Hosted Free (${hostedCap.model})`
@@ -968,15 +1429,19 @@ export default function AssistantPage() {
             </div>
           ) : (
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-surface-alt border border-theme-border text-xs font-mono text-theme-text-muted">
-              <Sliders className="w-3.5 h-3.5 text-theme-text-muted" />
+              <Sliders className="w-3.5 h-3.5 shrink-0" />
               <span>AI Mode: Offline (Deterministic AST/Symbol Search)</span>
             </div>
           )}
 
           {/* Context Budget */}
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-surface border border-theme-border text-xs font-mono text-theme-text-muted shadow-xs">
-            <Layers className="w-3.5 h-3.5 text-theme-blue" />
+            <Layers className="w-3.5 h-3.5 text-theme-blue shrink-0" />
+            <label htmlFor="assistant-context-budget" className="sr-only">
+              Context Token Budget
+            </label>
             <select
+              id="assistant-context-budget"
               value={contextTokenBudget}
               onChange={(e) => {
                 const val = parseInt(e.target.value, 10);
@@ -1005,32 +1470,24 @@ export default function AssistantPage() {
 
           <button
             type="button"
-            onClick={() => {
-              const next = !isSampleMode;
-              setIsSampleMode(next);
-              if (next && (!currentRepo || currentRepo.repo !== "swr")) {
-                setCurrentRepo(SAMPLE_SWR_REPO);
-                saveRecentRepo(SAMPLE_SWR_REPO);
-              }
-            }}
+            aria-pressed={isSampleMode}
+            onClick={handleToggleSampleMode}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
               isSampleMode
-                ? "bg-theme-warning-surface border-theme-warning/30 text-theme-warning-text font-semibold shadow-xs"
+                ? "bg-theme-warning-surface border-theme-yellow/30 text-theme-warning-text font-semibold shadow-xs"
                 : "bg-theme-surface border-theme-border text-theme-text-muted hover:text-theme-text"
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-theme-warning-text" />
+            <Sparkles className="w-3.5 h-3.5 text-theme-warning-text shrink-0" />
             <span>{isSampleMode ? "Sample Active" : "Sample"}</span>
           </button>
 
-          <Link href="/settings/ai">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Cpu className="w-3.5 h-3.5 text-theme-blue" />}
-            >
-              Choose AI Setup
-            </Button>
+          <Link
+            href="/settings/ai"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border text-theme-text text-xs font-medium transition-colors"
+          >
+            <Cpu className="w-3.5 h-3.5 text-theme-blue shrink-0" />
+            <span>Choose AI Setup</span>
           </Link>
         </div>
       </div>
@@ -1055,18 +1512,37 @@ export default function AssistantPage() {
         onClearByoCredentials={handleClearByoCredentials}
       />
 
-      {isSampleMode && (
-        <div className="p-3 rounded-xl bg-theme-warning-surface border border-theme-warning/30 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-theme-warning-text">
+      {modelMismatch && ollamaDiag && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-theme-warning-surface border border-theme-yellow/30 text-xs font-mono text-theme-warning-text flex flex-wrap items-center justify-between gap-2"
+        >
           <span>
-            <strong>Sample Mode Active:</strong> Showing pre-recorded citations for{" "}
-            <code>vercel/swr</code> (SHA <code>5d80486</code>).
+            Selected model <code>{ollamaModel}</code> is not installed locally. Queries will use{" "}
+            <code>{ollamaDiag.models[0]}</code> unless you switch models above.
           </span>
           <button
             type="button"
-            onClick={() => setIsSampleMode(false)}
+            onClick={() => setOllamaModel(ollamaDiag.models[0])}
+            className="underline font-semibold cursor-pointer"
+          >
+            Use {ollamaDiag.models[0]}
+          </button>
+        </div>
+      )}
+
+      {isSampleMode && (
+        <div className="p-3 rounded-xl bg-theme-warning-surface border border-theme-yellow/30 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-theme-warning-text">
+          <span>
+            <strong>Sample Mode Active:</strong> Showing pre-recorded citations for{" "}
+            <code>vercel/swr</code> (SHA <code>5d80486</code>). Your active repository is untouched.
+          </span>
+          <button
+            type="button"
+            onClick={handleToggleSampleMode}
             className="text-[11px] hover:underline cursor-pointer font-semibold"
           >
-            Switch to Live Analysis
+            {currentRepo ? "Return to Live Repository" : "Exit Sample Mode"}
           </button>
         </div>
       )}
@@ -1074,6 +1550,20 @@ export default function AssistantPage() {
       {/* Question Composer + Repo-Tailored Smart Prompts */}
       <div className="relative z-10">
         <Card className="p-3.5 sm:p-4 space-y-3 bg-theme-surface border-theme-border shadow-xs">
+          {targetFileParam && (
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-theme-blue-surface border border-theme-blue/20 text-[11px] font-mono text-theme-blue-text">
+              <span className="truncate">Focused file context: {targetFileParam}</span>
+              <button
+                type="button"
+                aria-label="Clear focused file context"
+                onClick={() => setTargetFileParam(undefined)}
+                className="p-0.5 rounded hover:bg-theme-surface cursor-pointer shrink-0"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1081,13 +1571,15 @@ export default function AssistantPage() {
             }}
             className="flex flex-col sm:flex-row gap-2"
           >
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <Input
                 type="text"
-                placeholder={`Ask anything about ${currentRepo.owner}/${currentRepo.repo} (functions, architecture, flow, bugs)...`}
+                aria-label={`Ask anything about ${effectiveRepo.owner}/${effectiveRepo.repo}`}
+                placeholder={`Ask anything about ${effectiveRepo.owner}/${effectiveRepo.repo} (functions, architecture, flow, bugs)...`}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 disabled={loading}
+                className="text-base sm:text-xs"
               />
             </div>
 
@@ -1096,7 +1588,7 @@ export default function AssistantPage() {
                 type="button"
                 variant="secondary"
                 size="md"
-                onClick={handlePasteFromClipboard}
+                onClick={() => void handlePasteFromClipboard()}
                 icon={<ClipboardPaste className="w-4 h-4" />}
               >
                 Paste
@@ -1113,36 +1605,36 @@ export default function AssistantPage() {
             </div>
           </form>
 
-          {error && <p className="text-xs text-theme-danger font-mono">{error}</p>}
-
           <div className="pt-2 border-t border-theme-border space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-mono text-theme-text-muted uppercase tracking-wider font-semibold">
                 Tailored Prompts ({learningMode.toUpperCase()} mode):
               </span>
-              <div className="flex items-center gap-3 text-[11px] font-mono">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono">
                 {history.length > 0 && (
                   <>
                     <button
                       type="button"
                       onClick={handleExportStudyGuide}
-                      className="text-theme-blue hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="text-theme-blue-text hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3 h-3" />
                       <span>Export Study Guide</span>
                     </button>
+                    {!isSampleMode && (
+                      <button
+                        type="button"
+                        onClick={() => setIsSaveModalOpen(true)}
+                        className="text-theme-blue-text hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Bookmark className="w-3 h-3" />
+                        <span>Save Snapshot</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setIsSaveModalOpen(true)}
-                      className="text-theme-blue hover:underline inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Bookmark className="w-3 h-3" />
-                      <span>Save Snapshot</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHistory([])}
-                      className="text-theme-text-muted hover:text-theme-danger inline-flex items-center gap-1 cursor-pointer"
+                      onClick={handleClearHistory}
+                      className="text-theme-text-muted hover:text-theme-danger-text inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                       <span>Clear</span>
@@ -1151,9 +1643,9 @@ export default function AssistantPage() {
                 )}
                 <Link
                   href="/architecture"
-                  className="text-theme-blue hover:underline inline-flex items-center gap-1"
+                  className="text-theme-blue-text hover:underline inline-flex items-center gap-1"
                 >
-                  <span>3D &amp; Mermaid Map</span>
+                  <span>2D/3D &amp; Mermaid Map</span>
                   <ArrowRight className="w-3 h-3" />
                 </Link>
               </div>
@@ -1184,7 +1676,7 @@ export default function AssistantPage() {
         {loading && pendingQuestion && (
           <Card className="p-5 space-y-3 bg-theme-surface border-theme-blue/40 shadow-xs">
             <div className="flex items-center justify-between gap-2 text-xs font-mono">
-              <div className="flex items-center gap-2 text-theme-blue font-semibold">
+              <div className="flex items-center gap-2 text-theme-blue-text font-semibold">
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>Analyzing &ldquo;{pendingQuestion}&rdquo;...</span>
               </div>
@@ -1194,13 +1686,16 @@ export default function AssistantPage() {
             </div>
             <p className="text-[11px] font-mono text-theme-text-muted">
               Searching indexed files, extracting AST/lexical symbols, and verifying line ranges in{" "}
-              {currentRepo.owner}/{currentRepo.repo}...
+              {effectiveRepo.owner}/{effectiveRepo.repo}...
             </p>
           </Card>
         )}
 
         {error && !loading && (
-          <Card className="p-4 bg-theme-danger-surface border-theme-danger/40 text-xs font-mono text-theme-danger flex items-center gap-2">
+          <Card
+            role="alert"
+            className="p-4 bg-theme-danger-surface border-theme-red/40 text-xs font-mono text-theme-danger-text flex items-center gap-2"
+          >
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </Card>
@@ -1209,9 +1704,9 @@ export default function AssistantPage() {
         {history.length === 0 && !loading && (
           <Card className="p-8 text-center space-y-3 bg-theme-surface border-theme-border">
             <Bot className="w-8 h-8 text-theme-blue mx-auto opacity-80" />
-            <h3 className="text-sm font-mono font-semibold text-theme-text">
-              Ready to Explore {currentRepo.owner}/{currentRepo.repo}
-            </h3>
+            <h2 className="text-sm font-mono font-semibold text-theme-text">
+              Ready to Explore {effectiveRepo.owner}/{effectiveRepo.repo}
+            </h2>
             <p className="text-xs text-theme-text-muted max-w-lg mx-auto leading-relaxed">
               Pick an engine &amp; learning goal above, then ask any question — from understanding
               modules and tracing specific functions to hunting edge-case bugs. Every claim is
@@ -1230,7 +1725,7 @@ export default function AssistantPage() {
             >
               <div className="flex flex-wrap items-center justify-between border-b border-theme-border pb-2.5 gap-2">
                 <span className="text-sm font-semibold text-theme-text font-mono flex items-center gap-2">
-                  <span className="text-theme-blue font-bold">Q:</span>
+                  <span className="text-theme-blue-text font-bold">Q:</span>
                   <span>{item.question}</span>
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1244,6 +1739,11 @@ export default function AssistantPage() {
                       Pre-recorded example
                     </Badge>
                   )}
+                  {item.shaFallback && (
+                    <Badge variant="warning" size="sm" className="font-mono">
+                      SHA fallback ({item.resolvedSha?.slice(0, 7) || "HEAD"})
+                    </Badge>
+                  )}
                   {item.modelUsed && (
                     <Badge variant="primary" size="sm">
                       {item.modelUsed}
@@ -1254,6 +1754,7 @@ export default function AssistantPage() {
                   </span>
                   <button
                     type="button"
+                    aria-label="Copy full answer"
                     onClick={() => handleCopyAnswer(item.id, item.answer)}
                     className="p-1 rounded text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-alt transition-colors cursor-pointer"
                     title="Copy full answer"
@@ -1286,6 +1787,7 @@ export default function AssistantPage() {
                     <div className="p-2.5 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono text-theme-text-muted space-y-1.5">
                       <button
                         type="button"
+                        aria-expanded={isExpanded}
                         onClick={() =>
                           setExpandedContexts((prev) => ({ ...prev, [item.id]: !isExpanded }))
                         }
@@ -1300,7 +1802,7 @@ export default function AssistantPage() {
                         </div>
                         <div className="flex items-center gap-2">
                           <span>Budget: {meta.tokenBudget.toLocaleString()} tokens</span>
-                          <span className="text-theme-blue font-semibold">
+                          <span className="text-theme-blue-text font-semibold">
                             {isExpanded ? "Hide ▲" : "Details ▼"}
                           </span>
                         </div>
@@ -1313,7 +1815,7 @@ export default function AssistantPage() {
                               {meta.includedFiles.map((f) => (
                                 <span
                                   key={f}
-                                  className="px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border text-theme-blue font-medium"
+                                  className="px-1.5 py-0.5 rounded bg-theme-surface border border-theme-border text-theme-blue-text font-medium"
                                 >
                                   {f}
                                 </span>
@@ -1340,46 +1842,48 @@ export default function AssistantPage() {
                 })()}
 
               {item.qualityWarning && (
-                <div className="p-2 rounded bg-theme-warning-surface border border-theme-warning/30 text-theme-warning-text text-[11px] font-mono flex items-center gap-1.5">
+                <div className="p-2 rounded bg-theme-warning-surface border border-theme-yellow/30 text-theme-warning-text text-[11px] font-mono flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>{item.qualityWarning}</span>
                 </div>
               )}
 
               {item.citationWarning && (
-                <div className="p-2 rounded bg-theme-blue/10 border border-theme-blue/30 text-theme-blue text-[11px] font-mono flex items-center gap-1.5">
+                <div className="p-2 rounded bg-theme-blue-surface border border-theme-blue/30 text-theme-blue-text text-[11px] font-mono flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>{item.citationWarning}</span>
                 </div>
               )}
 
               {item.limitations && item.limitations.length > 0 && (
-                <div className="p-2.5 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono text-theme-text-muted flex items-center justify-between gap-2">
-                  <span>{item.limitations[0]}</span>
+                <div className="p-2.5 rounded-lg bg-theme-surface-alt border border-theme-border text-[11px] font-mono text-theme-text-muted space-y-1">
+                  {item.limitations.map((lim, i) => (
+                    <p key={i}>{lim}</p>
+                  ))}
                 </div>
               )}
 
               {/* Rich Interactive Markdown Answer with clickable inline citations */}
               <MarkdownAnswer
                 content={item.answer}
-                repoKey={`${currentRepo.owner}/${currentRepo.repo}`}
-                commitSha={currentRepo.selectedRevision}
-                onSelectCitation={handleOpenCitationPreview}
+                repoKey={`${effectiveRepo.owner}/${effectiveRepo.repo}`}
+                commitSha={effectiveRepo.selectedRevision}
+                onSelectCitation={(cit) => void handleOpenCitationPreview(cit)}
               />
 
               {hasMermaid && (
                 <div className="p-3.5 rounded-lg bg-theme-surface-alt border border-theme-border flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-                  <div className="flex items-center gap-2 text-theme-blue">
+                  <div className="flex items-center gap-2 text-theme-blue-text">
                     <GitBranch className="w-4 h-4 shrink-0" />
                     <span className="font-semibold text-theme-text">
                       GitHub Mermaid Diagram Ready
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleCopyMermaidOnly(item.id, item.answer)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-theme-surface border border-theme-blue/40 text-theme-blue text-xs font-medium cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-theme-surface border border-theme-blue/40 text-theme-blue-text text-xs font-medium cursor-pointer"
                     >
                       {copiedMermaidId === item.id ? (
                         <Check className="w-3.5 h-3.5 text-theme-green" />
@@ -1390,14 +1894,12 @@ export default function AssistantPage() {
                         {copiedMermaidId === item.id ? "Copied for GitHub!" : "Copy Mermaid"}
                       </span>
                     </button>
-                    <Link href="/architecture">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={<Network className="w-3.5 h-3.5" />}
-                      >
-                        Open All 8 Diagrams →
-                      </Button>
+                    <Link
+                      href="/architecture"
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-theme-surface hover:bg-theme-surface-alt border border-theme-border text-theme-text text-xs font-medium transition-colors"
+                    >
+                      <Network className="w-3.5 h-3.5" />
+                      <span>Open All 8 Diagrams →</span>
                     </Link>
                   </div>
                 </div>
@@ -1421,20 +1923,20 @@ export default function AssistantPage() {
                           key={idx}
                           className={`p-2.5 rounded-lg bg-theme-surface-alt hover:bg-theme-surface border ${
                             isUnverified
-                              ? "border-theme-danger/40"
+                              ? "border-theme-red/40"
                               : isWeak
-                                ? "border-theme-warning/40"
+                                ? "border-theme-yellow/40"
                                 : "border-theme-border hover:border-theme-blue/40"
                           } transition-colors group font-mono text-xs space-y-2`}
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <button
                               type="button"
-                              onClick={() => handleOpenCitationPreview(cit)}
-                              className="flex items-center gap-1.5 truncate text-left cursor-pointer hover:text-theme-blue"
+                              onClick={() => void handleOpenCitationPreview(cit)}
+                              className="flex items-center gap-1.5 truncate text-left cursor-pointer hover:text-theme-blue-text min-w-0"
                             >
                               <FileCode className="w-3.5 h-3.5 text-theme-blue shrink-0" />
-                              <span className="text-theme-text font-medium truncate group-hover:text-theme-blue">
+                              <span className="text-theme-text font-medium truncate group-hover:text-theme-blue-text">
                                 {cit.filePath}
                               </span>
                             </button>
@@ -1465,13 +1967,13 @@ export default function AssistantPage() {
                           <div className="flex items-center justify-between gap-2 pt-0.5">
                             <button
                               type="button"
-                              onClick={() => handleOpenCitationPreview(cit)}
-                              className="text-[11px] text-theme-blue hover:underline font-medium cursor-pointer"
+                              onClick={() => void handleOpenCitationPreview(cit)}
+                              className="text-[11px] text-theme-blue-text hover:underline font-medium cursor-pointer"
                             >
                               Inspect Lines {cit.startLine}-{cit.endLine}
                             </button>
                             <Link
-                              href={`/explore?file=${encodeURIComponent(cit.filePath)}&line=${cit.startLine}`}
+                              href={buildExploreUrl(cit.filePath, cit.startLine)}
                               className="text-[11px] text-theme-text-muted hover:text-theme-text inline-flex items-center gap-1"
                             >
                               <span>Open in Explorer</span>
@@ -1486,7 +1988,7 @@ export default function AssistantPage() {
               )}
 
               {item.uncitedClaims && item.uncitedClaims.length > 0 && (
-                <div className="p-3 rounded-lg bg-theme-warning-surface border border-theme-warning/30 text-theme-warning-text text-xs font-mono space-y-1.5">
+                <div className="p-3 rounded-lg bg-theme-warning-surface border border-theme-yellow/30 text-theme-warning-text text-xs font-mono space-y-1.5">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>Uncited claims detected ({item.uncitedClaims.length}):</span>
@@ -1510,24 +2012,29 @@ export default function AssistantPage() {
       {previewCitation && (
         <div
           role="dialog"
-          aria-label={`Code preview for ${previewCitation.filePath}`}
+          aria-modal="true"
+          aria-labelledby="assistant-preview-title"
+          onClick={() => setPreviewCitation(null)}
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <Card className="max-w-3xl w-full bg-theme-surface border border-theme-border rounded-xl shadow-lg overflow-hidden">
+          <Card
+            className="max-w-3xl w-full bg-theme-surface border border-theme-border rounded-xl shadow-lg overflow-hidden"
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+          >
             <div className="px-4 py-3 border-b border-theme-border bg-theme-surface-alt flex items-center justify-between gap-2 font-mono text-xs">
-              <div className="flex items-center gap-2 truncate">
+              <div className="flex items-center gap-2 truncate min-w-0">
                 <FileCode className="w-4 h-4 text-theme-blue shrink-0" />
-                <span className="font-semibold text-theme-text truncate">
+                <span id="assistant-preview-title" className="font-semibold text-theme-text truncate">
                   {previewCitation.filePath}
                 </span>
                 <Badge variant="primary" size="sm">
                   L{previewCitation.startLine}-{previewCitation.endLine}
                 </Badge>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <Link
-                  href={`/explore?file=${encodeURIComponent(previewCitation.filePath)}&line=${previewCitation.startLine}`}
-                  className="text-theme-blue hover:underline inline-flex items-center gap-1"
+                  href={buildExploreUrl(previewCitation.filePath, previewCitation.startLine)}
+                  className="text-theme-blue-text hover:underline inline-flex items-center gap-1"
                 >
                   <span>Full File</span>
                   <ExternalLink className="w-3 h-3" />
@@ -1543,32 +2050,52 @@ export default function AssistantPage() {
               </div>
             </div>
             <div className="max-h-[65vh] overflow-auto bg-theme-surface p-4 font-mono text-xs leading-relaxed">
-              {previewCitation.lines.map((line, i) => {
-                const lineNum = previewCitation.baseLine + i;
-                const isHighlighted =
-                  lineNum >= previewCitation.startLine && lineNum <= previewCitation.endLine;
-                return (
-                  <div
-                    key={lineNum}
-                    className={`flex gap-4 px-2 py-0.5 rounded ${
-                      isHighlighted
-                        ? "bg-theme-blue/10 text-theme-text font-medium"
-                        : "text-theme-text-muted"
-                    }`}
-                  >
-                    <span className="w-10 shrink-0 text-right select-none text-theme-text-subtle">
-                      {lineNum}
-                    </span>
-                    <pre className="whitespace-pre-wrap break-all flex-1">{line || " "}</pre>
-                  </div>
-                );
-              })}
+              {previewCitation.loading ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-theme-text-muted">
+                  <Loader2 className="w-4 h-4 animate-spin text-theme-blue" />
+                  <span>Loading file preview...</span>
+                </div>
+              ) : previewCitation.error && previewCitation.lines.length === 0 ? (
+                <div role="alert" className="p-4 rounded-lg bg-theme-danger-surface border border-theme-red/30 text-theme-danger-text">
+                  {previewCitation.error}
+                </div>
+              ) : (
+                <>
+                  {previewCitation.error && (
+                    <div role="alert" className="mb-3 p-2.5 rounded-lg bg-theme-warning-surface border border-theme-yellow/30 text-theme-warning-text text-[11px]">
+                      {previewCitation.error} Showing cached snippet below.
+                    </div>
+                  )}
+                  {previewCitation.lines.map((line, i) => {
+                    const lineNum = previewCitation.baseLine + i;
+                    const isHighlighted =
+                      lineNum >= previewCitation.startLine && lineNum <= previewCitation.endLine;
+                    return (
+                      <div
+                        key={lineNum}
+                        className={`flex gap-4 px-2 py-0.5 rounded ${
+                          isHighlighted
+                            ? "bg-theme-blue/10 text-theme-text font-medium"
+                            : "text-theme-text-muted"
+                        }`}
+                      >
+                        <span className="w-10 shrink-0 text-right select-none text-theme-text-subtle">
+                          {lineNum}
+                        </span>
+                        <pre className="whitespace-pre-wrap break-all flex-1">{line || " "}</pre>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
             </div>
           </Card>
         </div>
       )}
 
-      <SaveSnapshotModal isOpen={isSaveModalOpen} onClose={() => setIsSaveModalOpen(false)} />
+      {!isSampleMode && (
+        <SaveSnapshotModal isOpen={isSaveModalOpen} onClose={() => setIsSaveModalOpen(false)} />
+      )}
     </div>
   );
 }

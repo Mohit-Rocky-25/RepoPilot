@@ -6,12 +6,319 @@ import type {
   ArchitectureGraphEdge
 } from "@repopilot/core";
 
+const WORKSPACE_MANIFEST_NAMES = new Set([
+  "pnpm-workspace.yaml",
+  "lerna.json",
+  "turbo.json",
+  "nx.json",
+  "go.work"
+]);
+
+function parseCargoToml(
+  content: string,
+  frameworks: Set<string>,
+  addDep: (name: string, version?: string, isDev?: boolean) => void
+): void {
+  const lines = content.split(/\r?\n/);
+  let section = "";
+
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/#.*$/, "").trim();
+    if (!line) continue;
+
+    const sectionMatch = line.match(/^\[([^\]]+)\]$/);
+    if (sectionMatch) {
+      section = sectionMatch[1].trim().toLowerCase();
+      if (section === "workspace") {
+        frameworks.add("Cargo Workspace");
+      }
+      continue;
+    }
+
+    const isProdDeps =
+      section === "dependencies" ||
+      section === "workspace.dependencies" ||
+      (section.endsWith(".dependencies") && !section.endsWith(".dev-dependencies"));
+    const isDevDeps = section === "dev-dependencies" || section.endsWith(".dev-dependencies");
+    const isBuildDeps = section === "build-dependencies";
+
+    if (!isProdDeps && !isDevDeps && !isBuildDeps) continue;
+
+    const kvMatch = line.match(/^([a-zA-Z0-9_-]+)\s*=\s*(.+)$/);
+    if (!kvMatch) continue;
+    const depName = kvMatch[1];
+    const rhs = kvMatch[2].trim();
+
+    let version: string | undefined;
+    const strVer = rhs.match(/^["']([^"']+)["']/);
+    if (strVer) {
+      version = strVer[1];
+    } else {
+      const objVer = rhs.match(/version\s*=\s*["']([^"']+)["']/);
+      if (objVer) version = objVer[1];
+    }
+
+    addDep(depName, version, isDevDeps || isBuildDeps);
+
+    const lowerName = depName.toLowerCase();
+    if (lowerName === "actix-web" || lowerName === "actix") frameworks.add("Actix");
+    if (lowerName === "axum") frameworks.add("Axum");
+    if (lowerName === "tokio") frameworks.add("Tokio");
+    if (lowerName === "rocket") frameworks.add("Rocket");
+    if (lowerName === "warp") frameworks.add("Warp");
+    if (lowerName === "tonic") frameworks.add("Tonic (gRPC)");
+    if (lowerName === "serde") frameworks.add("Serde");
+    if (lowerName === "sqlx") frameworks.add("SQLx");
+    if (lowerName === "diesel") frameworks.add("Diesel");
+    if (lowerName === "tauri") frameworks.add("Tauri");
+    if (lowerName === "bevy") frameworks.add("Bevy");
+  }
+}
+
+function parsePyprojectToml(
+  content: string,
+  frameworks: Set<string>,
+  addDep: (name: string, version?: string, isDev?: boolean) => void
+): void {
+  const lines = content.split(/\r?\n/);
+  let section = "";
+  let inPep621DepsArray = false;
+
+  const detectPythonFramework = (name: string) => {
+    const lower = name.toLowerCase();
+    if (lower === "fastapi") frameworks.add("FastAPI");
+    if (lower === "django") frameworks.add("Django");
+    if (lower === "flask") frameworks.add("Flask");
+    if (lower === "torch" || lower === "pytorch") frameworks.add("PyTorch");
+    if (lower === "tensorflow") frameworks.add("TensorFlow");
+    if (lower === "sqlalchemy") frameworks.add("SQLAlchemy");
+    if (lower === "pydantic") frameworks.add("Pydantic");
+    if (lower === "celery") frameworks.add("Celery");
+    if (lower === "pytest") frameworks.add("Pytest");
+    if (lower === "streamlit") frameworks.add("Streamlit");
+    if (lower === "langchain") frameworks.add("LangChain");
+  };
+
+  const extractQuotedDeps = (line: string, isDev: boolean) => {
+    const quoted = line.match(/["']([^"']+)["']/g) || [];
+    for (const item of quoted) {
+      const clean = item.slice(1, -1).trim();
+      const m = clean.match(/^([a-zA-Z0-9_.-]+)(?:\[[^\]]+\])?\s*([<>=!~].*)?$/);
+      if (m) {
+        addDep(m[1], m[2]?.trim(), isDev);
+        detectPythonFramework(m[1]);
+      }
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/#.*$/, "").trim();
+    if (!line) continue;
+
+    const sectionMatch = line.match(/^\[([^\]]+)\]$/);
+    if (sectionMatch) {
+      section = sectionMatch[1].trim().toLowerCase();
+      inPep621DepsArray = false;
+      continue;
+    }
+
+    if (section === "project" || section === "project.optional-dependencies") {
+      const isOptional = section === "project.optional-dependencies";
+      if (line.includes("[") && (isOptional || line.startsWith("dependencies"))) {
+        inPep621DepsArray = !line.includes("]");
+        extractQuotedDeps(line, isOptional);
+        continue;
+      }
+      if (inPep621DepsArray) {
+        if (line.includes("]")) inPep621DepsArray = false;
+        extractQuotedDeps(line, isOptional);
+        continue;
+      }
+    }
+
+    const isPoetryProd = section === "tool.poetry.dependencies";
+    const isPoetryDev =
+      section === "tool.poetry.dev-dependencies" ||
+      (section.startsWith("tool.poetry.group.") && section.endsWith(".dependencies"));
+
+    if (!isPoetryProd && !isPoetryDev) continue;
+
+    const kvMatch = line.match(/^([a-zA-Z0-9_.-]+)\s*=\s*(.+)$/);
+    if (!kvMatch) continue;
+    const depName = kvMatch[1];
+    if (depName.toLowerCase() === "python") continue;
+    const rhs = kvMatch[2].trim();
+    const strVer = rhs.match(/^["']([^"']+)["']/);
+    const objVer = rhs.match(/version\s*=\s*["']([^"']+)["']/);
+    addDep(depName, strVer?.[1] || objVer?.[1], isPoetryDev);
+    detectPythonFramework(depName);
+  }
+}
+
+function parseGoMod(
+  content: string,
+  frameworks: Set<string>,
+  addDep: (name: string, version?: string, isDev?: boolean) => void
+): void {
+  const lines = content.split(/\r?\n/);
+  let inRequireBlock = false;
+
+  const detectGoFramework = (modPath: string) => {
+    const lower = modPath.toLowerCase();
+    if (lower.includes("gin-gonic/gin")) frameworks.add("Gin");
+    if (lower.includes("labstack/echo")) frameworks.add("Echo");
+    if (lower.includes("gofiber/fiber")) frameworks.add("Fiber");
+    if (lower.includes("go-chi/chi")) frameworks.add("Chi");
+    if (lower.includes("gorilla/mux")) frameworks.add("Gorilla Mux");
+    if (lower.includes("google.golang.org/grpc")) frameworks.add("gRPC");
+    if (lower.includes("gorm.io/gorm")) frameworks.add("GORM");
+    if (lower.includes("spf13/cobra")) frameworks.add("Cobra");
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\/\/.*$/, "").trim();
+    if (!line) continue;
+
+    if (inRequireBlock) {
+      if (line === ")") {
+        inRequireBlock = false;
+        continue;
+      }
+      const m = line.match(/^(\S+)\s+(\S+)/);
+      if (m) {
+        addDep(m[1], m[2], false);
+        detectGoFramework(m[1]);
+      }
+      continue;
+    }
+
+    if (line.startsWith("require (")) {
+      inRequireBlock = true;
+      continue;
+    }
+
+    const single = line.match(/^require\s+(\S+)\s+(\S+)/);
+    if (single) {
+      addDep(single[1], single[2], false);
+      detectGoFramework(single[1]);
+    }
+  }
+}
+
+function parsePackageJson(
+  content: string,
+  frameworks: Set<string>,
+  addDep: (name: string, version?: string, isDev?: boolean) => void
+): boolean {
+  try {
+    const pkg = JSON.parse(content);
+    const deps = pkg.dependencies || {};
+    const devDeps = pkg.devDependencies || {};
+
+    const allDepKeys = Object.keys(deps).concat(Object.keys(devDeps));
+
+    if (pkg.workspaces) frameworks.add("Monorepo Workspace");
+    if (allDepKeys.includes("react")) frameworks.add("React");
+    if (allDepKeys.includes("next")) frameworks.add("Next.js");
+    if (allDepKeys.includes("vue")) frameworks.add("Vue");
+    if (allDepKeys.includes("svelte")) frameworks.add("Svelte");
+    if (allDepKeys.includes("express")) frameworks.add("Express");
+    if (allDepKeys.includes("fastify")) frameworks.add("Fastify");
+    if (allDepKeys.includes("hono")) frameworks.add("Hono");
+    if (allDepKeys.includes("@nestjs/core")) frameworks.add("NestJS");
+    if (allDepKeys.includes("tailwindcss")) frameworks.add("Tailwind CSS");
+    if (allDepKeys.includes("vitest")) frameworks.add("Vitest");
+    if (allDepKeys.includes("jest")) frameworks.add("Jest");
+    if (allDepKeys.includes("@angular/core")) frameworks.add("Angular");
+    if (allDepKeys.includes("prisma") || allDepKeys.includes("@prisma/client")) frameworks.add("Prisma");
+    if (allDepKeys.includes("drizzle-orm")) frameworks.add("Drizzle");
+    if (allDepKeys.includes("zustand")) frameworks.add("Zustand");
+    if (allDepKeys.includes("redux") || allDepKeys.includes("@reduxjs/toolkit")) frameworks.add("Redux");
+
+    for (const [dep, ver] of Object.entries(deps)) {
+      addDep(dep, String(ver), false);
+    }
+    for (const [dep, ver] of Object.entries(devDeps)) {
+      addDep(dep, String(ver), true);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class ArchitectureAnalyzer {
-  static analyze(files: RepositoryFile[], manifestContent?: string): ArchitectureSummary {
+  static analyze(
+    files: RepositoryFile[],
+    manifestContent?: string,
+    extraManifests?: Record<string, string>
+  ): ArchitectureSummary {
     const frameworks = new Set<string>();
     const entryPoints: string[] = [];
     const manifestFiles: string[] = [];
     const dependencies: { name: string; version?: string; isDev?: boolean }[] = [];
+    const seenDeps = new Map<string, number>();
+
+    const addDep = (name: string, version?: string, isDev?: boolean) => {
+      const key = name.toLowerCase();
+      const existingIdx = seenDeps.get(key);
+      if (existingIdx !== undefined) {
+        if (!isDev && dependencies[existingIdx].isDev) {
+          dependencies[existingIdx] = { name, version, isDev: false };
+        }
+        return;
+      }
+      seenDeps.set(key, dependencies.length);
+      dependencies.push({ name, version, isDev });
+    };
+
+    const parseManifestText = (fileNameOrPath: string, content: string) => {
+      const base = fileNameOrPath.split("/").pop()?.toLowerCase() || "";
+      if (base === "package.json") {
+        parsePackageJson(content, frameworks, addDep);
+        return;
+      }
+      if (base === "cargo.toml") {
+        parseCargoToml(content, frameworks, addDep);
+        return;
+      }
+      if (base === "pyproject.toml") {
+        parsePyprojectToml(content, frameworks, addDep);
+        return;
+      }
+      if (base === "go.mod") {
+        parseGoMod(content, frameworks, addDep);
+        return;
+      }
+      if (WORKSPACE_MANIFEST_NAMES.has(base)) {
+        frameworks.add("Monorepo Workspace");
+        return;
+      }
+
+      const lower = content.toLowerCase();
+      if (base === "requirements.txt") {
+        for (const rawLine of content.split(/\r?\n/)) {
+          const line = rawLine.replace(/#.*$/, "").trim();
+          if (!line || line.startsWith("-")) continue;
+          const m = line.match(/^([a-zA-Z0-9_.-]+)(?:\[[^\]]+\])?\s*([<>=!~].*)?$/);
+          if (m) addDep(m[1], m[2]?.trim(), false);
+        }
+      }
+      if (lower.includes("flask")) frameworks.add("Flask");
+      if (lower.includes("django")) frameworks.add("Django");
+      if (lower.includes("fastapi")) frameworks.add("FastAPI");
+      if (lower.includes("gin-gonic")) frameworks.add("Gin");
+      if (lower.includes("actix")) frameworks.add("Actix");
+      if (
+        lower.includes("spring-boot") ||
+        lower.includes("org.springframework.boot") ||
+        lower.includes("spring-framework") ||
+        lower.includes("org.springframework")
+      ) {
+        frameworks.add("Spring Boot");
+        frameworks.add("Spring");
+      }
+    };
 
     // Tally languages
     const langCounts = new Map<string, number>();
@@ -44,7 +351,7 @@ export class ArchitectureAnalyzer {
         entryPoints.push(file.path);
       }
 
-      // Check config / manifest files
+      // Check config / manifest files (including workspace & polyglot manifests)
       const baseName = file.path.split("/").pop()?.toLowerCase();
       if (
         baseName === "package.json" ||
@@ -60,9 +367,16 @@ export class ArchitectureAnalyzer {
         baseName === "next.config.js" ||
         baseName === "pom.xml" ||
         baseName === "build.gradle" ||
-        baseName === "build.gradle.kts"
+        baseName === "build.gradle.kts" ||
+        (baseName ? WORKSPACE_MANIFEST_NAMES.has(baseName) : false)
       ) {
         manifestFiles.push(file.path);
+        if (baseName && WORKSPACE_MANIFEST_NAMES.has(baseName)) {
+          frameworks.add("Monorepo Workspace");
+        }
+        if (file.content && !extraManifests?.[file.path]) {
+          parseManifestText(file.path, file.content);
+        }
       }
 
       // Detect Spring Boot annotations and main() entry points in file content
@@ -113,51 +427,27 @@ export class ArchitectureAnalyzer {
       }
     }
 
-    // Inspect manifestContent (e.g. package.json)
+    // Inspect explicit primary manifestContent (package.json, Cargo.toml, pyproject.toml, go.mod, requirements.txt, etc.)
     if (manifestContent) {
-      try {
-        const pkg = JSON.parse(manifestContent);
-        const deps = pkg.dependencies || {};
-        const devDeps = pkg.devDependencies || {};
-
-        const allDepKeys = Object.keys(deps).concat(Object.keys(devDeps));
-
-        if (allDepKeys.includes("react")) frameworks.add("React");
-        if (allDepKeys.includes("next")) frameworks.add("Next.js");
-        if (allDepKeys.includes("vue")) frameworks.add("Vue");
-        if (allDepKeys.includes("svelte")) frameworks.add("Svelte");
-        if (allDepKeys.includes("express")) frameworks.add("Express");
-        if (allDepKeys.includes("fastify")) frameworks.add("Fastify");
-        if (allDepKeys.includes("tailwindcss")) frameworks.add("Tailwind CSS");
-        if (allDepKeys.includes("vitest")) frameworks.add("Vitest");
-        if (allDepKeys.includes("jest")) frameworks.add("Jest");
-        if (allDepKeys.includes("@angular/core")) frameworks.add("Angular");
-        if (allDepKeys.includes("prisma") || allDepKeys.includes("@prisma/client")) frameworks.add("Prisma");
-        if (allDepKeys.includes("zustand")) frameworks.add("Zustand");
-        if (allDepKeys.includes("redux") || allDepKeys.includes("@reduxjs/toolkit")) frameworks.add("Redux");
-
-        for (const [dep, ver] of Object.entries(deps)) {
-          dependencies.push({ name: dep, version: String(ver), isDev: false });
+      if (!parsePackageJson(manifestContent, frameworks, addDep)) {
+        const trimmed = manifestContent.trim();
+        if (/\[\s*(?:package|workspace|dependencies|dev-dependencies)\s*\]/i.test(trimmed)) {
+          parseCargoToml(manifestContent, frameworks, addDep);
         }
-        for (const [dep, ver] of Object.entries(devDeps)) {
-          dependencies.push({ name: dep, version: String(ver), isDev: true });
+        if (/\[\s*(?:project|tool\.poetry|build-system)\s*\]/i.test(trimmed)) {
+          parsePyprojectToml(manifestContent, frameworks, addDep);
         }
-      } catch (e) {
-        // Not JSON, could be requirements.txt or go.mod
-        if (manifestContent.includes("flask")) frameworks.add("Flask");
-        if (manifestContent.includes("django")) frameworks.add("Django");
-        if (manifestContent.includes("fastapi")) frameworks.add("FastAPI");
-        if (manifestContent.includes("gin-gonic")) frameworks.add("Gin");
-        if (manifestContent.includes("actix")) frameworks.add("Actix");
-        if (
-          manifestContent.includes("spring-boot") ||
-          manifestContent.includes("org.springframework.boot") ||
-          manifestContent.includes("spring-framework") ||
-          manifestContent.includes("org.springframework")
-        ) {
-          frameworks.add("Spring Boot");
-          frameworks.add("Spring");
+        if (/^module\s+\S+/m.test(trimmed) || /^require\s*[\s(]/m.test(trimmed)) {
+          parseGoMod(manifestContent, frameworks, addDep);
         }
+        parseManifestText("manifest", manifestContent);
+      }
+    }
+
+    // Inspect any additional workspace or polyglot manifests supplied by the caller
+    if (extraManifests) {
+      for (const [mPath, mContent] of Object.entries(extraManifests)) {
+        if (mContent) parseManifestText(mPath, mContent);
       }
     }
 
@@ -219,7 +509,9 @@ export class ArchitectureAnalyzer {
         p.endsWith("main.ts") ||
         p.endsWith("main.py") ||
         p.endsWith("app/page.tsx") ||
-        p.endsWith("main.go")
+        p.endsWith("main.go") ||
+        p.endsWith("main.rs") ||
+        p.endsWith("lib.rs")
       ) {
         return "entry";
       }
@@ -232,13 +524,20 @@ export class ArchitectureAnalyzer {
       if (p.includes("test") || p.includes("spec") || p.endsWith(".test.ts") || p.endsWith(".spec.js")) {
         return "test";
       }
+      const baseName = p.split("/").pop() || p;
       if (
         p.endsWith("package.json") ||
         p.endsWith("tsconfig.json") ||
         p.endsWith("tailwind.config.ts") ||
         p.endsWith(".env.example") ||
         p.endsWith("dockerfile") ||
-        p.endsWith("cargo.toml")
+        p.endsWith("cargo.toml") ||
+        p.endsWith("pyproject.toml") ||
+        p.endsWith("go.mod") ||
+        p.endsWith("pom.xml") ||
+        p.endsWith("build.gradle") ||
+        p.endsWith("build.gradle.kts") ||
+        WORKSPACE_MANIFEST_NAMES.has(baseName)
       ) {
         return "config";
       }
@@ -258,9 +557,11 @@ export class ArchitectureAnalyzer {
       }
     }
 
-    const keyDirs = Array.from(dirCounts.keys())
-      .filter((d) => !d.startsWith("."))
-      .slice(0, 16);
+    const keyDirs = Array.from(dirCounts.entries())
+      .filter(([d]) => !d.startsWith("."))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 16)
+      .map(([d]) => d);
 
     const dirNodeMap = new Map<string, string>();
 
