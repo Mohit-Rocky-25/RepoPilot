@@ -226,14 +226,14 @@ export const InteractivePipelinePreview: React.FC = () => {
       {/* Slim IDE Frame Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-theme-surface-alt border-b border-theme-border text-xs">
         <div className="flex items-center gap-2 min-w-0 font-mono">
-          <FileCode2 className="w-3.5 h-3.5 text-theme-blue-text shrink-0" />
+          <FileCode2 className="w-3.5 h-3.5 text-theme-teal-text shrink-0" />
           <span className="font-semibold text-theme-text truncate">vercel/swr</span>
           <span className="text-theme-text-muted hidden sm:inline-flex items-center gap-1 tabular-nums">
             <GitCommit className="w-3 h-3" />
             5d80486
           </span>
         </div>
-        <span className="text-[11px] font-medium text-theme-text-muted shrink-0">
+        <span className="text-[11px] font-medium text-theme-teal-text shrink-0">
           Illustrative fixture · read-only
         </span>
       </div>
@@ -262,7 +262,11 @@ export const InteractivePipelinePreview: React.FC = () => {
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`relative shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 min-h-[44px] sm:min-h-0 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-theme-blue border-b-2 ${
                 isSelected
-                  ? "border-theme-blue text-theme-blue-text"
+                  ? tab.id === "map"
+                    ? "border-theme-teal text-theme-teal-text"
+                    : tab.id === "trace"
+                      ? "border-theme-yellow text-theme-warning-text"
+                      : "border-theme-blue text-theme-blue-text"
                   : "border-transparent text-theme-text-muted hover:text-theme-text"
               }`}
             >

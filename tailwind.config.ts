@@ -25,6 +25,12 @@ const config: Config = {
           "primary-hover": "var(--color-primary-hover)",
           "blue-text": "var(--color-blue-text)",
           "blue-surface": "var(--color-blue-surface)",
+          terracotta: "var(--color-blue)",
+          "terracotta-text": "var(--color-blue-text)",
+          "terracotta-surface": "var(--color-blue-surface)",
+          teal: "var(--color-teal)",
+          "teal-text": "var(--color-teal-text)",
+          "teal-surface": "var(--color-teal-surface)",
           red: "var(--color-red)",
           "red-surface": "var(--color-danger-surface)",
           danger: "var(--color-danger-text)",
@@ -100,9 +106,16 @@ const config: Config = {
         full: "9999px"
       },
       fontFamily: {
+        serif: [
+          "var(--font-serif)",
+          "Newsreader",
+          "Georgia",
+          "Cambria",
+          "Times New Roman",
+          "serif"
+        ],
         sans: [
           "var(--font-sans)",
-          "Plus Jakarta Sans",
           "Inter",
           "-apple-system",
           "BlinkMacSystemFont",

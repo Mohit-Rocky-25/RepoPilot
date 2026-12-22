@@ -31,16 +31,19 @@ export const FourDots: React.FC<FourDotsProps> = ({
       aria-hidden="true"
       className={`inline-flex items-center gap-1.5 shrink-0 select-none ${className}`}
     >
-      {/* Light Theme: Google 4-dot brand motif */}
+      {/* Light Theme: Warm editorial 4-dot motif (Terracotta, Teal, Ochre, Sage) */}
       <div className="inline-flex items-center gap-1.5 dark:hidden">
         <span className={`${dotSize} rounded-full bg-theme-blue ${animClass}`} />
-        <span className={`${dotSize} rounded-full bg-theme-red ${animClass}`} />
+        <span className={`${dotSize} rounded-full bg-theme-teal ${animClass}`} />
         <span className={`${dotSize} rounded-full bg-theme-yellow ${animClass}`} />
         <span className={`${dotSize} rounded-full bg-theme-green ${animClass}`} />
       </div>
 
-      {/* Dark Theme: Original Linear single violet status pulse */}
-      <span className="hidden dark:inline-block w-2 h-2 rounded-full bg-theme-blue animate-pulse" />
+      {/* Dark Theme: Subtle Terracotta + Teal dual dot */}
+      <span className="hidden dark:inline-flex items-center gap-1">
+        <span className="w-2 h-2 rounded-full bg-theme-blue animate-pulse" />
+        <span className="w-1.5 h-1.5 rounded-full bg-theme-teal opacity-80" />
+      </span>
     </div>
   );
 };

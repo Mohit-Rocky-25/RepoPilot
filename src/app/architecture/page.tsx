@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Cpu,
   Layers,
@@ -92,8 +93,36 @@ function getRegistryLink(depName: string, manifestFiles: string[], primaryLangua
   };
 }
 
-export default function ArchitecturePage() {
-  const { currentRepo, files, setFiles, setIsImportModalOpen } = useRepository();
+function ArchitecturePageContent() {
+  const searchParams = useSearchParams();
+  const ownerParam = searchParams.get("owner");
+  const repoParam = searchParams.get("repo");
+  const shaParam = searchParams.get("sha");
+  const { currentRepo, files, setFiles, saveRecentRepo, setIsImportModalOpen } = useRepository();
+
+  // Auto-connect when opened directly via /architecture?owner=x&repo=y(&sha=z)
+  useEffect(() => {
+    if (ownerParam && repoParam) {
+      if (
+        !currentRepo ||
+        currentRepo.owner !== ownerParam ||
+        currentRepo.repo !== repoParam ||
+        (shaParam && currentRepo.selectedRevision !== shaParam)
+      ) {
+        saveRecentRepo({
+          owner: ownerParam,
+          repo: repoParam,
+          fullName: `${ownerParam}/${repoParam}`,
+          url: `https://github.com/${ownerParam}/${repoParam}`,
+          defaultBranch: "main",
+          selectedRevision: shaParam || undefined,
+          stars: 0,
+          forks: 0,
+          openIssuesCount: 0
+        });
+      }
+    }
+  }, [ownerParam, repoParam, shaParam, currentRepo, saveRecentRepo]);
 
   const [summary, setSummary] = useState<ArchitectureSummary | null>(null);
   const [graph, setGraph] = useState<ArchitectureGraph | null>(null);
@@ -868,5 +897,20 @@ export default function ArchitecturePage() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+export default function ArchitecturePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="h-72 flex items-center justify-center text-xs font-mono text-theme-text-muted gap-2">
+          <Loader2 className="w-5 h-5 animate-spin text-theme-blue" />
+          <span>Loading architecture workbench...</span>
+        </div>
+      }
+    >
+      <ArchitecturePageContent />
+    </Suspense>
   );
 }

@@ -148,6 +148,12 @@ function ExploreContent() {
           .then(async (res) => {
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
+              if (res.status === 429) {
+                const wait = Number(data.retryAfter) || Number(res.headers.get("Retry-After")) || 20;
+                throw new Error(
+                  `Rate limit reached while loading uncached repo. Wait ${wait}s and click Retry below (cached repos load instantly).`
+                );
+              }
               throw new Error(data.error || `Failed to load repository tree (HTTP ${res.status}).`);
             }
             return data;
@@ -617,7 +623,7 @@ function ExploreContent() {
     <div className="space-y-3">
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2.5 border-b border-theme-border gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <FolderTree className="w-4 h-4 text-theme-blue" />
           <h1 className="text-sm font-semibold text-theme-text font-mono">
             {currentRepo.owner}/{currentRepo.repo}
@@ -633,11 +639,27 @@ function ExploreContent() {
           </span>
           <span className="text-xs text-theme-text-muted">·</span>
           <Link
-            href="/architecture"
-            className="text-xs font-mono text-theme-blue-text hover:underline flex items-center gap-1"
+            href={
+              currentRepo.isLocal
+                ? "/architecture"
+                : `/architecture?owner=${encodeURIComponent(currentRepo.owner)}&repo=${encodeURIComponent(currentRepo.repo)}${currentRepo.selectedRevision ? `&sha=${encodeURIComponent(currentRepo.selectedRevision)}` : ""}`
+            }
+            className="text-xs font-medium text-theme-teal-text hover:underline flex items-center gap-1"
           >
-            <span>2D/3D Architecture</span>
+            <span>2D/3D Map</span>
             <ArrowUpRight className="w-3 h-3" />
+          </Link>
+          <Link
+            href="/assistant"
+            className="text-xs font-medium text-theme-blue-text hover:underline flex items-center gap-1"
+          >
+            <span>Ask AI</span>
+          </Link>
+          <Link
+            href="/debugging"
+            className="text-xs font-medium text-theme-warning-text hover:underline flex items-center gap-1"
+          >
+            <span>Debug</span>
           </Link>
         </div>
 

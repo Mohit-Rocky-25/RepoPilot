@@ -1,15 +1,24 @@
 import "@/styles/globals.css";
 import React from "react";
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Newsreader, Inter, JetBrains_Mono } from "next/font/google";
 import { RepositoryProvider } from "@/context/RepositoryContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import { ShellLayout } from "@/components/layout/ShellLayout";
 import { Analytics } from "@vercel/analytics/next";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  weight: ["400", "500", "600", "700", "800"],
+const newsreader = Newsreader({
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  subsets: ["latin"],
+  variable: "--font-serif",
+  display: "swap",
+  adjustFontFallback: false
+});
+
+const inter = Inter({
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap"
@@ -26,8 +35,8 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://repopilot.dev";
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
-    { media: "(prefers-color-scheme: dark)", color: "#010102" }
+    { media: "(prefers-color-scheme: light)", color: "#FAF9F5" },
+    { media: "(prefers-color-scheme: dark)", color: "#141311" }
   ],
   colorScheme: "light dark",
   width: "device-width",
@@ -174,7 +183,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body
-        className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} font-sans text-[15px] leading-relaxed bg-theme-bg text-theme-text antialiased min-h-screen transition-colors duration-150`}
+        className={`${newsreader.variable} ${inter.variable} ${jetbrainsMono.variable} font-sans text-[15px] leading-relaxed bg-theme-bg text-theme-text antialiased min-h-screen transition-colors duration-150`}
       >
         <RepositoryProvider>
           <AuthProvider>

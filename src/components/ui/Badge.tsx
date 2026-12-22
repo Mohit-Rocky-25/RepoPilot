@@ -23,7 +23,7 @@ export const Badge: React.FC<BadgeProps> = ({
   const variantStyles = {
     neutral: "bg-theme-surface-alt text-theme-text-muted border border-theme-border",
     primary: "bg-theme-blue-surface text-theme-blue-text border border-theme-blue/30",
-    cyan: "bg-theme-blue-surface text-theme-blue-text border border-theme-blue/25",
+    cyan: "bg-theme-teal-surface text-theme-teal-text border border-theme-teal/30",
     success: "bg-theme-green-surface text-theme-green-text border border-theme-green/30",
     warning: "bg-theme-warning-surface text-theme-warning-text border border-theme-warning/30",
     danger: "bg-theme-danger-surface text-theme-danger-text border border-theme-red/30",

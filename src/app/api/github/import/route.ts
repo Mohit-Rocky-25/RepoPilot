@@ -20,12 +20,6 @@ const ImportRequestSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. IP Rate Limiting (15 req/min ingest limit)
-    const rateCheck = await enforceRateLimit(req, "ingest");
-    if (!rateCheck.allowed && rateCheck.response) {
-      return rateCheck.response;
-    }
-
     const body = await req.json();
     const { url, sha, ref, subfolder } = ImportRequestSchema.parse(body);
 
@@ -62,7 +56,8 @@ export async function POST(req: NextRequest) {
 
     const { client, auth } = await createServerGitHubClient(req);
 
-    // Fast-path: Check principal-scoped server index cache if explicit commit SHA/ref was provided
+    // Fast-path: Serve cached immutable-SHA snapshots under the lighter "general" bucket
+    // so browsing/switching already-indexed repos does not burn the strict 5/min "ingest" budget.
     if (sha) {
       const cached = serverIndexCache.get(
         owner,
@@ -72,6 +67,10 @@ export async function POST(req: NextRequest) {
         auth.authScope
       );
       if (cached) {
+        const generalCheck = await enforceRateLimit(req, "general");
+        if (!generalCheck.allowed && generalCheck.response) {
+          return generalCheck.response;
+        }
         return NextResponse.json({
           success: true,
           repository: cached.repository,
@@ -83,6 +82,12 @@ export async function POST(req: NextRequest) {
           cached: true
         });
       }
+    }
+
+    // Enforce IP rate limit for uncached GitHub tarball/tree ingestion
+    const rateCheck = await enforceRateLimit(req, "ingest");
+    if (!rateCheck.allowed && rateCheck.response) {
+      return rateCheck.response;
     }
 
     // 1. Fetch Repository Metadata and target Revision concurrently

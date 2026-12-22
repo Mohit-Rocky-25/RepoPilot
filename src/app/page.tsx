@@ -59,6 +59,10 @@ export default function HomePage() {
           return;
         }
       }
+      if (res.status === 429) {
+        const wait = Number(data.retryAfter) || Number(res.headers.get("Retry-After")) || 20;
+        throw new Error(`Import rate limit hit. Wait ${wait}s and retry, or open a local folder.`);
+      }
       if (!res.ok) throw new Error(data.error || "Failed to import repository");
 
       saveRecentRepo(data.repository);
@@ -84,11 +88,11 @@ export default function HomePage() {
             {/* Left Column: Strictly Left-Aligned Editorial Workbench Intro */}
             <div className="lg:col-span-5 space-y-5 text-left">
               <p className="inline-flex items-center gap-2 text-xs font-medium text-theme-text-muted">
-                <span className="w-2 h-2 rounded-full bg-theme-green shrink-0" aria-hidden="true" />
+                <span className="w-2 h-2 rounded-full bg-theme-teal shrink-0" aria-hidden="true" />
                 <span>Open-Source · MIT · Read-Only Analysis</span>
               </p>
 
-              <h1 className="text-[clamp(2rem,3.6vw,3.1rem)] leading-[1.08] tracking-[-0.03em] font-bold text-theme-text">
+              <h1 className="font-serif text-[clamp(2.25rem,4.1vw,3.5rem)] leading-[1.06] tracking-[-0.03em] font-medium text-theme-text">
                 Understand any codebase from real source lines.
               </h1>
 
@@ -147,19 +151,19 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setIsImportModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 font-medium text-theme-blue-text hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 font-medium text-theme-teal-text hover:underline cursor-pointer"
                 >
                   <FolderTree className="w-3.5 h-3.5 shrink-0" />
                   <span>Open a local folder</span>
                 </button>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true" className="hidden sm:inline">·</span>
                 <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span>Try:</span>
                   {EXAMPLE_REPOS.map((ex) => (
                     <Link
                       key={ex.label}
                       href={`/explore?owner=${ex.owner}&repo=${ex.repo}`}
-                      className="inline-flex items-center min-h-[36px] sm:min-h-0 font-mono font-medium text-theme-text hover:text-theme-blue-text hover:underline"
+                      className="inline-flex items-center min-h-[36px] sm:min-h-0 font-mono font-medium text-theme-text px-2 py-0.5 rounded-md bg-theme-surface border border-theme-border hover:border-theme-blue hover:text-theme-blue-text transition-colors"
                     >
                       {ex.label}
                     </Link>
@@ -217,7 +221,7 @@ export default function HomePage() {
           <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10">
             <MotionSectionReveal className="flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-1.5">
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text">
+                <h2 className="font-serif text-3xl sm:text-[2.2rem] font-medium tracking-[-0.025em] text-theme-text">
                   Inspect a repository in seconds.
                 </h2>
                 <p className="text-sm text-theme-text-muted">

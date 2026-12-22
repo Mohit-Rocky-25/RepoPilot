@@ -222,6 +222,12 @@ export const ImportModal: React.FC = () => {
       if (controller.signal.aborted || !isOpenRef.current) return;
 
       if (!res.ok) {
+        if (res.status === 429) {
+          const wait = Number(data.retryAfter) || Number(res.headers.get("Retry-After")) || 20;
+          throw new Error(
+            `Rate limit reached for uncached imports. Please wait ${wait}s and click Import again, or sign in for higher limits.`
+          );
+        }
         throw new Error(data.error || "Failed to import repository from GitHub.");
       }
 

@@ -14,10 +14,10 @@ import { Badge } from "@/components/ui/Badge";
 import { MotionSectionReveal } from "./MotionPrimitives";
 
 const SPEC_ITEMS = [
-  { label: "Analysis", value: "Read-only · zero repo execution" },
-  { label: "AST Parsing", value: "Tree-sitter WASM + lexical Go/Rust/Java" },
-  { label: "AI Modes", value: "Offline · Local Ollama · BYO key" },
-  { label: "Privacy", value: "Local-first · optional SHA cache" }
+  { label: "Analysis", value: "Read-only · zero repo execution", dotClass: "bg-theme-blue" },
+  { label: "AST Parsing", value: "Tree-sitter WASM + lexical Go/Rust/Java", dotClass: "bg-theme-teal" },
+  { label: "AI Modes", value: "Offline · Local Ollama · BYO key", dotClass: "bg-theme-yellow" },
+  { label: "Privacy", value: "Local-first · optional SHA cache", dotClass: "bg-theme-green" }
 ];
 
 export const SpecStrip: React.FC = () => (
@@ -29,8 +29,9 @@ export const SpecStrip: React.FC = () => (
       <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-theme-border">
         {SPEC_ITEMS.map((item) => (
           <div key={item.label} className="py-5 sm:px-5 first:sm:pl-0 last:sm:pr-0">
-            <dt className="text-[11px] font-semibold uppercase tracking-wider text-theme-text-muted">
-              {item.label}
+            <dt className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-theme-text-muted">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${item.dotClass}`} aria-hidden="true" />
+              <span>{item.label}</span>
             </dt>
             <dd className="text-sm font-medium text-theme-text mt-1 leading-snug">{item.value}</dd>
           </div>
@@ -135,10 +136,10 @@ export const FeatureShowcases: React.FC = () => {
       <section className="py-16 lg:py-20">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <MotionSectionReveal className="lg:col-span-5 space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-teal-text">
               Map &amp; Navigate
             </p>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text leading-tight">
+            <h2 className="font-serif text-3xl sm:text-[2.15rem] font-medium tracking-[-0.025em] text-theme-text leading-[1.12]">
               Pin a commit, detect manifests, and map modules before reading line one.
             </h2>
             <p className="text-[15px] text-theme-text-secondary leading-relaxed">
@@ -150,19 +151,19 @@ export const FeatureShowcases: React.FC = () => {
               1,500 files for predictable browser speed.
             </p>
             <Link
-              href="/explore"
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-semibold text-theme-blue-text hover:underline"
+              href="/explore?owner=vercel&repo=swr"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-semibold text-theme-teal-text hover:underline"
             >
-              <span>Open Explorer</span>
+              <span>Open vercel/swr in Explorer</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </MotionSectionReveal>
 
           <MotionSectionReveal delay={0.05} className="lg:col-span-7">
             <div className="rounded-xl border border-theme-border bg-theme-surface overflow-hidden shadow-xs">
-              <div className="flex items-center justify-between px-4 py-2.5 bg-theme-surface-alt border-b border-theme-border text-xs">
+              <div className="flex items-center justify-between px-4 py-2.5 bg-theme-teal-surface/50 border-b border-theme-border text-xs">
                 <span className="inline-flex items-center gap-1.5 font-mono font-medium text-theme-text">
-                  <Folder className="w-3.5 h-3.5 text-theme-blue-text" />
+                  <Folder className="w-3.5 h-3.5 text-theme-teal-text" />
                   vercel/swr
                 </span>
                 <span className="text-theme-text-muted tabular-nums">Cap: 25 MB · 1,500 files</span>
@@ -178,7 +179,7 @@ export const FeatureShowcases: React.FC = () => {
                         onClick={() => setSelectedFile(file)}
                         className={`w-full text-left flex items-center gap-2 px-2.5 py-2 min-h-[44px] sm:min-h-0 rounded-md text-xs font-mono transition-colors cursor-pointer ${
                           active
-                            ? "bg-theme-blue-surface text-theme-blue-text font-semibold"
+                            ? "bg-theme-teal-surface text-theme-teal-text font-semibold"
                             : "text-theme-text-secondary hover:bg-theme-surface-alt"
                         }`}
                       >
@@ -272,7 +273,7 @@ export const FeatureShowcases: React.FC = () => {
             <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
               Search &amp; Cited Q&amp;A
             </p>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text leading-tight">
+            <h2 className="font-serif text-3xl sm:text-[2.15rem] font-medium tracking-[-0.025em] text-theme-text leading-[1.12]">
               Rank real AST symbols first. Verify cited file paths against the commit tree.
             </h2>
             <p className="text-[15px] text-theme-text-secondary leading-relaxed">
@@ -295,10 +296,10 @@ export const FeatureShowcases: React.FC = () => {
       <section className="py-16 lg:py-20">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <MotionSectionReveal className="lg:col-span-5 space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-warning-text">
               Stack Trace &amp; Verified Diffs
             </p>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-text leading-tight">
+            <h2 className="font-serif text-3xl sm:text-[2.15rem] font-medium tracking-[-0.025em] text-theme-text leading-[1.12]">
               Strip vendor noise and inspect unified diffs without touching your source files.
             </h2>
             <p className="text-[15px] text-theme-text-secondary leading-relaxed">
@@ -354,7 +355,7 @@ export const FeatureShowcases: React.FC = () => {
                     className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border ${
                       frame.vendor
                         ? "border-theme-border bg-theme-surface-alt/50 text-theme-text-muted"
-                        : "border-theme-blue/30 bg-theme-blue-surface/40 text-theme-text"
+                        : "border-theme-teal/30 bg-theme-teal-surface/55 text-theme-text"
                     }`}
                   >
                     <span className="truncate">at {frame.fn}</span>
@@ -362,7 +363,7 @@ export const FeatureShowcases: React.FC = () => {
                       className={
                         frame.vendor
                           ? "text-theme-text-muted text-[11px]"
-                          : "text-theme-blue-text text-[11px] font-semibold"
+                          : "text-theme-teal-text text-[11px] font-semibold"
                       }
                     >
                       {frame.loc}
@@ -385,10 +386,10 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
       <MotionSectionReveal className="lg:col-span-7 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-theme-blue-text">
+            <p className="text-xs font-semibold uppercase tracking-wider text-theme-teal-text">
               Smoke-Bench Fixtures
             </p>
-            <h2 className="text-2xl font-bold tracking-tight text-theme-text mt-1">
+            <h2 className="font-serif text-2xl sm:text-[1.95rem] font-medium tracking-[-0.02em] text-theme-text mt-1">
               Measured Sample Timings
             </h2>
           </div>
@@ -480,7 +481,7 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
             <p className="text-xs font-semibold uppercase tracking-wider text-theme-warning-text">
               Honest Scope
             </p>
-            <h2 className="text-lg font-bold tracking-tight text-theme-text mt-1">
+            <h2 className="font-serif text-2xl font-medium tracking-[-0.02em] text-theme-text mt-1">
               Where RepoPilot Is Not the Right Tool
             </h2>
           </div>

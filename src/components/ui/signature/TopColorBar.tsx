@@ -20,7 +20,7 @@ export const TopColorBar: React.FC<TopColorBarProps> = ({
       className={`w-full ${height} flex shrink-0 select-none overflow-hidden dark:hidden ${className}`}
     >
       <div className="w-1/4 h-full bg-theme-blue" />
-      <div className="w-1/4 h-full bg-theme-red" />
+      <div className="w-1/4 h-full bg-theme-teal" />
       <div className="w-1/4 h-full bg-theme-yellow" />
       <div className="w-1/4 h-full bg-theme-green" />
     </div>
