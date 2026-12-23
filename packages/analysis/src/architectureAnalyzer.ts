@@ -5,6 +5,7 @@ import type {
   ArchitectureGraphNode,
   ArchitectureGraphEdge
 } from "@repopilot/core";
+import { resolveImports } from "./importResolver";
 
 const WORKSPACE_MANIFEST_NAMES = new Set([
   "pnpm-workspace.yaml",
@@ -247,6 +248,27 @@ function parsePackageJson(
   }
 }
 
+const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|cs|rb|php|swift|scala|c|cc|cpp|h|hpp|vue|svelte)$/i;
+
+function isTestPath(path: string): boolean {
+  return (
+    /(^|\/)(tests?|__tests__|specs?|e2e|testdata|fixtures?)\//i.test(path) ||
+    /(_test\.(go|py)|\.(test|spec)\.[a-z0-9]+)$/i.test(path) ||
+    /(^|\/)(test_[^/]+|conftest)\.py$/i.test(path)
+  );
+}
+
+function isSupportPath(path: string): boolean {
+  return isTestPath(path) || /(^|\/)(examples?|demos?|benchmarks?|docs?|scripts)\//i.test(path);
+}
+
+/** Go libraries have no main file; the convention is <module>.go at the module root. */
+function goPackageFile(file: RepositoryFile, files: RepositoryFile[]): boolean {
+  const mod = files.find((f) => f.path === "go.mod")?.content?.match(/^module\s+(\S+)/m)?.[1];
+  const name = mod?.replace(/\/v\d+$/, "").split("/").pop();
+  return Boolean(name) && file.path === `${name}.go`;
+}
+
 export class ArchitectureAnalyzer {
   static analyze(
     files: RepositoryFile[],
@@ -412,9 +434,17 @@ export class ArchitectureAnalyzer {
 
     // Fallback: If no conventional entry point was detected, pick root source files
     if (entryPoints.length === 0) {
-      const rootSourceFiles = files.filter(
-        (f) => !f.path.includes("/") && f.language && !f.path.startsWith(".")
-      );
+      // Package entry (src/pkg/__init__.py, lib.rs, src/x/index.ts) beats an arbitrary root file
+      const packageEntry = files
+        .filter((f) => /(^|\/)(__init__\.py|index\.[jt]sx?|lib\.rs|main\.(go|rs|py))$/.test(f.path) && !isSupportPath(f.path))
+        .sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path))[0];
+      const repoNameEntry = files.find((f) => goPackageFile(f, files));
+      const declaredMain = (files.find((f) => f.path === "package.json")?.content ?? manifestContent)
+        ?.match(/"main"\s*:\s*"(?:\.\/)?([^"]+)"/)?.[1];
+      const manifestEntry = files.find((f) => f.path === declaredMain);
+      const rootSourceFiles = [manifestEntry, packageEntry, repoNameEntry].filter((f): f is RepositoryFile => Boolean(f)).concat(files.filter(
+        (f) => !f.path.includes("/") && CODE_FILE.test(f.path) && !isSupportPath(f.path)
+      ));
       if (rootSourceFiles.length > 0) {
         entryPoints.push(rootSourceFiles[0].path);
       } else {
@@ -521,7 +551,7 @@ export class ArchitectureAnalyzer {
       if (p.includes("/components/") || p.endsWith("button.tsx") || p.endsWith("card.tsx") || p.endsWith("modal.tsx")) {
         return "component";
       }
-      if (p.includes("test") || p.includes("spec") || p.endsWith(".test.ts") || p.endsWith(".spec.js")) {
+      if (isTestPath(p)) {
         return "test";
       }
       const baseName = p.split("/").pop() || p;
@@ -596,6 +626,12 @@ export class ArchitectureAnalyzer {
       });
     });
 
+    const importEdges = resolveImports(files);
+    const importedBy = new Map<string, number>();
+    for (const { source, target } of importEdges) {
+      if (!isSupportPath(source)) importedBy.set(target, (importedBy.get(target) ?? 0) + 1);
+    }
+
     const scoredFiles = files
       .filter((f) => !f.path.startsWith(".") && !f.path.includes("node_modules/"))
       .map((f) => {
@@ -605,8 +641,11 @@ export class ArchitectureAnalyzer {
         else if (type === "config") score = 80;
         else if (type === "route") score = 70;
         else if (type === "component") score = 60;
-        else if (type === "test") score = 50;
-        else score = 10;
+        else if (type === "test") score = 5;
+        else score = CODE_FILE.test(f.path) ? 50 : 2;
+        // Files the rest of the code depends on belong on the map; tests and examples come last
+        score += Math.min(40, (importedBy.get(f.path) ?? 0) * 8);
+        if (isSupportPath(f.path)) score = Math.min(score, 6);
         return { file: f, type, score };
       })
       .sort((a, b) => b.score - a.score)
@@ -667,54 +706,16 @@ export class ArchitectureAnalyzer {
       });
     });
 
-    // Build real dependency edges from import statements when content is present
+    // Real dependency edges from import statements, limited to files shown on the map
     const filePathToId = new Map<string, string>();
     nodes.forEach((n) => {
       if (n.path) filePathToId.set(n.path, n.id);
     });
-
-    for (const { file } of scoredFiles) {
-      if (!file.content) continue;
-      const sourceId = filePathToId.get(file.path);
-      if (!sourceId) continue;
-
-      // Extract JS/TS imports (bounded non-backtracking regex)
-      const jsImportRegex = /(?:import\s+(?:[^'"]*?\s+from\s+)?|require\s*\(\s*)['"]([./][^'"]+)['"]/g;
-      let match: RegExpExecArray | null;
-      while ((match = jsImportRegex.exec(file.content)) !== null) {
-        const importSpecifier = match[1];
-        const dir = file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
-        const candidateRelative = dir ? `${dir}/${importSpecifier}` : importSpecifier;
-
-        const parts = candidateRelative.split("/");
-        const resolvedParts: string[] = [];
-        for (const p of parts) {
-          if (p === "." || p === "") continue;
-          if (p === "..") resolvedParts.pop();
-          else resolvedParts.push(p);
-        }
-        const resolvedPath = resolvedParts.join("/");
-
-        for (const [targetPath, targetId] of filePathToId.entries()) {
-          if (
-            targetPath === resolvedPath ||
-            targetPath.startsWith(`${resolvedPath}.`) ||
-            targetPath === `${resolvedPath}/index.ts` ||
-            targetPath === `${resolvedPath}/index.js`
-          ) {
-            if (targetId !== sourceId) {
-              const exists = edges.some((e) => e.source === sourceId && e.target === targetId);
-              if (!exists) {
-                edges.push({
-                  source: sourceId,
-                  target: targetId,
-                  type: "dependency"
-                });
-              }
-            }
-            break;
-          }
-        }
+    for (const { source, target } of importEdges) {
+      const sourceId = filePathToId.get(source);
+      const targetId = filePathToId.get(target);
+      if (sourceId && targetId && !edges.some((e) => e.source === sourceId && e.target === targetId)) {
+        edges.push({ source: sourceId, target: targetId, type: "dependency" });
       }
     }
 

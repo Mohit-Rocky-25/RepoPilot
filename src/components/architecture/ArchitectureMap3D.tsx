@@ -275,8 +275,8 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo
       config: 3,
       route: 4,
       component: 5,
-      test: 6,
-      source: 7
+      test: 7,
+      source: 2
     };
     return [...filteredNodes]
       .sort((a, b) => (priority[a.type] ?? 9) - (priority[b.type] ?? 9))
