@@ -150,12 +150,12 @@ npm run test:e2e       # Playwright Desktop Chrome & iPhone 14
 
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
 
-Evaluates **7 full corpora** (**946** total files, **621** code files, **12,660** symbols — 6 live commit-pinned `codeload.github.com` tarballs + `Mohit-Rocky-25/RepoPilot` dogfood) with zero fabricated citations. Full report: [`docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md`](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md).
+Evaluates **7 full corpora** (**946** total files, **621** code files, **6,229** symbols — 6 live commit-pinned `codeload.github.com` tarballs + `Mohit-Rocky-25/RepoPilot` dogfood) with zero fabricated citations. Full report: [`docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md`](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md).
 
 | Check | Result | Scope |
 | :--- | :---: | :--- |
-| Retrieval on the tuning set | R@1 `78.9%` · R@5 `94.2%` · MRR `0.865` | 52 questions, 7 repositories. Ranking was tuned on these, so use the unseen figures above to judge quality |
-| Symbol in top 3 | `96.2%` | Questions with an expected symbol |
+| Retrieval on the tuning set | R@1 `78.9%` · R@5 `96.2%` · MRR `0.867` | 52 questions, 7 repositories. Ranking was tuned on these, so use the unseen figures above to judge quality |
+| Symbol in top 3 | `94.2%` | Questions with an expected symbol |
 | Citation validator | `20/20` | 8 valid, 4 weak, 8 invented or hostile claims |
 | Stack trace parsing | Frames `100%` · culprit first `8/8` | 10 traces in 6 languages |
 | Diff verifier | `17/17` | Clean, shifted, mismatched and invalid patches |

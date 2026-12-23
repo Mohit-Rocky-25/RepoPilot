@@ -406,12 +406,20 @@ function extractFromAst(
             return;
           }
         } else if (node.type === "lexical_declaration" || node.type === "variable_declaration") {
+          const isModuleLevel = /^(program|export_statement)$/.test(node.parent?.type ?? "");
           for (const decl of node.children) {
             if (decl.type === "variable_declarator") {
               const name = decl.childForFieldName("name")?.text;
               const val = decl.childForFieldName("value");
-              if (name && val) {
-                if (val.type === "arrow_function" || val.type === "function") {
+              // Destructuring patterns such as "{ a, b }" are not names
+              if (name && val && /^[\w$]+$/.test(name)) {
+                // const fn = () => {}, and wrapped forms such as useCallback(() => {})
+                const isWrappedFunction =
+                  val.type === "call_expression" &&
+                  /^(arrow_function|function|function_expression)$/.test(
+                    val.childForFieldName("arguments")?.namedChildren?.[0]?.type ?? ""
+                  );
+                if (/^(arrow_function|function|function_expression)$/.test(val.type) || isWrappedFunction) {
                   symbols.push({
                     id: `${filePath}:fn:${name}:${startLine}`,
                     name,
@@ -422,8 +430,7 @@ function extractFromAst(
                     signature: getSig(node.startPosition.row, node.endPosition.row),
                     confidence: "ast"
                   });
-                  walk(val, parentClass);
-                } else if (node.text.startsWith("export const") || node.text.startsWith("const")) {
+                } else if (isModuleLevel && node.text.startsWith("const")) {
                   symbols.push({
                     id: `${filePath}:const:${name}:${startLine}`,
                     name,

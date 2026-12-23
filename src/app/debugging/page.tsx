@@ -517,6 +517,13 @@ export default function DebuggingPage() {
     }
   }, [userIntent]);
 
+  // A preset filter with no matches would make a full board look empty
+  useEffect(() => {
+    if (issues.length > 0 && !issues.some((i) => i.difficulty === "beginner")) {
+      setFilter((current) => (current === "beginner" ? "all" : current));
+    }
+  }, [issues]);
+
   const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setCaseToast(msg);

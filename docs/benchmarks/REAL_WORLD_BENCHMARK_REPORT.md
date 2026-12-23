@@ -1,47 +1,46 @@
 # RepoPilot Real-World Full-Repository Benchmark Report
 
-> Generated automatically by `npm run benchmark` (`scripts/benchmark.ts`) on **2026-12-23T04:47:59.106Z**  
+> Generated automatically by `npm run benchmark` (`scripts/benchmark.ts`) on **2026-12-23T04:56:36.444Z**  
 > Environment: Node **v22.24.0** on **Linux 6.18.44-fc-v5705 (x64)**, 2 CPU cores, 7.8 GB RAM · Mode: **Live full-repo tarballs + local dogfood**
 
 ## 1. Executive Summary (Zero Fabricated Metrics)
 
 | Subsystem | Measured Result | Scope / Corpus |
 | :--- | :--- | :--- |
-| **Repositories Indexed** | **7** (7 full/dogfood, 0 offline mini) | **946** total files · **621** code files · **12660** symbols |
-| **Full-Corpus Retrieval** | R@1 **78.9%** · R@3 **92.3%** · R@5 **94.2%** · MRR **0.865** | **52** queries across real distractor files |
-| **Symbol Ranking Top-3** | **96.2%** | Queries with ground-truth `expectedSymbol` |
+| **Repositories Indexed** | **7** (7 full/dogfood, 0 offline mini) | **946** total files · **621** code files · **6229** symbols |
+| **Full-Corpus Retrieval** | R@1 **78.9%** · R@3 **92.3%** · R@5 **96.2%** · MRR **0.867** | **52** queries across real distractor files |
+| **Symbol Ranking Top-3** | **94.2%** | Queries with ground-truth `expectedSymbol` |
 | **Citation Validator (Adversarial)** | Precision **100%** · Recall **100%** · Hallucination Rejection **100%** · Weak-Support Detection **100%** | 20 claims (8 valid, 4 weak, 8 hallucinated/hostile) |
-| **Stack Trace & Hypothesis Engine** | Frames **100%** · Culprit R@1 **100%** (8/8) · Category **100%** (6/6) · p50 **0.18 ms** / p95 **2.033 ms** | 10 messy multi-language traces (Node, Py, Go, Rust, Java, C#) |
-| **Unified Diff Verifier (Adversarial)** | **17/17** (**100%**) · p50 **0.076 ms** / p95 **1.156 ms** | Clean, multi-hunk, fuzzy, CRLF, 200-line, mismatch, invalid |
+| **Stack Trace & Hypothesis Engine** | Frames **100%** · Culprit R@1 **100%** (8/8) · Category **100%** (6/6) · p50 **0.093 ms** / p95 **1.414 ms** | 10 messy multi-language traces (Node, Py, Go, Rust, Java, C#) |
+| **Unified Diff Verifier (Adversarial)** | **17/17** (**100%**) · p50 **0.055 ms** / p95 **0.742 ms** | Clean, multi-hunk, fuzzy, CRLF, 200-line, mismatch, invalid |
 
 ## 2. Per-Repository Full-Corpus Results
 
 | Repository | Language | SHA | Source | Files | Symbols | Index Speed | Arch Graph | Retrieval R@5 / MRR |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| `Mohit-Rocky-25/RepoPilot` | TypeScript/Python | `HEAD-lo` | Local dogfood | 151 (151 code) | 5932 (39.28/file) | 1611.78 ms (93.69/s) | 20.07 ms (96n/133e) | — |
-| `vercel/swr` | TypeScript | `8148ef0` | Full tarball | 346 (266 code) | 3203 (12.04/file) | 560.2 ms (474.83/s) | 4.36 ms (96n/95e) | 88.9% (MRR 0.762) |
-| `pallets/flask` | Python | `49943b5` | Full tarball | 236 (80 code) | 1622 (20.27/file) | 173.95 ms (459.9/s) | 2.65 ms (86n/85e) | 88.9% (MRR 0.775) |
-| `gin-gonic/gin` | Go | `fb80bbd` | Full tarball | 130 (99 code) | 1667 (16.84/file) | 336.62 ms (294.1/s) | 1.56 ms (89n/88e) | 88.9% (MRR 0.794) |
-| `developit/mitt` | TypeScript | `6b41670` | Full tarball | 13 (3 code) | 41 (13.67/file) | 10.02 ms (299.25/s) | 0.4 ms (10n/9e) | 100% (MRR 1) |
-| `pallets/itsdangerous` | Python | `672971d` | Full tarball | 50 (14 code) | 144 (10.29/file) | 24.31 ms (575.88/s) | 0.85 ms (41n/40e) | 100% (MRR 0.875) |
-| `uber-go/ratelimit` | Go | `9f5703f` | Full tarball | 20 (8 code) | 51 (6.38/file) | 11.59 ms (690.28/s) | 0.33 ms (18n/17e) | 100% (MRR 1) |
+| `Mohit-Rocky-25/RepoPilot` | TypeScript/Python | `HEAD-lo` | Local dogfood | 151 (151 code) | 1437 (9.52/file) | 742.13 ms (203.47/s) | 13.69 ms (96n/133e) | — |
+| `vercel/swr` | TypeScript | `8148ef0` | Full tarball | 346 (266 code) | 1280 (4.81/file) | 427.72 ms (621.9/s) | 4.31 ms (96n/95e) | 100% (MRR 0.772) |
+| `pallets/flask` | Python | `49943b5` | Full tarball | 236 (80 code) | 1622 (20.27/file) | 149.15 ms (536.39/s) | 2.53 ms (86n/85e) | 88.9% (MRR 0.775) |
+| `gin-gonic/gin` | Go | `fb80bbd` | Full tarball | 130 (99 code) | 1667 (16.84/file) | 349.49 ms (283.27/s) | 1.63 ms (89n/88e) | 88.9% (MRR 0.794) |
+| `developit/mitt` | TypeScript | `6b41670` | Full tarball | 13 (3 code) | 28 (9.33/file) | 6.13 ms (489.22/s) | 0.3 ms (10n/9e) | 100% (MRR 1) |
+| `pallets/itsdangerous` | Python | `672971d` | Full tarball | 50 (14 code) | 144 (10.29/file) | 14.28 ms (980.4/s) | 0.57 ms (41n/40e) | 100% (MRR 0.875) |
+| `uber-go/ratelimit` | Go | `9f5703f` | Full tarball | 20 (8 code) | 51 (6.38/file) | 7.88 ms (1015.84/s) | 0.26 ms (18n/17e) | 100% (MRR 1) |
 
 ### Ingestion & Parser Diagnostics
 
 | Repository | Download | Tar Extract | Archive / Extracted | Zero-Symbol Code | WASM / Heuristic | Query p50 / p95 / Max | Heap Δ |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `Mohit-Rocky-25/RepoPilot` | 0 ms | 15.55 ms | 0 KB / 1647.2 KB | 10/151 | 151 / 0 | — | +21.91 MB |
-| `vercel/swr` | 287.8 ms | 9.51 ms | 244.8 KB / 1052.5 KB | 17/266 | 266 / 0 | 11.818 / 140.122 / 140.122 ms | +10.55 MB |
-| `pallets/flask` | 163.29 ms | 8.84 ms | 722.9 KB / 1745.6 KB | 14/80 | 80 / 0 | 5.233 / 207.1 / 207.1 ms | +10.52 MB |
-| `gin-gonic/gin` | 183.14 ms | 3.73 ms | 193.1 KB / 872 KB | 0/99 | 0 / 99 | 6.394 / 151.972 / 151.972 ms | +25.5 MB |
-| `developit/mitt` | 63.23 ms | 0.53 ms | 7.9 KB / 22.7 KB | 0/3 | 3 / 0 | 0.245 / 4.588 / 4.588 ms | +2.08 MB |
-| `pallets/itsdangerous` | 64.18 ms | 2.1 ms | 84.7 KB / 275.9 KB | 2/14 | 14 / 0 | 0.739 / 19.05 / 19.05 ms | +5.86 MB |
-| `uber-go/ratelimit` | 63.71 ms | 0.44 ms | 12.9 KB / 42.3 KB | 1/8 | 0 / 8 | 0.304 / 7.902 / 7.902 ms | +3.16 MB |
+| `Mohit-Rocky-25/RepoPilot` | 0 ms | 5.82 ms | 0 KB / 1647.7 KB | 11/151 | 151 / 0 | — | +9.95 MB |
+| `vercel/swr` | 660.63 ms | 9.81 ms | 244.8 KB / 1052.5 KB | 22/266 | 266 / 0 | 3.713 / 137.005 / 137.005 ms | +0.32 MB |
+| `pallets/flask` | 139.58 ms | 9.9 ms | 722.9 KB / 1745.6 KB | 14/80 | 80 / 0 | 4.146 / 144.075 / 144.075 ms | +1.11 MB |
+| `gin-gonic/gin` | 172.76 ms | 4.79 ms | 193.1 KB / 872 KB | 0/99 | 0 / 99 | 4.324 / 111.877 / 111.877 ms | +25.95 MB |
+| `developit/mitt` | 70.03 ms | 0.31 ms | 7.9 KB / 22.7 KB | 0/3 | 3 / 0 | 0.144 / 5.417 / 5.417 ms | +2.03 MB |
+| `pallets/itsdangerous` | 63.33 ms | 1.29 ms | 84.7 KB / 275.9 KB | 2/14 | 14 / 0 | 0.506 / 12.117 / 12.117 ms | +5.86 MB |
+| `uber-go/ratelimit` | 55.04 ms | 0.38 ms | 12.9 KB / 42.3 KB | 1/8 | 0 / 8 | 0.213 / 4.921 / 4.921 ms | +3.16 MB |
 
 ## 3. Failures & Adversarial Edge Cases Caught
 
 ### Retrieval Misses (Recall@5)
-- **`[swr-9]`** (`vercel/swr`): Where is the internal cache serializer helper defined? — expected `_internal/utils/cache.ts`, `core/types.ts`, got top-5 `src/_internal/utils/helper.ts`, `src/_internal/utils/mutate.ts`, `src/subscription/index.ts`, `src/_internal/index.ts`, `src/infinite/index.ts`
 - **`[flask-2]`** (`pallets/flask`): Where is Blueprint modular routing implemented? — expected `src/flask/blueprints.py`, `flask/blueprints.py`, got top-5 `src/flask/debughelpers.py`, `src/flask/wrappers.py`, `src/flask/sansio/app.py`, `docs/blueprints.rst`, `src/flask/app.py`
 - **`[gin-8]`** (`gin-gonic/gin`): Where is DefaultEngine recovery setup helper defined? — expected `gin.go`, got top-5 `recovery.go`, `benchmarks_test.go`, `recovery_test.go`, `CHANGELOG.md`, `docs/doc.md`
 
@@ -56,8 +55,8 @@ _None — 16/16 diff verification cases passed._
 
 ## 4. Key Engineering Observations
 
-1. Full-corpus retrieval missed **3/52** queries at Recall@5 (MRR **0.865**), revealing distractor interference that the old 3–8 file cherry-picked fixtures completely hid.
-2. Slowest indexing corpus was **`Mohit-Rocky-25/RepoPilot`** (151 code files, 5932 symbols) in **1611.78 ms** (93.69 files/s, heap Δ +21.91 MB).
+1. Full-corpus retrieval missed **2/52** queries at Recall@5 (MRR **0.867**), revealing distractor interference that the old 3–8 file cherry-picked fixtures completely hid.
+2. Slowest indexing corpus was **`Mohit-Rocky-25/RepoPilot`** (151 code files, 1437 symbols) in **742.13 ms** (203.47 files/s, heap Δ +9.95 MB).
 3. Highest zero-symbol code-file ratio occurred in **`pallets/flask`** (14/80 = **17.5%** — typically barrel re-exports, test configs, type-only files, or lexical gaps).
 
 ## 5. Honest Limitations & What This Benchmark Does NOT Measure

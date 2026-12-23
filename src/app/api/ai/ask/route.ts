@@ -455,7 +455,7 @@ export async function POST(req: NextRequest) {
 
     // Quality check for models under 7B
     const isUnder7B = /(1\.5b|0\.5b|1b|3b)/i.test(model);
-    const qualityWarning = isUnder7B
+    const qualityWarning = isUnder7B && providerType !== "offline"
       ? "Selected model has under 7B parameters. For grounded multi-file reasoning, a 7B+ model (e.g., qwen2.5-coder:7b) is recommended."
       : undefined;
 
