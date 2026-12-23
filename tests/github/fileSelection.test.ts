@@ -26,4 +26,10 @@ describe("selectWithinCap", () => {
   it("ranks source above manifests, tests and generated files", () => {
     expect(["src/a.ts", "package.json", "src/a.test.ts", "pnpm-lock.yaml"].map((p) => filePriority(p))).toEqual([0, 1, 2, 3]);
   });
+
+  it("treats vendored libraries as low value and a top-level testing folder as tests", () => {
+    expect(["app/_vendor/six.py", "web/static/jquery-3.5.1.js", "testing/python/approx.py"].map((p) => filePriority(p))).toEqual([3, 3, 2]);
+    expect(filePriority("numpy/testing/utils.py")).toBe(0);
+    expect(filePriority("packages/core/src/jquery.ts")).toBe(0);
+  });
 });

@@ -45,18 +45,41 @@ export class Bm25Index {
     this.avgLength = Math.max(1, total / Math.max(1, this.termFreqs.size));
   }
 
-  score(query: string, weightForPath: (path: string) => number = () => 1): { filePath: string; score: number }[] {
-    const terms = Array.from(new Set(tokenizeCode(query))).filter((t) => !QUERY_STOP_WORDS.has(t));
-    const n = this.termFreqs.size;
+  private idf(term: string): number {
+    const df = this.docFreqs.get(term) ?? 0;
+    return Math.log(1 + (this.termFreqs.size - df + 0.5) / (df + 0.5));
+  }
+
+  /** How much of a query's information one document covers; words found nowhere count as missing. */
+  overlap(query: Map<string, number>, filePath: string): { matched: number; total: number; rarest: number } {
+    const freqs = this.termFreqs.get(filePath);
+    let matched = 0;
+    let total = 0;
+    for (const [term, weight] of query) {
+      if (QUERY_STOP_WORDS.has(term)) continue;
+      const value = weight * this.idf(term);
+      total += value;
+      if (freqs?.has(term)) matched += value;
+    }
+    return { matched, total, rarest: this.idf("\0") };
+  }
+
+  /** A plain string weighs every distinct term equally; pass a map to weigh terms yourself. */
+  score(
+    query: string | Map<string, number>,
+    weightForPath: (path: string) => number = () => 1
+  ): { filePath: string; score: number }[] {
+    const terms = Array.from(
+      typeof query === "string" ? new Map(tokenizeCode(query).map((t) => [t, 1])) : query
+    ).filter(([t]) => !QUERY_STOP_WORDS.has(t));
     const results: { filePath: string; score: number }[] = [];
     for (const [filePath, freqs] of this.termFreqs) {
       const norm = 1 - B + (B * (this.lengths.get(filePath) ?? 0)) / this.avgLength;
       let score = 0;
-      for (const term of terms) {
+      for (const [term, weight] of terms) {
         const tf = freqs.get(term);
         if (!tf) continue;
-        const df = this.docFreqs.get(term) ?? 0;
-        score += Math.log(1 + (n - df + 0.5) / (df + 0.5)) * ((tf * (K1 + 1)) / (tf + K1 * norm));
+        score += weight * this.idf(term) * ((tf * (K1 + 1)) / (tf + K1 * norm));
       }
       if (score > 0) results.push({ filePath, score: score * weightForPath(filePath) });
     }
