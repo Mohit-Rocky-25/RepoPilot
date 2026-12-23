@@ -236,6 +236,13 @@ export function readJavaScript(path: string, root: Node): FileModel {
     }
   }
 
+  /** Nothing names this exported value, so it gets a name that no code can use. */
+  function unnamed(name: string, value: Node) {
+    b.bind({ ...b.binding(value, "variable", { init: expr(value) }), name }, 0);
+    if (value.type === "object") objectLiteral(name, value);
+    if (name === "module.exports") model.commonJs = { t: "id", name };
+  }
+
   function exported(node: Node) {
     const source = node.childForFieldName("source");
     const spec = source ? stripQuotes(source.text) : undefined;
@@ -291,11 +298,8 @@ export function readJavaScript(path: string, root: Node): FileModel {
       } else walk(value);
       if (local) model.exports.set("default", { local });
       else {
-        // Nothing names this value, so it gets a name no code can use
-        const name = "export default";
-        b.bind({ ...b.binding(value, "variable", { init: expr(value) }), name });
-        if (value.type === "object") objectLiteral(name, value);
-        model.exports.set("default", { local: name });
+        unnamed("export default", value);
+        model.exports.set("default", { local: "export default" });
       }
       return;
     }
@@ -360,8 +364,10 @@ export function readJavaScript(path: string, root: Node): FileModel {
           functionBody(value, true);
         }
         return;
+      } else if (FUNCTIONS.has(value.type) || value.type === "class") {
+        unnamed("module.exports", value);
       } else if (value.type === "object") {
-        objectLiteral("module.exports", value);
+        unnamed("module.exports", value);
         for (const child of value.namedChildren) {
           if (child.type === "shorthand_property_identifier") model.exports.set(child.text, { local: child.text });
           else if (child.type === "pair" && child.childForFieldName("value")?.type === "identifier") {

@@ -152,6 +152,17 @@ describe("TypeScript and JavaScript", () => {
     expect(await look(f, "t.ts", "R", 2)).toMatchObject({ scope: "local", certain: true });
   });
 
+  it("goes to the exported value of a CommonJS file that gives it no name", async () => {
+    const f = {
+      "is.js": "'use strict'\n\nmodule.exports = (v) => !!v;\n",
+      "res.js": "'use strict'\n\nmodule.exports = {\n  send() {},\n};\n",
+      "a.js": "const is = require('./is');\nconst res = require('./res');\nis(1);\nres.send();\nObject.create(res);\n"
+    };
+    expect(at((await look(f, "a.js", "is", 3))!.definitions)).toEqual(["is.js:3"]);
+    expect(at((await look(f, "a.js", "send"))!.definitions)).toEqual(["res.js:4"]);
+    expect(at((await look(f, "a.js", "res", 4))!.definitions)).toEqual(["res.js:3"]);
+  });
+
   it("returns nothing for keywords, strings and comments", async () => {
     const f = { "a.ts": 'const a = "hello world"; // hello\nreturn a;\n' };
     expect(await look(f, "a.ts", "hello", 1)).toBeNull();
