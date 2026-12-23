@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
-import { clientFetch } from "@/lib/api";
+import { clientFetch, usesCloudAi } from "@/lib/api";
 import type { RepositoryFile, RepositoryReference } from "@repopilot/core";
 import {
   extractTracebackFromMarkdown,
@@ -950,15 +950,29 @@ export default function DebuggingPage() {
           pyFrames
         });
 
-        const res = await clientFetch("/api/debugging/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-
-        const data = (await res.json()) as DebugAnalysisPayload & { error?: string };
-        if (reqId !== analyzeReqIdRef.current) return;
-        if (!res.ok) throw new Error(data.error || "Analysis failed.");
+        let data: DebugAnalysisPayload & { error?: string };
+        if (targetRepo.isLocal && !usesCloudAi()) {
+          // A local folder stays on this computer
+          const { analyzeTraceInMemory } = await import("@/lib/debugAnalyzeLocal");
+          data = analyzeTraceInMemory({
+            repoKey: targetRepo.fullName,
+            commitSha: "LOCAL",
+            title: params.title,
+            description: params.description,
+            stackTrace: params.stackTrace,
+            files: repoFilesForTarget
+          }) as unknown as DebugAnalysisPayload;
+          if (reqId !== analyzeReqIdRef.current) return;
+        } else {
+          const res = await clientFetch("/api/debugging/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          data = await res.json();
+          if (reqId !== analyzeReqIdRef.current) return;
+          if (!res.ok) throw new Error(data.error || "Analysis failed.");
+        }
 
         // Merge any Python engine snippets that the server did not populate
         if (pyFrames && pyFrames.length > 0) {

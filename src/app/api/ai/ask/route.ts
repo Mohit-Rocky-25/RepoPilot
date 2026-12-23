@@ -9,10 +9,9 @@ import {
   type ConversationTurn,
   type ContextChunk
 } from "@repopilot/ai";
-import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import { extractSymbolsHeuristic } from "@repopilot/indexer";
 import { SearchEngine } from "@repopilot/search";
-import { generateMermaidDiagram } from "@/lib/mermaidGenerator";
+import { diagramAnswer, isDiagramQuestion, NO_EVIDENCE } from "@/lib/offlineAnswer";
 import {
   retrieveGroundedCodeContext,
   extractBestCodeWindow,
@@ -573,8 +572,7 @@ export async function POST(req: NextRequest) {
     if (!retrievalResult.hasEvidence) {
       return NextResponse.json({
         success: true,
-        answer:
-          "Based on the indexed repository files, no relevant evidence was found for your query. RepoPilot does not guess or answer ungrounded questions from model memory.",
+        answer: NO_EVIDENCE,
         citations: [],
         validatedCitations: [],
         refused: true,
@@ -689,33 +687,8 @@ export async function POST(req: NextRequest) {
 
     // 9. Deterministic / Diagram / Offline / Fallback path
     if (!status.available) {
-      const isDiagramRequest =
-        resolvedLearningMode === "diagram" ||
-        /\b(mermaid|flowchart|sequence diagram|class diagram|er diagram|3d map)\b/i.test(question) ||
-        /\b(draw|generate|create|show|render|build|give me)\b[^?]{0,30}\b(diagram|graph|chart|architecture map|flowchart)\b/i.test(
-          question
-        );
-
-      if (isDiagramRequest) {
-        const summary = ArchitectureAnalyzer.analyze(tree);
-        const graph = ArchitectureAnalyzer.generateGraph(tree, repo || "workspace");
-        const mermaidCode = generateMermaidDiagram(summary, graph, "system", repoFullName);
-
-        const answer = `### GitHub-Compatible Mermaid Architecture Diagram
-
-Here is the deterministic architecture diagram generated for **${repoFullName}**:
-
-\`\`\`mermaid
-${mermaidCode}
-\`\`\`
-
-#### System Architecture Overview
-- **Primary Language:** ${summary.primaryLanguage}
-- **Detected Frameworks:** ${summary.detectedFrameworks.join(", ") || "Standard Library"}
-- **Identified Entry Points (${summary.entryPoints.length}):** ${summary.entryPoints.slice(0, 4).join(", ") || "None"}
-- **Key Modules:** ${summary.keyModules.slice(0, 6).map((m) => `${m.directory}/ (${m.fileCount} files)`).join(", ")}
-
-> **Tip:** Paste the \`\`\`mermaid block into your \`README.md\` or open all 8 interactive diagram types in [Architecture & 3D Map](/architecture).`;
+      if (isDiagramQuestion(question, resolvedLearningMode)) {
+        const answer = diagramAnswer(tree, repoFullName);
 
         return NextResponse.json({
           success: true,

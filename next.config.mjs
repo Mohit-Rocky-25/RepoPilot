@@ -83,8 +83,9 @@ const nextConfig = {
       }
     ];
   },
-  webpack: (config) => {
+  webpack: (config, { isServer }) => {
     config.resolve.fallback = { fs: false, path: false };
+    if (!isServer) config.resolve.alias.typescript = false;
     return config;
   }
 };

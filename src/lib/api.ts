@@ -61,3 +61,14 @@ export async function clientFetch(input: RequestInfo | URL, init?: RequestInit):
     headers
   });
 }
+
+/** Whether the person has chosen a model that runs on somebody else's computer. */
+export function usesCloudAi(): boolean {
+  try {
+    const provider = sessionStorage.getItem("REPOPILOT_AI_PROVIDER");
+    if (provider) return provider === "hosted" || provider === "openai-compatible";
+    return Boolean(sessionStorage.getItem("REPOPILOT_BYO_AI_KEY"));
+  } catch {
+    return false;
+  }
+}

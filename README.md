@@ -5,6 +5,7 @@
 [![CI](https://github.com/Mohit-Rocky-25/RepoPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Mohit-Rocky-25/RepoPilot/actions/workflows/ci.yml)
 [![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-0270B8.svg)](tsconfig.json)
 [![Python Engine Coverage](https://img.shields.io/badge/Python%20Coverage-92.2%25-0F766E.svg)](python-engine/)
+[![Open in RepoPilot](https://repo-pilot-git.vercel.app/badge.svg)](https://repo-pilot-git.vercel.app/Mohit-Rocky-25/RepoPilot)
 [![License: MIT](https://img.shields.io/badge/License-MIT-16A34A.svg)](LICENSE)
 
 [Live Website (`repo-pilot-git.vercel.app`)](https://repo-pilot-git.vercel.app) · [Real-World Benchmarks](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md) · [Design System](DESIGN.md) · [Security Policy](SECURITY.md) · [Deployment](DEPLOYMENT.md) · [Contributing](CONTRIBUTING.md)

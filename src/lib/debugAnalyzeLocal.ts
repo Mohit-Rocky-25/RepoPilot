@@ -1,10 +1,7 @@
 import type { RepositoryFile } from "@repopilot/core";
 import { HypothesisEngine, StackTraceParser } from "@repopilot/debugging";
 
-/**
- * Server / test helper executing deterministic stack-trace analysis and optional
- * in-memory TypeScript type checking without pulling `typescript` into browser bundles.
- */
+/** The stack trace analysis of `/api/debugging/analyze`, for a folder that must not leave the browser. */
 export function analyzeTraceInMemory(params: {
   repoKey: string;
   commitSha: string;
@@ -34,8 +31,15 @@ export function analyzeTraceInMemory(params: {
     repoFilePaths
   );
 
+  const frameSnippets: Record<string, string> = {};
+  for (const { filePath } of parsedTrace.frames) {
+    const content = fileSnippets.get(filePath);
+    if (content !== undefined) frameSnippets[filePath] = content;
+  }
   return {
     parsedTrace,
-    ...analysis
+    ...analysis,
+    frameSnippets,
+    aiStatus: "skipped" as const
   };
 }

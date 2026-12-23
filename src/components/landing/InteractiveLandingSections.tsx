@@ -111,7 +111,7 @@ export const FeatureShowcases: React.FC = () => {
                   <Folder className="w-3.5 h-3.5 text-theme-teal-text" />
                   vercel/swr
                 </span>
-                <span className="text-theme-text-muted tabular-nums">Cap: 25 MB · 1,500 files</span>
+                <span className="text-theme-text-muted tabular-nums">Cap: 60 MB · 1,500 files</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x divide-theme-border">
                 <div className="sm:col-span-6 p-2 space-y-1">
@@ -458,7 +458,7 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
                 Multi-repo &amp; enterprise search (vs Sourcegraph Cody)
               </dt>
               <dd className="text-theme-text-secondary mt-0.5">
-                Single-repository scope capped at 25 MB / 1,500 files per browser session. No
+                Single-repository scope capped at 60 MB / 1,500 files per browser session. No
                 cross-repo fleet indexing.
               </dd>
             </div>

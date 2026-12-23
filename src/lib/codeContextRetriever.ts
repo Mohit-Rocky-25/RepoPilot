@@ -1,4 +1,4 @@
-import { GitHubClient } from "@repopilot/github";
+import type { GitHubClient } from "@repopilot/github";
 import { SearchEngine, splitIdentifier } from "@repopilot/search";
 import { extractSymbolsHeuristic } from "@repopilot/indexer";
 import { getRepoSymbols } from "@/lib/repoSymbolIndex";
@@ -469,8 +469,17 @@ export async function retrieveGroundedCodeContext(
   };
 }
 
+/** The same retrieval for files that are already in memory. Runs in the browser as well as on the server. */
+export function retrieveFromContents(
+  options: Omit<RetrieveGroundedContextOptions, "ghClient" | "sha"> & { sha: string },
+  contents: Map<string, string>
+): Promise<RetrieveGroundedContextResult> {
+  const analysis = CodebaseKnowledgeBase.analyzeQuery(options.question, options.tree, options.manifestContent);
+  return retrieveFromFullContents(options, contents, extractQueryTerms(options.question), analysis);
+}
+
 async function retrieveFromFullContents(
-  options: RetrieveGroundedContextOptions & { sha: string },
+  options: Omit<RetrieveGroundedContextOptions, "ghClient" | "sha"> & { sha: string },
   contents: Map<string, string>,
   queryTerms: string[],
   analysis: KnowledgeAnalysis
