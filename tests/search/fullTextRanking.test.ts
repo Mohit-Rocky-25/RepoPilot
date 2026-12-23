@@ -20,6 +20,24 @@ describe("full-text ranking", () => {
   });
 });
 
+describe("symbol search ties", () => {
+  it("puts the class with the exact spelling before lowercase methods and tests", () => {
+    const sym = (name: string, filePath: string, kind: string, signature: string) =>
+      ({ name, filePath, kind, signature, startLine: 1, endLine: 2 }) as IndexedSymbol;
+    const symbols = [
+      sym("queryset", "admin/filters.py", "method", "def queryset(self, request)"),
+      sym("QuerySet", "tests/test_query.py", "class", "class QuerySet"),
+      sym("QuerySet", "db/query.py", "class", "class QuerySet(AltersData)")
+    ];
+    const engine = new SearchEngine({ files: symbols.map((s) => file(s.filePath)), symbols });
+    expect(engine.search({ query: "QuerySet", type: "symbol" }).map((r) => r.filePath)).toEqual([
+      "db/query.py",
+      "tests/test_query.py",
+      "admin/filters.py"
+    ]);
+  });
+});
+
 describe("assessRetrievalConfidence", () => {
   const symbol = (name: string) => ({ name, filePath: "a.py", startLine: 1, endLine: 2, kind: "class" }) as IndexedSymbol;
   it("is low when the named definition was not found", () => {

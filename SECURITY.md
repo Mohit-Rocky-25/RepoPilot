@@ -59,7 +59,7 @@ RepoPilot processes untrusted codebases from the public internet. Its security a
 
 6. **Gzipped Tarball Extraction Security**:
    - Repositories are streamed from `codeload.github.com` via a single gzipped tarball.
-   - Protection against zip-bombs: 25MB archive cap, 100KB per-file cap, and 1,500 file extraction limit.
+   - Protection against zip-bombs: 25MB archive cap, 512KB per-file cap, and 1,500 file extraction limit.
 
 7. **DOM-Based SVG XSS Defense**:
    - Architecture diagrams generated via Mermaid are sanitized using DOMParser before insertion into the DOM.

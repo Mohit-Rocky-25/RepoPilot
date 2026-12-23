@@ -17,6 +17,9 @@ import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 const MAX_CLIENT_FILES = 1500;
 const MAX_HYDRATED_BYTES = 8 * 1024 * 1024;
 
+// A cold instance downloads and parses the whole archive first
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   try {
     // 1. IP Rate Limiting (60 req/min)
@@ -107,24 +110,20 @@ export async function POST(req: NextRequest) {
 
       // Hydrate from principal+revision-scoped tarball cache at zero extra API calls
       const cachedRepo = globalRepoCache.get(client.buildRepoCacheKey(owner, repo, targetSha));
-      if (cachedRepo) {
-        archiveContents = cachedRepo.contents;
-        for (const [p, text] of cachedRepo.contents.entries()) {
-          addContent(p, text);
-        }
-      }
+      if (cachedRepo) archiveContents = cachedRepo.contents;
     }
 
-    const symbols = await getRepoSymbols(searchFiles, archiveContents ?? fileContents);
+    const searchable = archiveContents ?? fileContents;
+    const symbols = await getRepoSymbols(searchFiles, searchable);
 
     const engine = new SearchEngine({
       files: searchFiles,
       symbols,
-      fileContents: fileContents.size > 0 ? fileContents : undefined
+      fileContents: searchable.size > 0 ? searchable : undefined
     });
 
     const results = engine.search(validatedQuery);
-    const hasContents = fileContents.size > 0;
+    const hasContents = searchable.size > 0;
     const mode: "full" | "path-only" =
       validatedQuery.type === "path" || !hasContents ? "path-only" : "full";
 
@@ -132,7 +131,7 @@ export async function POST(req: NextRequest) {
       success: true,
       query: validatedQuery.query,
       mode,
-      hydratedFiles: fileContents.size,
+      hydratedFiles: searchable.size,
       ...(mode === "path-only" && (validatedQuery.type === "text" || validatedQuery.type === "all")
         ? {
             notice:

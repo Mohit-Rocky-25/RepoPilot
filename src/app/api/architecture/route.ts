@@ -36,6 +36,9 @@ const PRIMARY_MANIFEST_PRIORITY = [
   "build.gradle.kts"
 ];
 
+// A cold instance downloads and parses the whole archive first
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   try {
     // 1. IP Rate Limiting (60 req/min)

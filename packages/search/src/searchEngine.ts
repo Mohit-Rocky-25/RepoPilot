@@ -48,6 +48,7 @@ const STOP_WORDS = new Set([
 
 const TEST_PATH =
   /(^|\/)(tests?|__tests__|__mocks__|fixtures?)\/|(_test\.go|\.test\.[a-z0-9]+|\.spec\.[a-z0-9]+)$|(^|\/)test_[^/]+\.py$/i;
+const GENERATED_PATH = /\.(min\.(js|css)|lock|map|po|pot|snap)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|go\.sum)$/i;
 const EXAMPLE_PATH = /(^|\/)(examples?|demos?|benchmarks?)\//i;
 
 export class SearchEngine {
@@ -253,8 +254,13 @@ export class SearchEngine {
       }
     }
 
-    // Sort by descending score
-    results.sort((a, b) => b.score - a.score);
+    // Ties: the exact spelling first, then definitions of types, then source before tests
+    const exactName = new RegExp(`(^|[^A-Za-z0-9_])${rawTrimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^A-Za-z0-9_])`);
+    const tieBreak = (r: SearchResult) =>
+      (exactName.test(r.previewText) ? 0 : 4) +
+      (r.symbolKind === "class" || r.symbolKind === "interface" ? 0 : 2) +
+      (TEST_PATH.test(r.filePath) || EXAMPLE_PATH.test(r.filePath) ? 1 : 0);
+    results.sort((a, b) => b.score - a.score || tieBreak(a) - tieBreak(b));
 
     return results.slice(0, limit);
   }
@@ -422,7 +428,9 @@ export class SearchEngine {
     scoredFiles.sort((a, b) => b.score - a.score);
 
     if (this.hasFullText()) {
-      this.bm25 ??= new Bm25Index(this.corpus.fileContents!.entries());
+      this.bm25 ??= new Bm25Index(
+        Array.from(this.corpus.fileContents!).filter(([path]) => !GENERATED_PATH.test(path))
+      );
       const fullText = this.bm25.score(query, (path) =>
         wantsNonProd ? 1 : TEST_PATH.test(path) ? 0.25 : EXAMPLE_PATH.test(path) ? 0.45 : 1
       );

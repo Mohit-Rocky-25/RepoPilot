@@ -747,7 +747,7 @@ function ExploreContent() {
           <span className="text-theme-text-muted">
             ({skippedReport ? skippedReport.ignoredDirectory : 0} ignored dirs,{" "}
             {skippedReport ? skippedReport.binary : 0} binary,{" "}
-            {skippedReport ? skippedReport.tooLarge : 0} &gt;100KB / oversized,{" "}
+            {skippedReport ? skippedReport.tooLarge : 0} over 512 KB,{" "}
             {skippedReport ? skippedReport.overFileCap : 0} over 1,500 cap)
           </span>
 
