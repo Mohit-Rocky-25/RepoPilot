@@ -165,6 +165,15 @@ describe("TypeScript and JavaScript", () => {
     expect(at((await look(f, "a.js", "res", 4))!.definitions)).toEqual(["res.js:3"]);
   });
 
+  it("lists every overload as a definition, whichever one is asked about", async () => {
+    const f = { "t.ts": "export function f(a: string): void;\nexport function f(a: number): void;\nexport function f(a: any) {}\nf(1);\n" };
+    for (const nth of [2, 4]) {
+      const found = await look(f, "t.ts", "f", nth);
+      expect(at(found!.definitions)).toEqual(["t.ts:1", "t.ts:2", "t.ts:3"]);
+      expect(at(found!.uses)).toEqual(["t.ts:4"]);
+    }
+  });
+
   it("returns nothing for keywords, strings and comments", async () => {
     const f = { "a.ts": 'const a = "hello world"; // hello\nreturn a;\n' };
     expect(await look(f, "a.ts", "hello", 1)).toBeNull();
@@ -248,6 +257,17 @@ describe("Python", () => {
       "a.py": "import pkg\nprint(pkg.__version__)\n"
     };
     expect(at((await look(f, "a.py", "__version__"))!.definitions)).toEqual(["pkg/__init__.py:4"]);
+  });
+
+  it("says when a list was cut short", async () => {
+    const f = {
+      "a.py": `class A:\n    def go(self): ...\n\ndef run(xs):\n    for x in xs:\n${"        x.go()\n".repeat(310)}`,
+      "b.py": Array.from({ length: 45 }, (_, i) => `class B${i}:\n    def stop(self): ...\n`).join("") + "def run(x):\n    x.stop()\n"
+    };
+    const uses = await look(f, "a.py", "go", 2);
+    expect(uses).toMatchObject({ certain: false, partial: true });
+    expect(uses!.possibleUses).toHaveLength(300);
+    expect(await look(f, "b.py", "stop", 46)).toMatchObject({ certain: false, partial: true });
   });
 
   it("does not claim to know what a package's function returned", async () => {

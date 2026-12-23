@@ -41,9 +41,9 @@ export function readJavaScript(path: string, root: Node): FileModel {
       case "identifier":
         return { t: "id", name: node.text };
       case "nested_type_identifier": {
-        const module = node.childForFieldName("module");
+        const outer = node.childForFieldName("module");
         const name = node.childForFieldName("name");
-        return module && name ? { t: "member", object: typeExpr(module), name: name.text } : undefined;
+        return outer && name ? { t: "member", object: typeExpr(outer), name: name.text } : undefined;
       }
       case "generic_type": {
         const name = node.childForFieldName("name");
@@ -601,10 +601,10 @@ export function readJavaScript(path: string, root: Node): FileModel {
         return;
       }
       case "nested_type_identifier": {
-        const module = node.childForFieldName("module");
+        const outer = node.childForFieldName("module");
         const name = node.childForFieldName("name");
-        if (module) walk(module);
-        if (name) b.see(name, "member", { object: typeExpr(module) });
+        if (outer) walk(outer);
+        if (name) b.see(name, "member", { object: typeExpr(outer) });
         return;
       }
       case "pair_pattern": {

@@ -67,8 +67,9 @@ export async function lookupSymbol(request: LookupRequest): Promise<SymbolLookup
 
   const resolver = resolverFor(contents);
   const model = await resolver.load(filePath);
+  if (!model) return lookupByName(request);
   const origin = model?.occurrences.find((o) => o.line === line && o.column <= column && column < o.column + o.name.length);
-  if (!model || !origin) return null;
+  if (!origin) return null;
   if (origin.role === "key" && family === "python") return null;
 
   const { name } = origin;
@@ -125,6 +126,7 @@ export async function lookupSymbol(request: LookupRequest): Promise<SymbolLookup
   }
   if (candidates.length === 0) return { ...result, scope: "external", certain: false };
   result.certain = false;
+  result.partial ||= candidates.length > MAX_CANDIDATES || unresolved.length > MAX_PLACES;
   result.definitions = define(candidates.slice(0, MAX_CANDIDATES));
   for (const { filePath: path, o } of unresolved.slice(0, MAX_PLACES)) {
     if ((await resolver.resolve(path, o)).state === "unknown") result.possibleUses.push(place(contents, path, o.line, o.column));
@@ -191,8 +193,9 @@ async function collectUses(
       }
       const r: Resolution = await resolver.resolve(path, o);
       if (r.state === "certain" && r.all.some((t) => wanted.has(idOf(t)))) result.uses.push(place(contents, path, o.line, o.column));
-      else if (r.state === "unknown" && member && o.role === "member" && definitionNames.has(o.name) && result.possibleUses.length < MAX_PLACES) {
-        result.possibleUses.push(place(contents, path, o.line, o.column));
+      else if (r.state === "unknown" && member && o.role === "member" && definitionNames.has(o.name)) {
+        if (result.possibleUses.length < MAX_PLACES) result.possibleUses.push(place(contents, path, o.line, o.column));
+        else result.partial = true;
       }
     }
   }
@@ -219,7 +222,9 @@ async function lookupByName({ contents, filePath, line, column }: LookupRequest)
     content.split("\n").forEach((l, i) => {
       if (!l.includes(name) || own.some((s) => s.startLine === i + 1)) return;
       const m = word.exec(l.replace(/\/\/.*$/, ""));
-      if (m && result.possibleUses.length < MAX_PLACES) result.possibleUses.push(place(contents, path, i + 1, m.index + 1));
+      if (!m) return;
+      if (result.possibleUses.length < MAX_PLACES) result.possibleUses.push(place(contents, path, i + 1, m.index + 1));
+      else result.partial = true;
     });
   }
   return result.definitions.length > 0 ? result : null;

@@ -108,7 +108,8 @@ export class Resolver {
     if (own?.same) return this.certain(this.original({ filePath: path, binding: own }));
     if (own && own.kind !== "import") {
       const siblings = own.kind === "member" ? [own] : model.scopes[own.scope].names.get(own.name) ?? [own];
-      return { state: "certain", targets: [{ filePath: path, binding: own }], all: siblings.map((binding) => ({ filePath: path, binding })) };
+      const all = siblings.map((binding) => ({ filePath: path, binding }));
+      return own.kind === "function" ? this.certain(all) : { state: "certain", targets: [{ filePath: path, binding: own }], all };
     }
     if (own) return this.fromImport(this.follow(path, own.from!.spec, own.from!.imported), own);
     if (o.from) return this.fromImport(this.follow(path, o.from.spec, o.from.imported));
@@ -219,11 +220,11 @@ export class Resolver {
 
   private follow(path: string, spec: string, imported: string, depth = 0): Import {
     if (depth > MAX_DEPTH) return undefined;
-    const module = this.findModule(path, spec);
-    if (!module) return { external: spec };
-    if (imported === "*") return { module };
-    if (imported === "*cjs") return this.commonJs(module.file!) ?? { module };
-    return this.exportOf(module, imported, depth + 1);
+    const target = this.findModule(path, spec);
+    if (!target) return { external: spec };
+    if (imported === "*") return { module: target };
+    if (imported === "*cjs") return this.commonJs(target.file!) ?? { module: target };
+    return this.exportOf(target, imported, depth + 1);
   }
 
   private exportOf(module: { file?: string; dir?: string }, name: string, depth: number): Import {

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Copy, Check, ZoomIn, ZoomOut } from "lucide-react";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { tokenize, type TokenKind } from "@/lib/codeTokens";
 
 export interface CodeViewerProps {
   code: string;
@@ -10,91 +11,33 @@ export interface CodeViewerProps {
   language?: string;
   highlightLines?: [number, number];
   onLineClick?: (line: number) => void;
+  /** Makes the names in the code clickable. */
+  onNameClick?: (click: NameClick) => void;
+  /** Every place this name appears in the file is marked. */
+  activeName?: string;
   maxHeight?: string;
   /** "container" scrolls the code only and never moves the page. */
   autoScroll?: boolean | "container";
 }
 
-const TOKEN_REGEX =
-  /(\/\/[^\n]*|\/\*.*?\*\/|#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b(?:import|export|from|const|let|var|function|return|if|else|switch|case|break|continue|default|for|while|do|try|catch|finally|throw|new|typeof|instanceof|async|await|yield|class|extends|interface|type|enum|implements|public|private|protected|readonly|static|as|is|in|of|def|elif|except|raise|with|lambda|pass|assert|func|package|struct|map|chan|go|defer|select|range|fn|mut|pub|use|mod|trait|impl|match|loop|crate|where)\b)|(\b(?:true|false|null|undefined|nil|None|True|False)\b)|(\b\d+(?:\.\d+)?\b)|(\b[A-Z][a-zA-Z0-9_]*\b)|([a-zA-Z_$][a-zA-Z0-9_$]*(?=\s*\())/g;
+const TOKEN_CLASS: Record<TokenKind, string> = {
+  text: "text-theme-code-text",
+  comment: "text-theme-code-comment italic",
+  string: "text-theme-code-string",
+  keyword: "text-theme-code-keyword font-medium",
+  constant: "text-theme-code-number font-medium",
+  number: "text-theme-code-number",
+  type: "text-theme-code-type font-medium",
+  call: "text-theme-code-fn"
+};
 
-function renderHighlightedTokens(line: string): React.ReactNode {
-  if (!line) return " ";
-
-  const elements: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  TOKEN_REGEX.lastIndex = 0;
-
-  while ((match = TOKEN_REGEX.exec(line)) !== null) {
-    const matchIndex = match.index;
-    const matchText = match[0];
-
-    if (matchIndex > lastIndex) {
-      elements.push(
-        <span key={`text-${lastIndex}`} className="text-theme-code-text">
-          {line.substring(lastIndex, matchIndex)}
-        </span>
-      );
-    }
-
-    if (match[1]) {
-      elements.push(
-        <span key={`comm-${matchIndex}`} className="text-theme-code-comment italic">
-          {matchText}
-        </span>
-      );
-    } else if (match[2]) {
-      elements.push(
-        <span key={`str-${matchIndex}`} className="text-theme-code-string">
-          {matchText}
-        </span>
-      );
-    } else if (match[3]) {
-      elements.push(
-        <span key={`kw-${matchIndex}`} className="text-theme-code-keyword font-medium">
-          {matchText}
-        </span>
-      );
-    } else if (match[4]) {
-      elements.push(
-        <span key={`bool-${matchIndex}`} className="text-theme-code-number font-medium">
-          {matchText}
-        </span>
-      );
-    } else if (match[5]) {
-      elements.push(
-        <span key={`num-${matchIndex}`} className="text-theme-code-number">
-          {matchText}
-        </span>
-      );
-    } else if (match[6]) {
-      elements.push(
-        <span key={`type-${matchIndex}`} className="text-theme-code-type font-medium">
-          {matchText}
-        </span>
-      );
-    } else if (match[7]) {
-      elements.push(
-        <span key={`fn-${matchIndex}`} className="text-theme-code-fn">
-          {matchText}
-        </span>
-      );
-    }
-
-    lastIndex = TOKEN_REGEX.lastIndex;
-  }
-
-  if (lastIndex < line.length) {
-    elements.push(
-      <span key={`text-${lastIndex}`} className="text-theme-code-text">
-        {line.substring(lastIndex)}
-      </span>
-    );
-  }
-
-  return elements;
+export interface NameClick {
+  name: string;
+  /** Both 1-based. */
+  line: number;
+  column: number;
+  /** Ctrl or Cmd was held: go straight to the definition. */
+  jump: boolean;
 }
 
 const FONT_SIZES = [
@@ -110,6 +53,8 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
   language,
   highlightLines,
   onLineClick,
+  onNameClick,
+  activeName,
   maxHeight = "500px",
   autoScroll = true
 }) => {
@@ -117,7 +62,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
   const [fontSizeIndex, setFontSizeIndex] = useState(1);
   const [flashHighlight, setFlashHighlight] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const lines = code ? code.split("\n") : [];
+  const lines = useMemo(() => (code ? code.split("\n").map((line) => tokenize(line, filePath)) : []), [code, filePath]);
   const fillContainer = maxHeight === "100%";
 
   const handleCopy = async () => {
@@ -152,6 +97,22 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
       return () => window.clearTimeout(timer);
     }
   }, [autoScroll, highlightLines, code]);
+
+  const handleCodeClick = (event: React.MouseEvent) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-name-column]");
+    // Selecting text to copy it is not asking about a name
+    if (!onNameClick || !target || window.getSelection()?.toString()) return;
+    // On a phone the answer covers the lower half of the screen
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      window.requestAnimationFrame(() => target.closest("tr")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+    onNameClick({
+      name: target.textContent ?? "",
+      line: Number(target.closest<HTMLElement>("[data-code-line]")?.dataset.codeLine),
+      column: Number(target.dataset.nameColumn),
+      jump: event.ctrlKey || event.metaKey
+    });
+  };
 
   const currentFont = FONT_SIZES[fontSizeIndex];
 
@@ -239,8 +200,8 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
         style={fillContainer ? undefined : { maxHeight }}
       >
         <table className="w-full border-collapse min-w-max">
-          <tbody>
-            {lines.map((lineContent: string, idx: number) => {
+          <tbody onClick={onNameClick ? handleCodeClick : undefined}>
+            {lines.map((tokens, idx) => {
               const lineNum = idx + 1;
               const highlighted = isHighlighted(lineNum);
               return (
@@ -249,13 +210,13 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                   id={`L${lineNum}`}
                   data-code-line={lineNum}
                   onClick={() => onLineClick?.(lineNum)}
-                  className={`group transition-colors ${
+                  className={`group transition-colors ${activeName ? "max-md:scroll-mb-[50dvh]" : ""} ${
                     onLineClick ? "cursor-pointer" : ""
                   } ${
                     highlighted
                       ? flashHighlight
-                        ? "bg-theme-code-fn/25 border-l-2 border-theme-code-fn"
-                        : "bg-theme-code-fn/15 border-l-2 border-theme-code-fn"
+                        ? "bg-theme-code-mark border-l-2 border-theme-code-fn"
+                        : "bg-theme-code-line border-l-2 border-theme-code-fn"
                       : "hover:bg-white/5 border-l-2 border-transparent"
                   }`}
                 >
@@ -267,7 +228,19 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                   <td
                     className={`py-0.5 pr-4 pl-3 whitespace-pre font-mono leading-relaxed ${currentFont.codeClass}`}
                   >
-                    {renderHighlightedTokens(lineContent)}
+                    {tokens.length === 0
+                      ? " "
+                      : tokens.map((t) => (
+                          <span
+                            key={t.column}
+                            data-name-column={t.name && onNameClick ? t.column : undefined}
+                            className={`${TOKEN_CLASS[t.kind]}${
+                              t.name && onNameClick ? " cursor-pointer hover:underline underline-offset-2" : ""
+                            }${t.name && t.text === activeName ? " bg-theme-code-mark rounded-[2px]" : ""}`}
+                          >
+                            {t.text}
+                          </span>
+                        ))}
                   </td>
                 </tr>
               );

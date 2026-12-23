@@ -27,7 +27,7 @@ RepoPilot lets developers inspect unfamiliar public GitHub repositories or local
 | Workspace | Route | Key Capabilities |
 | :--- | :--- | :--- |
 | **Landing & Quick Import** | `/` | Editorial `Newsreader` + `Inter` + `JetBrains Mono` workbench intro, live repo URL import, local folder trigger, quick-try chips (`vercel/swr`, `pallets/flask`, `gin-gonic/gin`), interactive 3-tab preview, and measured full-repo benchmark table |
-| **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors, AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
+| **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors. Select any name in the code to see where it is defined and used; Ctrl or ⌘ + click goes to the definition. AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
 | **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders a folder map with real import counts (default; folders open on click, files show what uses them), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
 | **Search & Symbols** | `/search` | Symbol, path and full-text search over every indexed file, with language filters (`Ctrl+K` / `/`) |
 | **Code Assistant** | `/assistant` | Grounded Q&A workbench with 4,000-token bounded context, XML-delimited `<untrusted_repo_content>` isolation, 3-pass citation validation, and a live demo on `vercel/swr` (`?mode=sample`) |
@@ -164,6 +164,22 @@ When the guide says one file stands out (162 of 349), the right file is in the l
 - Weights were set on 63 other Python reports from eight other repositories.
 - The rule for "not enough to go on" was adjusted after a first run on 78 JavaScript, Go and Rust issues, which found it gave up too easily. The 112 issues above are different ones from the same repositories.
 - The second set was run through the deployed API. Its issues, commits and results are in [`eval/issues-js-go-rust.json`](eval/issues-js-go-rust.json). There is no keyword baseline for it.
+
+### Go to definition (`npm run eval:navigation`)
+
+400 names picked at random from the source of each of eight projects, compared with what the language's own tools answer. The figures cover the 2,132 names that are defined in the repository.
+
+| Language | Reference | Right definition | Among several offered | Right when it says it is sure |
+| :--- | :--- | :---: | :---: | :---: |
+| **Go** (cobra, echo, mux) | Go type checker | **97.3%** | 2.5% | 100% |
+| **JavaScript and TypeScript** (zustand, koa, hono) | TypeScript language service | **89.2%** | 6.2% | 97.8% |
+| **Python** (requests, click) | Jedi | **85.5%** | 1.3% | 89.1% |
+| **All** | | **91.4%** | 3.7% | 96.7% |
+
+- The rules were written against six other projects (SWR, Express, Axios, Flask, pytest and Gin). The first run on these eight gave 91.3%; two small fixes came after it.
+- In Python most of the mistakes are fields that a class declares once with a type and again in `__init__`. RepoPilot shows the first, Jedi the second.
+- On zustand, koa and hono the list of uses held 91.5% of the lines TypeScript finds, and 98.2% of what it listed was right (80 names each).
+- Rust, Java, Kotlin and C++ are matched by name only, and the page says so.
 
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
 

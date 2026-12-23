@@ -172,15 +172,15 @@ export function readPython(path: string, root: Node): FileModel {
         return;
       case "import_from_statement":
       case "future_import_statement": {
-        const module = node.childForFieldName("module_name");
-        const spec = module?.text.replace(/\s/g, "") ?? "__future__";
-        const dotted = module?.type === "relative_import" ? module.namedChildren.find((c) => c.type === "dotted_name") : module;
+        const source = node.childForFieldName("module_name");
+        const spec = source?.text.replace(/\s/g, "") ?? "__future__";
+        const dotted = source?.type === "relative_import" ? source.namedChildren.find((c) => c.type === "dotted_name") : source;
         const dots = spec.match(/^\.*/)![0];
         dotted?.namedChildren.forEach((part, i, parts) =>
           b.see(part, "plain", { from: { spec: dots + parts.slice(0, i + 1).map((p) => p.text).join("."), imported: "*" } })
         );
         for (const child of node.namedChildren) {
-          if (module && child.startIndex === module.startIndex) continue;
+          if (source && child.startIndex === source.startIndex) continue;
           if (child.type === "wildcard_import") model.starExports.push(spec);
           else imported(child, spec);
         }
