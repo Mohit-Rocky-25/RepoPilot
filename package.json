@@ -70,7 +70,7 @@
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.6.1",
     "esbuild": "^0.25.12",
-    "eslint": "^8.57.1",
+    "eslint": "^10.17.0",
     "eslint-config-next": "^15.5.31",
     "pdfkit": "^0.20.2",
     "postcss": "^8.5.35",
