@@ -4,6 +4,10 @@ import type {
   SearchQuery,
   SearchResult
 } from "@repopilot/core";
+import { Bm25Index, reciprocalRankFusion } from "./bm25";
+import { splitIdentifier } from "./splitIdentifier";
+
+export { splitIdentifier };
 
 export interface SearchCorpus {
   files: RepositoryFile[];
@@ -42,41 +46,21 @@ const STOP_WORDS = new Set([
   "definitions", "helper", "helpers", "setup", "file", "files", "logic", "where"
 ]);
 
-/**
- * Splits identifiers across camelCase, PascalCase, snake_case, kebab-case, and digits.
- * E.g. "handleAuthCallback" -> ["handleauthcallback", "handle", "auth", "callback"]
- */
-export function splitIdentifier(identifier: string): string[] {
-  if (!identifier || typeof identifier !== "string") return [];
-  const cleaned = identifier.trim();
-  if (!cleaned) return [];
-  const lowerOrig = cleaned.toLowerCase();
-
-  // Split on camelCase/PascalCase boundaries, underscores, hyphens, dots, and digits
-  const parts = cleaned
-    .replace(/[-_.]+/g, " ")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .replace(/([a-zA-Z])([0-9])/g, "$1 $2")
-    .replace(/([0-9])([a-zA-Z])/g, "$1 $2")
-    .split(/\s+/)
-    .map((p) => p.toLowerCase().trim())
-    .filter((p) => p.length > 0);
-
-  const tokenSet = new Set<string>();
-  if (lowerOrig) tokenSet.add(lowerOrig);
-  const noSep = lowerOrig.replace(/[-_.]+/g, "");
-  if (noSep) tokenSet.add(noSep);
-
-  for (const part of parts) {
-    tokenSet.add(part);
-  }
-
-  return Array.from(tokenSet);
-}
+const TEST_PATH =
+  /(^|\/)(tests?|__tests__|__mocks__|fixtures?)\/|(_test\.go|\.test\.[a-z0-9]+|\.spec\.[a-z0-9]+)$|(^|\/)test_[^/]+\.py$/i;
+const EXAMPLE_PATH = /(^|\/)(examples?|demos?|benchmarks?)\//i;
 
 export class SearchEngine {
+  private bm25?: Bm25Index;
+
   constructor(private corpus: SearchCorpus) {}
+
+  /** Full-text ranking is only meaningful once most of the repository has content loaded. */
+  private hasFullText(): boolean {
+    const loaded = this.corpus.fileContents?.size ?? 0;
+    const textFiles = this.corpus.files.filter((f) => !f.isBinary).length;
+    return loaded > 0 && loaded >= textFiles * 0.5;
+  }
 
   search(queryObj: {
     query: string;
@@ -436,6 +420,34 @@ export class SearchEngine {
 
     // Sort by descending score
     scoredFiles.sort((a, b) => b.score - a.score);
+
+    if (this.hasFullText()) {
+      this.bm25 ??= new Bm25Index(this.corpus.fileContents!.entries());
+      const fullText = this.bm25.score(query, (path) =>
+        wantsNonProd ? 1 : TEST_PATH.test(path) ? 0.25 : EXAMPLE_PATH.test(path) ? 0.45 : 1
+      );
+      const fused = reciprocalRankFusion([
+        scoredFiles.map((f) => f.filePath),
+        fullText.map((f) => f.filePath)
+      ]);
+      const byPath = new Map(scoredFiles.map((f) => [f.filePath, f]));
+      for (const { filePath } of fullText) {
+        const entry = byPath.get(filePath);
+        if (entry) entry.reasons.push("Full-text match");
+        else {
+          const added = { filePath, score: 0, reasons: ["Full-text match"] };
+          scoredFiles.push(added);
+          byPath.set(filePath, added);
+        }
+      }
+      // Rescale to 0-200 so callers can keep adding symbol and text bonuses on the same scale.
+      const best = Math.max(...fused.values(), Number.EPSILON);
+      for (const f of scoredFiles) {
+        const pinned = targetFilePath && f.filePath === targetFilePath ? 200 : 0;
+        f.score = Number((pinned + ((fused.get(f.filePath) ?? 0) / best) * 200).toFixed(3));
+      }
+      scoredFiles.sort((a, b) => b.score - a.score);
+    }
 
     const hasRelevantMatches = scoredFiles.length > 0;
 

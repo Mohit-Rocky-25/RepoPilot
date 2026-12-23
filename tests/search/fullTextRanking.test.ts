@@ -1,0 +1,39 @@
+import { describe, it, expect } from "vitest";
+import { SearchEngine } from "@repopilot/search";
+import { StackTraceParser } from "@repopilot/debugging";
+import type { IndexedSymbol, RepositoryFile } from "@repopilot/core";
+import { assessRetrievalConfidence } from "@/lib/codeContextRetriever";
+
+const file = (path: string): RepositoryFile =>
+  ({ path, type: "blob", size: 1, sha: "0000000", language: "Python", isBinary: false }) as RepositoryFile;
+
+describe("full-text ranking", () => {
+  it("finds a file by what its code says when the filename gives no hint", () => {
+    const contents = new Map([
+      ["pkg/adapters.py", "def send():\n    # retries and connection pooling\n    pool = connection_pool(retries=3)"],
+      ["pkg/api.py", "def get(url):\n    return request(url)"],
+      ["pkg/models.py", "class Response:\n    pass"]
+    ]);
+    const engine = new SearchEngine({ files: [...contents.keys()].map(file), symbols: [], fileContents: contents });
+    const ranked = engine.retrieveContext({ query: "Where are retries and connection pooling set up?" }).rankedFiles;
+    expect(ranked[0].filePath).toBe("pkg/adapters.py");
+  });
+});
+
+describe("assessRetrievalConfidence", () => {
+  const symbol = (name: string) => ({ name, filePath: "a.py", startLine: 1, endLine: 2, kind: "class" }) as IndexedSymbol;
+  it("is low when the named definition was not found", () => {
+    expect(assessRetrievalConfidence("Where is CaseInsensitiveDict defined?", [symbol("Session")])).toBe("low");
+  });
+  it("is high when the named definition was found", () => {
+    expect(assessRetrievalConfidence("Where is CaseInsensitiveDict defined?", [symbol("CaseInsensitiveDict")])).toBe("high");
+  });
+});
+
+describe("stack trace path matching", () => {
+  it("prefers the file sharing the most trailing folders", () => {
+    const trace = 'Traceback (most recent call last):\n  File "/x/site-packages/flask/sansio/app.py", line 1014, in f\n    raise error\nValueError: x';
+    const parsed = StackTraceParser.parse(trace, ["src/flask/app.py", "src/flask/sansio/app.py"]);
+    expect(parsed.frames[0].filePath).toBe("src/flask/sansio/app.py");
+  });
+});

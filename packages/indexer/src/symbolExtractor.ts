@@ -230,12 +230,14 @@ export async function extractSymbols(
   const langKey = resolveLanguageKey(ext, language);
 
   if (langKey) {
+    let parser: any;
+    let tree: any;
     try {
       const grammar = await getLanguageGrammar(langKey);
       if (grammar && ParserConstructor) {
-        const parser = new ParserConstructor();
+        parser = new ParserConstructor();
         parser.setLanguage(grammar);
-        const tree = parser.parse(content);
+        tree = parser.parse(content);
 
         // Check if rootNode is valid
         if (tree && tree.rootNode) {
@@ -248,6 +250,10 @@ export async function extractSymbols(
     } catch {
       // Per operating rules: per-file parse errors must not fail the index.
       // Fall back to heuristic pattern extractor.
+    } finally {
+      // WASM memory is not garbage collected
+      tree?.delete?.();
+      parser?.delete?.();
     }
   }
 
@@ -1130,7 +1136,7 @@ function extractJsTsHeuristic(filePath: string, lines: string[], symbols: Indexe
 }
 
 function extractPythonHeuristic(filePath: string, lines: string[], symbols: IndexedSymbol[]) {
-  const pyFuncPattern = /^(?:\s*)(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)/;
+  const pyFuncPattern = /^(?:\s*)(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(([^)]*)/;
   const pyClassPattern = /^(?:\s*)class\s+([a-zA-Z0-9_]+)/;
 
   lines.forEach((line, idx) => {

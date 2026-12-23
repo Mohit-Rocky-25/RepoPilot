@@ -17,7 +17,8 @@ import {
   retrieveGroundedCodeContext,
   extractBestCodeWindow,
   extractQueryTerms,
-  type CodeHit
+  type CodeHit,
+  assessRetrievalConfidence
 } from "@/lib/codeContextRetriever";
 import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 import {
@@ -959,7 +960,7 @@ ${mermaidCode}
         answer: deterministicFallbackAnswer,
         citations,
         matchedSymbols,
-        confidence: "high",
+        confidence: assessRetrievalConfidence(question, matchedSymbols),
         modelUsed: "deterministic-knowledge-base",
         resolvedSha: activeSha,
         shaFallback: shaFallback || undefined,

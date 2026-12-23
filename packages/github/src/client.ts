@@ -430,6 +430,11 @@ export class GitHubClient {
     return `${this.getAuthScope()}:${owner.toLowerCase()}/${repo.toLowerCase()}@${commitSha}`;
   }
 
+  /** Text of every indexed file, when this revision's archive is already unpacked in memory. */
+  public getCachedContents(owner: string, repo: string, commitSha: string): Map<string, string> | null {
+    return globalRepoCache.get(this.buildRepoCacheKey(owner, repo, commitSha))?.contents ?? null;
+  }
+
   /**
    * Downloads and safely extracts repository tarball in a single stream (API call #3).
    * Resulting files and text contents are cached immutably under "<authScope>:owner/repo@sha".
