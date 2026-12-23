@@ -19,9 +19,10 @@ import { useAuth } from "@/context/AuthContext";
 
 const LANDING_NAV_LINKS = [
   { label: "Explore", href: "/explore" },
-  { label: "Architecture", href: "/architecture" },
+  { label: "Map", href: "/architecture" },
+  { label: "Start an issue", href: "/issues" },
   { label: "Docs", href: "/docs" },
-  { label: "Workplace", href: "/workplace" }
+  { label: "Saved", href: "/saved" }
 ];
 
 export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {

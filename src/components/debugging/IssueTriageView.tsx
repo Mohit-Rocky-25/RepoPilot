@@ -539,6 +539,14 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
                         Open Traceback in Investigator
                       </Button>
                     )}
+                    {!isSampleTriage && repoContext && !repoContext.isLocal && (
+                      <Link
+                        href={`/issues?issue=${encodeURIComponent(`${repoContext.owner}/${repoContext.repo}#${selectedIssue.number}`)}`}
+                        className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-theme-surface-alt border border-theme-border text-theme-text hover:border-theme-blue transition-colors"
+                      >
+                        Find the files
+                      </Link>
+                    )}
                     <Button
                       variant="secondary"
                       size="sm"

@@ -10,7 +10,9 @@ const ROUTES = [
   { path: "/architecture", name: "architecture" },
   { path: "/assistant", name: "assistant" },
   { path: "/debugging", name: "debugging" },
-  { path: "/patches", name: "patches" },
+  { path: "/debugging/patch", name: "patches" },
+  { path: "/issues", name: "issues" },
+  { path: "/saved", name: "saved" },
   { path: "/search", name: "search" },
   { path: "/settings", name: "settings" }
 ];

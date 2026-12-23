@@ -651,6 +651,7 @@ export class ArchitectureAnalyzer {
       .sort((a, b) => b.score - a.score)
       .slice(0, 80);
 
+    const deepestFirst = Array.from(dirNodeMap).sort((a, b) => b[0].length - a[0].length);
     scoredFiles.forEach(({ file, type }, idx) => {
       const fileId = `file-${file.path.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
       if (nodeMap.has(fileId)) return;
@@ -663,8 +664,8 @@ export class ArchitectureAnalyzer {
       let parentY = 0;
       let parentZ = 0;
 
-      for (const [dir, dId] of dirNodeMap.entries()) {
-        if (file.path.startsWith(dir + "/") || file.path === dir) {
+      for (const [dir, dId] of deepestFirst) {
+        if (file.path.startsWith(dir + "/")) {
           parentNodeId = dId;
           const pNode = nodes.find((n) => n.id === dId);
           if (pNode) {
@@ -719,7 +720,13 @@ export class ArchitectureAnalyzer {
       }
     }
 
-    return { nodes, edges };
+    const sourceFiles = files.map((f) => f.path).filter((p) => CODE_FILE.test(p) && !isSupportPath(p));
+    const position = new Map(sourceFiles.map((p, i) => [p, i]));
+    const sourceEdges = importEdges
+      .map(({ source, target }) => [position.get(source), position.get(target)])
+      .filter((e): e is [number, number] => e[0] !== undefined && e[1] !== undefined);
+
+    return { nodes, edges, imports: { files: sourceFiles, edges: sourceEdges } };
   }
 }
 

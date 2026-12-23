@@ -5,6 +5,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased]
+
+### Added
+- Start an issue: paste a GitHub issue and get the files it is most likely about, with exact lines, reasons, a reading order and related tests. The home page accepts issue links too.
+- Folder map: folders and files as boxes with real import counts, grouped by how much other code depends on them. The 3D view is still there.
+- `npm run eval:issues` tests the issue guide on 300 fixed bug reports; CI runs a short version.
+
+### Changed
+- Workplace and Saved Workspaces are one page, Saved. Patch review is a step inside Debug. Old addresses redirect.
+- The sidebar and the phone menu share one shorter list of pages.
+- Repositories with archives up to 60 MB can be opened (was 25 MB), which includes matplotlib.
+
+### Fixed
+- Search and answers crashed on TypeScript-heavy repositories such as vite and hono. Node 24 needed 2.5 GB to optimise the TypeScript parser, more than a Vercel function has; parsing now peaks near 300 MB.
+- Dragging the 2D map did nothing; it now moves the map.
+- Files on the 3D map hang under their own folder instead of the top one.
+
+### Removed
+- The onboarding card on the Workplace page and the setting behind it.
+
+---
+
 ## [1.3.0] - 2026-12-23
 
 ### Fixed

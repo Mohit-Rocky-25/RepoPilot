@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SearchEngine } from "@repopilot/search";
+import { Bm25Index, SearchEngine } from "@repopilot/search";
 import { StackTraceParser } from "@repopilot/debugging";
 import type { IndexedSymbol, RepositoryFile } from "@repopilot/core";
 import { assessRetrievalConfidence } from "@/lib/codeContextRetriever";
@@ -53,5 +53,19 @@ describe("stack trace path matching", () => {
     const trace = 'Traceback (most recent call last):\n  File "/x/site-packages/flask/sansio/app.py", line 1014, in f\n    raise error\nValueError: x';
     const parsed = StackTraceParser.parse(trace, ["src/flask/app.py", "src/flask/sansio/app.py"]);
     expect(parsed.frames[0].filePath).toBe("src/flask/sansio/app.py");
+  });
+});
+describe("Bm25Index.overlap", () => {
+  it("reports how much of the query a document covers, counting words found nowhere", () => {
+    const index = new Bm25Index([
+      ["a.py", "alpha beta"],
+      ["b.py", "gamma"]
+    ]);
+    const all = index.overlap(new Map([["alpha", 1], ["beta", 1]]), "a.py");
+    expect(all.matched).toBeCloseTo(all.total);
+    const half = index.overlap(new Map([["alpha", 1], ["zeta", 1]]), "a.py");
+    expect(half.matched).toBeLessThan(half.total);
+    expect(half.rarest).toBeGreaterThan(0);
+    expect(index.overlap(new Map([["zeta", 1]]), "a.py").matched).toBe(0);
   });
 });

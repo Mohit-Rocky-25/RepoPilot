@@ -351,7 +351,7 @@ export const SaveSnapshotModal: React.FC<SaveSnapshotModalProps> = ({
             <span className="text-xs text-theme-text leading-snug">
               <span className="font-semibold block">Save as work-in-progress draft</span>
               <span className="text-[11px] text-theme-text-muted">
-                Appears under Drafts in My Workplace for quick follow-up.
+                Appears under Drafts in Saved for quick follow-up.
               </span>
             </span>
           </label>

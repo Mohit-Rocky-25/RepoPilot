@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import Link from "next/link";
 import {
   FolderArchive,
   Search,
-  ArrowRight,
   Trash2,
   Bot,
   Bug,
@@ -18,10 +16,12 @@ import {
   Check,
   Eye,
   X,
-  AlertCircle
+  AlertCircle,
+  Download,
+  FileText
 } from "lucide-react";
 import { useWorkspace } from "@/context/WorkspaceContext";
-import { useRepository, type UserIntent } from "@/context/RepositoryContext";
+import { useRepository } from "@/context/RepositoryContext";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -31,14 +31,16 @@ import { GitHubLoginButton, GoogleLoginButton } from "@/components/auth/OAuthBut
 import { exportSnapshotAsMarkdown, type WorkspaceSnapshot } from "@/lib/workspaceStore";
 import { copyTextToClipboard } from "@/lib/clipboard";
 
-export default function WorkplacePage() {
-  const { currentRepo, files, userIntent, setUserIntent, setIsImportModalOpen } = useRepository();
+export default function SavedPage() {
+  const { currentRepo, setIsImportModalOpen } = useRepository();
   const {
     snapshots,
     loading,
     resumeSnapshot,
     deleteSnapshot,
-    saveCurrentSession
+    saveCurrentSession,
+    downloadSnapshotMarkdown,
+    downloadSnapshotJson
   } = useWorkspace();
 
   const { user: googleUser, loading: userLoading, signInWithGoogle, signInWithGitHub } = useAuth();
@@ -200,10 +202,6 @@ export default function WorkplacePage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs uppercase font-mono tracking-wider font-semibold text-theme-blue-text">
-                My Workplace
-              </span>
-              <span className="text-theme-border">&bull;</span>
               {googleUser ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-mono text-theme-green-text bg-theme-green-surface px-2 py-0.5 rounded border border-theme-green/30">
                   <CheckCircle2 className="w-3 h-3" />
@@ -217,10 +215,10 @@ export default function WorkplacePage() {
             </div>
 
             <h1 className="text-2xl font-bold tracking-tight text-theme-text">
-              {googleUser ? `${googleUser.name}'s Workspace & Drafts` : "Saved Workspaces & Drafts"}
+              Saved work
             </h1>
             <p className="text-xs text-theme-text-muted max-w-2xl leading-relaxed">
-              Resume your earlier explorations, bug fixes, candidate patches, and grounded AI assistant sessions stored locally in this browser.
+              Pick up earlier explorations, bug fixes, patches and answers where you left them.
             </p>
           </div>
 
@@ -252,18 +250,18 @@ export default function WorkplacePage() {
             <div className="flex items-center gap-2 text-theme-text-muted">
               <Sparkles className="w-4 h-4 text-theme-blue shrink-0" />
               <span>
-                Drafts and snapshots are stored locally in this browser. Sign in with GitHub to unlock your personal 5,000 req/hr API quota.
+                Sign in with GitHub for your own limit of 5,000 GitHub requests an hour.
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <GitHubLoginButton
                 size="sm"
                 quotaLabel="5,000 req/hr"
-                onClick={() => void signInWithGitHub("/workplace")}
+                onClick={() => void signInWithGitHub("/saved")}
               />
               <GoogleLoginButton
                 size="sm"
-                onClick={() => void signInWithGoogle("/workplace")}
+                onClick={() => void signInWithGoogle("/saved")}
               />
             </div>
           </div>
@@ -280,130 +278,11 @@ export default function WorkplacePage() {
         </div>
       )}
 
-      {/* Intent-First Guided Onboarding Card */}
-      <Card className="p-5 sm:p-6 border-theme-border bg-theme-surface">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
-          <div>
-            <div className="text-xs font-sans uppercase tracking-wider text-theme-purple font-bold">
-              Intent-First Guided Onboarding
-            </div>
-            <h2 className="text-lg font-bold text-theme-text mt-0.5">
-              Choose your workflow focus{currentRepo ? ` for ${currentRepo.fullName}` : ""}
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { id: "contributor", label: "First-Time Contributor" },
-                { id: "bug_hunter", label: "Bug Hunter" },
-                { id: "architecture", label: "Architecture Review" }
-              ] as { id: UserIntent; label: string }[]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={userIntent === opt.id}
-                onClick={() => setUserIntent(opt.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-sans border transition-colors cursor-pointer ${
-                  userIntent === opt.id
-                    ? "bg-theme-purple/15 text-theme-purple border-theme-purple/40 font-semibold"
-                    : "bg-theme-surface-alt text-theme-text-muted font-medium border-theme-border hover:text-theme-text"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {userIntent === "contributor" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-[13px]">
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border">
-              <div className="font-sans font-bold text-theme-text mb-1">1. Project Guides</div>
-              <p className="text-theme-text-muted leading-relaxed">
-                {files.some((f) => f.path.toLowerCase().includes("contributing"))
-                  ? "Detected CONTRIBUTING.md in repository. Read setup & PR conventions before coding."
-                  : "Check README.md and docs in Explorer to understand repository setup."}
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border">
-              <div className="font-sans font-bold text-theme-text mb-1">2. Local Test Runner</div>
-              <p className="text-theme-text-muted leading-relaxed">
-                Run <code className="text-theme-blue-text font-mono text-xs">pytest</code> or <code className="text-theme-blue-text font-mono text-xs">npm test</code> locally to verify any proposed changes safely.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border flex flex-col justify-between gap-2">
-              <div>
-                <div className="font-sans font-bold text-theme-text mb-1">3. Claimable Issues</div>
-                <p className="text-theme-text-muted">Start with Beginner &amp; Unclaimed issues.</p>
-              </div>
-              <Link href="/debugging" className="text-theme-blue-text font-sans font-semibold hover:underline inline-flex items-center gap-1">
-                Open Beginner Triage <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {userIntent === "bug_hunter" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-[13px]">
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border">
-              <div className="font-sans font-bold text-theme-text mb-1">1. Critical &amp; Traceback Filter</div>
-              <p className="text-theme-text-muted leading-relaxed">
-                Debug &amp; Patch automatically prioritizes Critical bugs and issues containing embedded Python/Node stack traces.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border">
-              <div className="font-sans font-bold text-theme-text mb-1">2. Deterministic Frame Mapping</div>
-              <p className="text-theme-text-muted leading-relaxed">
-                Select any issue to map traceback frames directly to exact enclosing functions via deterministic AST frame mapping.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border flex flex-col justify-between gap-2">
-              <div>
-                <div className="font-sans font-bold text-theme-text mb-1">3. Jump to Bug Triage</div>
-                <p className="text-theme-text-muted">Inspect linked PRs and maintainer review feedback.</p>
-              </div>
-              <Link href="/debugging" className="text-theme-blue-text font-sans font-semibold hover:underline inline-flex items-center gap-1">
-                Launch Bug Hunter View <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {userIntent === "architecture" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-[13px]">
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border">
-              <div className="font-sans font-bold text-theme-text mb-1">1. Manifest &amp; Entry Points</div>
-              <p className="text-theme-text-muted leading-relaxed">
-                {files.length > 0
-                  ? `Indexed ${files.length} files. Inspect package.json, pyproject.toml, and core entry modules.`
-                  : "Load a repository to inspect manifests, entry points, and module boundaries."}
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border">
-              <div className="font-sans font-bold text-theme-text mb-1">2. Dependency &amp; Call Graph</div>
-              <p className="text-theme-text-muted leading-relaxed">
-                Trace top call-graph hubs and cross-file imports across TypeScript, Python, Go, and Rust.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-theme-surface-alt border border-theme-border flex flex-col justify-between gap-2">
-              <div>
-                <div className="font-sans font-bold text-theme-text mb-1">3. Interactive Topology</div>
-                <p className="text-theme-text-muted">Explore module roles and dependency edges.</p>
-              </div>
-              <Link href="/architecture" className="text-theme-blue-text font-sans font-semibold hover:underline inline-flex items-center gap-1">
-                Open Architecture Map <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        )}
-      </Card>
-
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div
           role="tablist"
-          aria-label="Filter workplace items"
+          aria-label="Filter saved work"
           className="flex items-center p-1 rounded-lg bg-theme-surface-alt border border-theme-border shrink-0 overflow-x-auto"
         >
           <button
@@ -495,7 +374,7 @@ export default function WorkplacePage() {
       {loading ? (
         <div className="py-12 text-center text-xs text-theme-text-muted font-mono">
           <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-theme-blue" />
-          Loading workplace drafts...
+          Loading saved work...
         </div>
       ) : filteredItems.length === 0 ? (
         <Card className="p-8 text-center space-y-3 bg-theme-surface border border-theme-border rounded-xl">
@@ -623,6 +502,26 @@ export default function WorkplacePage() {
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => downloadSnapshotMarkdown(item.id)}
+                      aria-label={`Download ${item.title} as Markdown`}
+                      className="p-1.5 rounded hover:bg-theme-surface-alt text-theme-text-muted hover:text-theme-text transition-colors cursor-pointer"
+                      title="Download Markdown"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => downloadSnapshotJson(item.id)}
+                      aria-label={`Download ${item.title} as JSON`}
+                      className="p-1.5 rounded hover:bg-theme-surface-alt text-theme-text-muted hover:text-theme-text transition-colors cursor-pointer"
+                      title="Download JSON"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
                     </button>
 
                     {isConfirming ? (

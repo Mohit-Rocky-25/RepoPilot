@@ -48,6 +48,11 @@ const ArchitectureMap3D = dynamic(
   }
 );
 
+const FolderMapView = dynamic(
+  () => import("@/components/architecture/FolderMapView").then((m) => m.FolderMapView),
+  { ssr: false }
+);
+
 const MermaidViewer = dynamic(
   () => import("@/components/architecture/MermaidViewer").then((m) => m.MermaidViewer),
   {
@@ -131,6 +136,7 @@ function ArchitecturePageContent() {
   const [error, setError] = useState<string | null>(null);
   const [copiedBrief, setCopiedBrief] = useState(false);
   const [activeTab, setActiveTab] = useState<"map" | "mermaid" | "brief" | "health">("map");
+  const [show3D, setShow3D] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const buildExploreUrl = useCallback(
@@ -415,7 +421,7 @@ function ArchitecturePageContent() {
           }`}
         >
           <Network className="w-3.5 h-3.5" />
-          <span>Interactive Architecture Graph (2D/3D)</span>
+          <span>Map</span>
         </button>
 
         <button
@@ -562,7 +568,36 @@ function ArchitecturePageContent() {
           {/* Tab 1: Interactive Spatial Map */}
           {activeTab === "map" && (
             <div className="space-y-3">
-              {graph && graph.nodes.length > 0 ? (
+              {graph?.imports && graph.imports.files.length > 0 && (
+                <div role="group" aria-label="Map style" className="flex gap-2 text-xs">
+                  {[
+                    { label: "Folders and links", value: false },
+                    { label: "3D view", value: true }
+                  ].map(({ label, value }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={show3D === value}
+                      onClick={() => setShow3D(value)}
+                      className={`min-h-[36px] px-3 rounded-lg border font-medium cursor-pointer ${
+                        show3D === value
+                          ? "border-theme-blue bg-theme-blue-surface text-theme-blue-text"
+                          : "border-theme-border text-theme-text-muted hover:text-theme-text"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {graph?.imports && graph.imports.files.length > 0 && !show3D ? (
+                <FolderMapView
+                  key={currentRepo.fullName}
+                  imports={graph.imports}
+                  repoName={currentRepo.fullName}
+                  buildExploreUrl={buildExploreUrl}
+                />
+              ) : graph && graph.nodes.length > 0 ? (
                 <ArchitectureMap3D
                   graph={graph}
                   repoFullName={currentRepo.fullName}

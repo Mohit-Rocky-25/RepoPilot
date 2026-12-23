@@ -60,10 +60,16 @@ const nextConfig = {
   serverExternalPackages: ["web-tree-sitter"],
   outputFileTracingIncludes: {
     "/api/search": GRAMMAR_FILES,
-    "/api/ai/ask": GRAMMAR_FILES
+    "/api/ai/ask": GRAMMAR_FILES,
+    "/api/issues/guide": GRAMMAR_FILES
   },
   async redirects() {
-    return [{ source: "/examples", destination: "/", permanent: true }];
+    return [
+      { source: "/examples", destination: "/", permanent: true },
+      { source: "/workplace", destination: "/saved", permanent: true },
+      { source: "/history", destination: "/saved", permanent: true },
+      { source: "/patches", destination: "/debugging/patch", permanent: true }
+    ];
   },
   async headers() {
     return [

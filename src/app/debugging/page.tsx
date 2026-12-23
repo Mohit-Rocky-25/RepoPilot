@@ -3,7 +3,14 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Bookmark, Bug, Layers, Search, Terminal } from "lucide-react";
+import {
+  AlertTriangle,
+  Bookmark,
+  Bug,
+  Layers,
+  Search,
+  Terminal
+} from "lucide-react";
 import { useRepository } from "@/context/RepositoryContext";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -423,7 +430,7 @@ function buildBudgetedAnalyzePayload(params: {
 
 export default function DebuggingPage() {
   const router = useRouter();
-  const { currentRepo, files, setFiles, setIsImportModalOpen, setActiveInvestigation, userIntent } =
+  const { currentRepo, files, setFiles, setIsImportModalOpen, setActiveInvestigation } =
     useRepository();
 
   const [activeMode, setActiveMode] = useState<DebuggingTab>("triage");
@@ -506,23 +513,6 @@ export default function DebuggingPage() {
   useEffect(() => {
     setCases(loadDebugCases(currentRepo?.fullName || activeRepoKey));
   }, [currentRepo?.fullName, activeRepoKey]);
-
-  useEffect(() => {
-    if (userIntent === "contributor") {
-      setFilter("beginner");
-    } else if (userIntent === "bug_hunter") {
-      setFilter("critical");
-    } else {
-      setFilter("all");
-    }
-  }, [userIntent]);
-
-  // A preset filter with no matches would make a full board look empty
-  useEffect(() => {
-    if (issues.length > 0 && !issues.some((i) => i.difficulty === "beginner")) {
-      setFilter((current) => (current === "beginner" ? "all" : current));
-    }
-  }, [issues]);
 
   const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -1140,7 +1130,7 @@ export default function DebuggingPage() {
       reproducibleReport: analysisResult.reproducibleReport,
       createdAt: new Date().toISOString()
     });
-    router.push("/patches");
+    router.push("/debugging/patch");
   };
 
   const handleOpenCaseInPatchReview = (item: DebugCaseItem) => {
@@ -1174,7 +1164,7 @@ export default function DebuggingPage() {
       reproducibleReport: item.reproducibleReport || item.summary,
       createdAt: item.createdAt
     });
-    router.push("/patches");
+    router.push("/debugging/patch");
   };
 
   const handleUpdateCaseStatus = (caseId: string, status: DebugCaseStatus) => {

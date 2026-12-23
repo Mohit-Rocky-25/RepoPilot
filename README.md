@@ -28,11 +28,12 @@ RepoPilot lets developers inspect unfamiliar public GitHub repositories or local
 | :--- | :--- | :--- |
 | **Landing & Quick Import** | `/` | Editorial `Newsreader` + `Inter` + `JetBrains Mono` workbench intro, live repo URL import, local folder trigger, quick-try chips (`vercel/swr`, `pallets/flask`, `gin-gonic/gin`), interactive 3-tab preview, and measured full-repo benchmark table |
 | **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors, AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
-| **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders interactive 2D dependency graph (default), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
+| **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders a folder map with real import counts (default; folders open on click, files show what uses them), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
 | **Search & Symbols** | `/search` | Symbol, path and full-text search over every indexed file, with language filters (`Ctrl+K` / `/`) |
 | **Code Assistant** | `/assistant` | Grounded Q&A workbench with 4,000-token bounded context, XML-delimited `<untrusted_repo_content>` isolation, 3-pass citation validation, and a live demo on `vercel/swr` (`?mode=sample`) |
-| **Debugging & Patches** | `/debugging`, `/patches` | Multi-language stack-trace parser (Node/V8 + ANSI + `node:internal`, Python bottom-up chained tracebacks, Go module panics, Rust, Java/JPMS, C#/.NET), open GitHub issue triage drawer, hypothesis ranking, in-memory diff verification (`diff` `fuzzFactor` 0/1), and PR Markdown export |
-| **Workplace & History** | `/workplace`, `/history` | Optional IndexedDB workspace snapshots and recent repo history gated by a non-blocking privacy preferences banner (`rp_cookie_consent`) |
+| **Start an issue** | `/issues` | Paste a GitHub issue to get the files it is most likely about, exact lines, the reason for each, a reading order, related tests, and a warning when somebody is already on it. Says "not enough to go on" instead of guessing. No AI |
+| **Debugging & Patches** | `/debugging`, `/debugging/patch` | Multi-language stack-trace parser (Node/V8 + ANSI + `node:internal`, Python bottom-up chained tracebacks, Go module panics, Rust, Java/JPMS, C#/.NET), open GitHub issue triage drawer, hypothesis ranking, in-memory diff verification (`diff` `fuzzFactor` 0/1), and PR Markdown export |
+| **Saved work** | `/saved` | Optional IndexedDB workspace snapshots and recent repo history gated by a non-blocking privacy preferences banner (`rp_cookie_consent`) |
 | **Auth & Settings** | `/login`, `/settings`, `/settings/ai` | Stateless Auth.js v5 GitHub & Google OAuth, rate-limit inspector, Ollama diagnostic probe, theme switcher (Light / Dark / System), and BYO AI provider config |
 
 ---
@@ -45,7 +46,7 @@ flowchart LR
   Import --> Cache{"Principal-scoped SHA Cache"}
   Cache -- "HIT (sha provided)" --> GenRL["Rate Limit: general (30/min fallback)"]
   Cache -- "MISS (uncached)" --> IngestRL["Rate Limit: ingest (5/min fallback)"]
-  IngestRL --> Tarball["SSRF Guard & extractTarballSafely (25 MB / 1,500 files, source first)"]
+  IngestRL --> Tarball["SSRF Guard & extractTarballSafely (60 MB / 1,500 files, source first)"]
   GenRL --> Engine["Client & Domain Packages (packages/*)"]
   Tarball --> Engine
   Engine --> WASM["Tree-sitter WASM + Lexical Fallback"]
@@ -148,6 +149,22 @@ npm run test:e2e       # Playwright Desktop Chrome & iPhone 14
 
 "Where is X defined?" questions reach 100% in the top 5; "How does it do Y?" questions reach 85%. CI fails if the overall figure drops below 85%.
 
+### Issue guide on fixed issues (`npm run eval:issues`)
+
+349 issues, each read at the commit before its fix. A list counts as right when it holds a file that the fix changed.
+
+| Issues | Right file first | Right file in top 5 |
+| :--- | :---: | :---: |
+| **Python: 237 bug reports** from [SWE-bench Lite](https://github.com/SWE-bench/SWE-bench) (Django, SymPy, scikit-learn, Matplotlib) | **62%** | **82%** |
+| The same reports, keyword search only (BM25) | 50% | 73% |
+| **JavaScript, TypeScript, Go and Rust: 112 issues** from 11 repositories | **52%** | **76%** |
+
+When the guide says one file stands out (162 of 349), the right file is in the list 94% of the time and first 78% of the time. Otherwise it is in the list 74% of the time.
+
+- Weights were set on 63 other Python reports from eight other repositories.
+- The rule for "not enough to go on" was adjusted after a first run on 78 JavaScript, Go and Rust issues, which found it gave up too easily. The 112 issues above are different ones from the same repositories.
+- The second set was run through the deployed API. Its issues, commits and results are in [`eval/issues-js-go-rust.json`](eval/issues-js-go-rust.json). There is no keyword baseline for it.
+
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
 
 Evaluates **7 full corpora** (**946** total files, **621** code files, **6,229** symbols — 6 live commit-pinned `codeload.github.com` tarballs + `Mohit-Rocky-25/RepoPilot` dogfood) with zero fabricated citations. Full report: [`docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md`](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md).
@@ -173,14 +190,14 @@ Evaluates **7 full corpora** (**946** total files, **621** code files, **6,229**
 | **Offline Core Operation** | Browsing, AST symbols, 2D/3D maps, lexical search work offline | Cloud platform required | Tree-sitter map local; edits need LLM | Cloud or self-hosted server required |
 | **Citation Verification** | 3-pass check (commit file, span bounds, support check) | Doc-level references | No line-span verification on output | Linked to SCIP graph |
 | **Code Modification & Editing** *(RepoPilot Loses)* | **LOSS (Read-Only):** Generates reviewable unified diffs only | Generates docs only | **WIN:** Edits disk files, commits, runs tests | **WIN:** Direct in-editor refactoring |
-| **Multi-Repo & Enterprise Scope** *(RepoPilot Loses)* | **LOSS (Single-Repo):** 25 MB / 1,500-file cap | Multi-repo doc workspaces | Single local git repo | **WIN:** Cross-repo org indexing |
+| **Multi-Repo & Enterprise Scope** *(RepoPilot Loses)* | **LOSS (Single-Repo):** 60 MB / 1,500-file cap | Multi-repo doc workspaces | Single local git repo | **WIN:** Cross-repo org indexing |
 | **Type-Aware Semantic Intelligence** *(RepoPilot Loses)* | **LOSS (AST & Heuristics):** Tree-sitter WASM + regex fallback; no compiler LSP | Static AST only | Tree-sitter PageRank map | **WIN:** Compiler-grade SCIP/LSIF graph |
 | **Credential Boundary** | Auth.js `HttpOnly` JWT + browser-only `sessionStorage` BYO keys | Cloud-hosted index | Local CLI env vars | Enterprise cloud/on-prem |
 
 ### Summary of Where RepoPilot Loses
 1. **No Autonomous Code Editing:** Intentionally read-only; use **Aider** or **Cody** when you want an agent writing directly to disk.
 2. **No Compiler Type-Checker:** Uses Tree-sitter WASM (TS/JS/Python) and lexical heuristics (Go/Rust/Java/Kotlin/C#) rather than full LSIF/SCIP language servers.
-3. **Single-Repository Cap:** Capped at `25 MB` tarballs / `1,500` files / `512 KB` per source file. Over the cap, source files are kept before tests, docs and translations (`64 KB` stack traces).
+3. **Single-Repository Cap:** Capped at `60 MB` tarballs / `1,500` files / `512 KB` per source file. Over the cap, source files are kept before tests, docs and translations (`64 KB` stack traces).
 4. **Known Operational & Benchmark Gaps:** Without Upstash Redis env vars, uncached imports share a strict `5/min` per-instance fallback limit; without `HOSTED_AI_API_KEY`, Hosted Free AI reports `configured: false`. Benchmarks do not include OTel spans or live LLM prose grading. Single remaining full-repo retrieval miss: `gin-8` (`recovery.go` legitimately outscores `gin.go` for `"DefaultEngine recovery setup"`).
 
 ---

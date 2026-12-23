@@ -36,7 +36,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.8
     },
     {
-      url: `${siteUrl}/patches`,
+      url: `${siteUrl}/issues`,
       lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.8

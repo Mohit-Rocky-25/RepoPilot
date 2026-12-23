@@ -219,4 +219,18 @@ describe("Task 2: Tar Hardening", () => {
       ).toThrow(/exceeds maximum total size/i);
     });
   });
+
+  it("accepts an archive of 38 MB, the size of matplotlib", () => {
+    const tar = zlib.gunzipSync(createCraftedTarArchive([{ name: "repo/a.py", content: "x = 1" }]));
+    // Stored, not compressed, so the archive really is this large; the trailing image is skipped
+    const image = Buffer.alloc(512 + 38 * 1024 * 1024);
+    tar.subarray(0, 512).copy(image, 0);
+    image.fill(0, 0, 100);
+    image.write("repo/big.png", 0, "utf-8");
+    image.write((38 * 1024 * 1024).toString(8).padStart(11, "0") + " ", 124, 12, "ascii");
+    const archive = zlib.gzipSync(Buffer.concat([tar.subarray(0, 1024), image, Buffer.alloc(1024)]), { level: 0 });
+    expect(archive.length).toBeGreaterThan(38 * 1024 * 1024);
+    const { contents } = extractTarballSafely(archive, { skipOversizedFiles: true, truncateOnFileCap: true });
+    expect(contents.get("a.py")).toBe("x = 1");
+  });
 });

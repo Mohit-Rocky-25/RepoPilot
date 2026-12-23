@@ -53,9 +53,16 @@ export interface ArchitectureGraphEdge {
   type: "contains" | "entry" | "dependency";
 }
 
+/** Every import between source files; `edges` holds [importer, imported] positions in `files`. */
+export interface SourceImports {
+  files: string[];
+  edges: [number, number][];
+}
+
 export interface ArchitectureGraph {
   nodes: ArchitectureGraphNode[];
   edges: ArchitectureGraphEdge[];
+  imports?: SourceImports;
 }
 
 export interface AnswerResponse {

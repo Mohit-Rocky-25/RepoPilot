@@ -9,7 +9,6 @@ import {
   Layers,
   Search,
   ExternalLink,
-  Compass,
   List,
   Eye,
   Folder,
@@ -290,6 +289,13 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo
     return graph.edges.filter((e) => displayNodeIds.has(e.source) && displayNodeIds.has(e.target));
   }, [graph.edges, displayNodeIds]);
 
+  // The files other code relies on most keep their names on screen
+  const mostImported = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of graph.edges) if (e.type === "dependency") counts.set(e.target, (counts.get(e.target) ?? 0) + 1);
+    return new Set(Array.from(counts).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id]) => id));
+  }, [graph.edges]);
+
   // Map node lookup
   const nodeById = useMemo(() => {
     const map = new Map<string, ArchitectureGraphNode>();
@@ -534,6 +540,7 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo
         node.type === "root" ||
         node.type === "entry" ||
         node.type === "dir" ||
+        mostImported.has(node.id) ||
         isHovered ||
         isSelected ||
         distance < 300;
@@ -593,11 +600,11 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo
       ctx.stroke();
       ctx.restore();
     }
-  }, [displayNodes, visibleEdges, hoveredNode, selectedNode, pointerPos, distance, is2DMode, project3D, viewFormat, theme, typeColors, isCanvasVisible, resizeTick]);
+  }, [displayNodes, visibleEdges, mostImported, hoveredNode, selectedNode, pointerPos, distance, is2DMode, project3D, viewFormat, theme, typeColors, isCanvasVisible, resizeTick]);
 
   // Mouse interaction: Hover & Drag
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (e.button === 2 || e.shiftKey) {
+    if (is2DMode || e.button === 2 || e.shiftKey) {
       setDragMode("pan");
     } else {
       setDragMode("orbit");
@@ -781,10 +788,12 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo
   const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      setYaw((y) => y + 0.1);
+      if (!is2DMode) setYaw((y) => y + 0.1);
+      else setPan((p) => ({ ...p, x: p.x - 20 }));
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      setYaw((y) => y - 0.1);
+      if (!is2DMode) setYaw((y) => y - 0.1);
+      else setPan((p) => ({ ...p, x: p.x + 20 }));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (!is2DMode) setPitch((p) => Math.min(Math.PI / 2.2, p + 0.1));
@@ -1092,16 +1101,6 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo
             </p>
           </canvas>
 
-          {/* Instructions Overlay */}
-          <div className="absolute left-3 bottom-3 p-2.5 bg-theme-surface/90 backdrop-blur-xs border border-theme-border rounded-lg shadow-sm font-mono text-[11px] text-theme-text-muted pointer-events-none space-y-0.5">
-            <div className="flex items-center gap-1.5 font-semibold text-theme-text">
-              <Compass className="w-3.5 h-3.5 text-theme-blue" />
-              <span>{is2DMode ? "2D Mode Controls" : "3D Perspective Controls"}</span>
-            </div>
-            <p>• Click + Drag to {is2DMode ? "Pan" : "Orbit"} • Shift/Right-Click to Pan</p>
-            <p>• Scroll to Zoom • Arrow Keys for Keyboard Nav</p>
-          </div>
-
           {/* Hover Tooltip */}
           {hoveredNode && !selectedNode && (
             <div className="absolute top-3 right-3 p-3 bg-theme-surface border border-theme-border rounded-xl shadow-xl font-mono text-xs space-y-1.5 max-w-xs pointer-events-none animate-fadeIn">
@@ -1303,6 +1302,12 @@ export const ArchitectureMap3D: React.FC<Props> = ({ graph, summary, owner, repo
             </>
           )}
         </div>
+      )}
+
+      {viewFormat === "canvas" && (
+        <p className="px-1 text-xs text-theme-text-muted">
+          Drag to {is2DMode ? "move the map" : "turn it; hold Shift to move it"}. Scroll to zoom. The arrow keys work too.
+        </p>
       )}
 
       {/* Legend Bar */}
