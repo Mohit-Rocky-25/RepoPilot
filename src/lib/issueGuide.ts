@@ -293,9 +293,12 @@ export async function buildIssueGuide(input: {
     if (reason) reasons.set(path, unique([...(reasons.get(path) ?? []), reason]));
   };
 
-  signals.frames.slice(0, 12).forEach((f, i) =>
-    add(f.filePath, "frame", 1 / (i + 1), `The stack trace passes through line ${f.line}`)
-  );
+  const frames = signals.frames.slice(0, 12);
+  frames.forEach((f, i) => {
+    const lines = frames.filter((other) => other.filePath === f.filePath).map((other) => other.line);
+    const where = lines.length > 1 ? `lines ${lines.slice(0, -1).join(", ")} and ${lines[lines.length - 1]}` : `line ${f.line}`;
+    add(f.filePath, "frame", 1 / (i + 1), `The stack trace passes through ${where}`);
+  });
   signals.paths.slice(0, 12).forEach((p) => add(p, "path", 1 / Math.sqrt(signals.paths.length), "Named in the issue"));
 
   const inTitle = new Set(title.match(/[A-Za-z_]\w*/g) ?? []);

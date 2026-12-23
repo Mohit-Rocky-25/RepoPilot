@@ -120,6 +120,17 @@ describe("buildIssueGuide", () => {
     expect(guide.confidence).toBe("high");
   });
 
+  it("mentions a file's trace lines once, in one reason", async () => {
+    const guide = await buildIssueGuide({
+      title: "Crash",
+      body: 'Traceback (most recent call last):\n  File "shop/pricing.py", line 5, in round_price\n  File "shop/pricing.py", line 9, in apply_discount\nIndexError: list index out of range',
+      ...shop
+    });
+    expect(guide.files[0].reasons.filter((r) => r.includes("stack trace"))).toEqual([
+      "The stack trace passes through lines 9 and 5"
+    ]);
+  });
+
   it("lists tests separately so they never push source files out", async () => {
     const guide = await buildIssueGuide({ title: "apply_discount is wrong", body: "", ...shop });
     expect(guide.files.map((f) => f.filePath)).not.toContain("tests/test_pricing.py");
