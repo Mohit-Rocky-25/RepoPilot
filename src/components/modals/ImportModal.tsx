@@ -421,7 +421,7 @@ export const ImportModal: React.FC = () => {
               <p className="text-xs text-theme-text-muted">
                 {activeTab === "github"
                   ? "Public repos work immediately; private repos use your session GitHub token."
-                  : "100% In-Browser. No code leaves your machine."}
+                  : "Read in your browser. Nothing is uploaded unless you choose a cloud AI model."}
               </p>
             </div>
           </div>
@@ -682,7 +682,7 @@ export const ImportModal: React.FC = () => {
                   <div className="flex items-center gap-2.5 p-3 rounded-lg bg-theme-surface-alt border border-theme-border text-xs font-mono text-theme-text-muted">
                     <ShieldCheck className="w-4 h-4 text-theme-green shrink-0" aria-hidden="true" />
                     <span className="text-[11px] leading-relaxed">
-                      <strong className="text-theme-text">100% Client-Side Privacy:</strong> Code is indexed in browser memory. Automatically ignores <code className="text-theme-blue">node_modules</code>, <code className="text-theme-blue">.git</code>, build artifacts, and binary assets.
+                      <strong className="text-theme-text">Stays on this computer:</strong> search, answers and debugging run in your browser. Cloud AI modes send the files that fit your question. Automatically ignores <code className="text-theme-blue">node_modules</code>, <code className="text-theme-blue">.git</code>, build artifacts, and binary assets.
                     </span>
                   </div>
 

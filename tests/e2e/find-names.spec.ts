@@ -128,5 +128,62 @@ test("names in a local folder are looked up in the browser and nothing is sent",
   const panel = page.getByRole("region", { name: "applyDiscount" });
   await panel.getByRole("button", { name: /price\.ts.*line 3/ }).click();
   await expect(page.getByRole("region", { name: /Code viewer for .*price\.ts/ })).toBeVisible();
-  expect(sent.filter((u) => /symbols|file|import/.test(u))).toEqual([]);
+
+  await page.getByRole("link", { name: "Ask", exact: true }).first().click();
+  await expect(page.getByText("Nothing is sent.", { exact: false })).toBeVisible();
+  await page.getByRole("textbox").first().fill("Where is applyDiscount defined?");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/price\.ts/).first()).toBeVisible();
+  expect(sent.filter((u) => !u.includes("/api/auth/"))).toEqual([]);
 });
+
+test("a GitHub address with only the site name replaced opens the repository", async ({ page }) => {
+  await openCart(page);
+  await page.goto("/acme/shop/blob/abc1234/src/price.ts");
+  await expect(page).toHaveURL(/explore\?owner=acme&repo=shop&sha=abc1234&file=src%2Fprice\.ts/);
+  await expect(page.getByRole("region", { name: "Code viewer for src/price.ts" })).toBeVisible();
+  expect((await page.request.get("/settings/no-such-page")).status()).toBe(404);
+});
+
+test("a question typed in search is answered, and its link asks it again", async ({ page }) => {
+  await openCart(page);
+  const asked: { owner: string; repo: string; sha: string; question: string }[] = [];
+  await page.route("**/api/ai/ask", (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true, answer: "In price.ts.", citations: [], confidence: "high" } });
+  });
+  await page.goto("/search");
+  await page.getByLabel(/ask a question/).fill("How are discounts applied?");
+  await page.getByRole("button", { name: "Get an answer" }).click();
+  await expect(page.getByText("In price.ts.")).toBeVisible();
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/assistant?owner=acme&repo=shop&sha=abc1234&q=How+are+discounts+applied%3F");
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[1]).toMatchObject({ owner: "acme", repo: "shop", sha: "abc1234", question: "How are discounts applied?" });
+});
+
+for (const sha of ["main", "abc12345"]) {
+  test(`a link to ${sha === "main" ? "a branch" : "a short commit"} loads the repository once`, async ({ page }) => {
+    const commit = "abc12345".padEnd(40, "0");
+    let imports = 0;
+    await page.route("**/api/github/import", (route) => {
+      imports++;
+      return route.fulfill({
+        json: {
+          repository: { owner: "acme", repo: "shop", fullName: "acme/shop", url: "https://github.com/acme/shop", defaultBranch: "main", selectedRevision: commit },
+          revision: { commitSha: commit },
+          tree: Object.keys(files).map((path) => ({ path, type: "blob", size: files[path].length, language: "TypeScript" }))
+        }
+      });
+    });
+    await page.route("**/api/github/file?**", (route) =>
+      route.fulfill({ json: { content: files[new URL(route.request().url()).searchParams.get("path")!] } })
+    );
+    await page.goto(`/acme/shop/blob/${sha}/src/price.ts`);
+    await expect(page.locator('[data-code-line="3"]')).toContainText("applyDiscount");
+    await page.waitForTimeout(1500);
+    expect(imports).toBe(1);
+    await expect(page.locator('[data-code-line="3"]')).toBeVisible();
+  });
+}

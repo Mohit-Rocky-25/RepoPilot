@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Added
+- MCP server at `/api/mcp`: coding agents can search a public repository, find definitions, see what a file affects, get a reading order and find the files behind an issue.
+- Replace `github.com` with the site's address to open a repository, file, issue or pull request here. There is an "Open in RepoPilot" badge for READMEs.
+- Answers have a link that opens the same repository, commit and question for somebody else.
 - "What depends on this file?" in the explorer: the files that use it, the names they take, and the tests to run first.
 - "Where to start" in the explorer: up to seven files that explain most of a project, in order, each with a reason.
 - Read a pull request: paste a link to see what each changed file affects, which changes have no test alongside them, and which tests to run.
@@ -19,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `npm run eval:issues` tests the issue guide on 300 fixed bug reports; CI runs a short version.
 
 ### Changed
+- Questions about a local folder, and stack traces from it, are worked out in the browser. Cloud AI modes get only the files that fit the question, and the page says so.
+- A question typed in Search gets an answer; names and words still search.
+- Search in local folders uses Tree-sitter, with Go, Rust and Java added in the browser.
+- The Python engine is frozen: it still works and is still tested, but gets no new features.
 - When a repository has more than 1,500 files, real tests are kept before test data, docs and playgrounds.
 - Workplace and Saved Workspaces are one page, Saved. Patch review is a step inside Debug. Old addresses redirect.
 - Opening a file gives it its own address, so Back returns to the file and line before it, and a shared link includes the line.
@@ -27,6 +34,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Repositories with archives up to 60 MB can be opened (was 25 MB), which includes matplotlib.
 
 ### Fixed
+- A link to a branch or a short commit imported the repository again and again until the rate limit stopped it.
+- The import window said no code leaves your machine, but asking about a local folder sent up to 180 KB of it to the server, and stack traces sent the files they named.
+- Light tints of theme colours, used about 150 times, produced no colour at all.
 - TypeScript interfaces with generic call signatures and no semicolons, as in SWR, lost most of the symbols after them.
 - The highlighted line in the code viewer had no background colour, and the phone menu bar was see-through.
 - `#private` names in JavaScript were coloured as comments.

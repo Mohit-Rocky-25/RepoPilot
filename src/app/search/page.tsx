@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search as SearchIcon,
   FileCode,
@@ -18,13 +18,17 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import type { SearchResult } from "@repopilot/core";
 import { SearchEngine } from "@repopilot/search";
-import { extractSymbolsSync } from "@repopilot/indexer";
 import { clientFetch } from "@/lib/api";
+import { looksLikeQuestion } from "@/lib/repoAddress";
+import { getRepoSymbols } from "@/lib/repoSymbolIndex";
+import { useLinkedRepository } from "@/lib/useLinkedRepository";
 import { probePythonEngineHealth, searchWithPythonEngine } from "@/lib/engineClient";
 
 function SearchContent() {
   const searchParams = useSearchParams();
   const urlQuery = searchParams.get("q") || "";
+  const router = useRouter();
+  useLinkedRepository();
 
   const { currentRepo, files, hydrateFiles, setIsImportModalOpen } = useRepository();
 
@@ -47,6 +51,12 @@ function SearchContent() {
 
   const hydratedFileCount = useMemo(
     () => files.filter((f) => typeof f.content === "string" && f.content.length > 0).length,
+    [files]
+  );
+
+  // Kept between searches, so that the symbols are only worked out once
+  const localContents = useMemo(
+    () => new Map(files.flatMap((f) => (typeof f.content === "string" && f.content ? [[f.path, f.content] as const] : []))),
     [files]
   );
 
@@ -137,19 +147,11 @@ function SearchContent() {
           setServerSearchFailed(true);
         }
 
-        const fileContents = new Map<string, string>();
-        const extractedSymbols = [];
-        for (const f of files) {
-          if (typeof f.content === "string" && f.content.length > 0) {
-            fileContents.set(f.path, f.content);
-            extractedSymbols.push(...extractSymbolsSync(f.path, f.content, f.language));
-          }
-        }
 
         const engine = new SearchEngine({
           files,
-          symbols: extractedSymbols,
-          fileContents
+          symbols: await getRepoSymbols(files, localContents),
+          fileContents: localContents
         });
 
         const matches = engine.search({
@@ -165,7 +167,7 @@ function SearchContent() {
         setIsSearching(false);
       }
     },
-    [query, currentRepo, files, searchType, selectedLanguage, pathPrefix]
+    [query, currentRepo, files, localContents, searchType, selectedLanguage, pathPrefix]
   );
 
   // Keep input synced with URL query param changes
@@ -248,7 +250,7 @@ function SearchContent() {
           <span>Code &amp; Symbol Search</span>
         </h1>
         <p className="text-xs text-theme-text-muted mt-0.5 font-mono">
-          Searches names, symbols and file text across {files.length} files in {currentRepo.owner}/{currentRepo.repo}.
+          Searches names, symbols and file text across {files.length} files in {currentRepo.owner}/{currentRepo.repo}. A question gets an answer with the lines behind it.
         </p>
       </div>
 
@@ -303,15 +305,16 @@ function SearchContent() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void runSearch();
+            if (looksLikeQuestion(query)) router.push(`/assistant?q=${encodeURIComponent(query.trim())}`);
+            else void runSearch();
           }}
           className="flex flex-col sm:flex-row gap-2"
         >
           <div className="flex-1">
             <Input
               type="text"
-              aria-label="Search code, symbols, or filenames"
-              placeholder="Search functions, classes, file names, or code patterns..."
+              aria-label="Search code, symbols, or filenames, or ask a question"
+              placeholder="A name, some text, or a question"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               icon={<SearchIcon className="w-4 h-4" />}
@@ -325,7 +328,7 @@ function SearchContent() {
             icon={<SearchIcon className="w-4 h-4" />}
             className="shrink-0"
           >
-            Search Code
+            {looksLikeQuestion(query) ? "Get an answer" : "Search Code"}
           </Button>
         </form>
 

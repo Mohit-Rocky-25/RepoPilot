@@ -25,7 +25,8 @@ import {
   Download,
   Trash2,
   ArrowRight,
-  Loader2
+  Loader2,
+  Link2
 } from "lucide-react";
 import { useRepository } from "@/context/RepositoryContext";
 import { Card } from "@/components/ui/Card";
@@ -41,6 +42,7 @@ import {
 } from "@repopilot/ai";
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import { clientFetch } from "@/lib/api";
+import { useLinkedRepository } from "@/lib/useLinkedRepository";
 import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
 import { diagnoseOllamaConnection, type OllamaDiagnosticResult } from "@/lib/ollamaDiagnostics";
 import { MarkdownAnswer } from "@/components/assistant/MarkdownAnswer";
@@ -212,57 +214,6 @@ function deserializeMessagesToHistory(messages: StoredAssistantMessage[], repoKe
 }
 
 // Bound local repository context comfortably under the 256 KB /api/ai/ask payload ceiling
-function buildLocalContextFiles(
-  allFiles: RepositoryFile[],
-  question: string,
-  targetFilePath?: string
-) {
-  const MAX_TOTAL_BYTES = 180_000;
-  const terms = question
-    .toLowerCase()
-    .split(/[^a-z0-9_./-]+/)
-    .filter((t) => t.length >= 3);
-
-  const ranked = [...allFiles]
-    .filter((f) => f.type === "blob" && !f.isBinary)
-    .map((f) => {
-      let score = 0;
-      const lowerPath = f.path.toLowerCase();
-      if (targetFilePath && f.path === targetFilePath) score += 100;
-      if (/^(package\.json|pyproject\.toml|go\.mod|cargo\.toml|readme\.md)$/i.test(f.path)) score += 25;
-      if (/(index|main|app|server|route)\.(ts|tsx|js|py|go|rs)$/i.test(f.path)) score += 10;
-      for (const term of terms) {
-        if (lowerPath.includes(term)) score += 12;
-        if (f.content && f.content.toLowerCase().includes(term)) score += 6;
-      }
-      return { f, score };
-    })
-    .sort((a, b) => b.score - a.score);
-
-  let usedBytes = 0;
-  const out: Array<{ path: string; content?: string; language?: string; size?: number; lineCount?: number }> = [];
-  for (const { f } of ranked) {
-    if (out.length >= 400) break;
-    let content: string | undefined;
-    if (typeof f.content === "string" && usedBytes < MAX_TOTAL_BYTES) {
-      const remaining = MAX_TOTAL_BYTES - usedBytes;
-      const snippet = f.content.slice(0, Math.min(20_000, remaining));
-      if (snippet.length > 0) {
-        content = snippet;
-        usedBytes += snippet.length;
-      }
-    }
-    out.push({
-      path: f.path,
-      language: f.language,
-      size: f.size,
-      lineCount: f.lineCount,
-      ...(content !== undefined ? { content } : {})
-    });
-  }
-  return out;
-}
-
 export default function AssistantPage() {
   const {
     currentRepo,
@@ -272,6 +223,7 @@ export default function AssistantPage() {
     setIsImportModalOpen
   } = useRepository();
 
+  const linkedRepoOpen = useLinkedRepository();
   const [engineMode, setEngineMode] = useState<AssistantEngineMode>("offline");
   const [learningMode, setLearningMode] = useState<AssistantLearningMode>("learn");
   const [contextTokenBudget, setContextTokenBudget] = useState<number>(4000);
@@ -733,16 +685,17 @@ export default function AssistantPage() {
           { role: "assistant" as const, content: h.answer.slice(0, 350) }
         ]);
 
-      const localPayload = effectiveRepo.isLocal
+      const localQuestion = effectiveRepo.isLocal
         ? {
-            isLocal: true,
-            localContext: {
-              repoKey: effectiveRepo.fullName,
-              files: buildLocalContextFiles(files, qText.trim(), targetFileParam),
-              symbols: []
-            }
+            question: qText.trim(),
+            repoFullName: effectiveRepo.fullName,
+            files,
+            targetFilePath: targetFileParam,
+            tokenBudget: contextTokenBudget,
+            learningMode,
+            history: recentHistory
           }
-        : { isLocal: false };
+        : null;
 
       // Validate selected Ollama model against actually installed models when available
       const effectiveOllamaModel =
@@ -763,7 +716,7 @@ export default function AssistantPage() {
       try {
         // Path A: Local Ollama connected in browser -> fetch grounded prompt & run browser-direct to localhost:11434!
         if (!isSampleMode && engineMode === "ollama" && ollamaDiag?.status === "connected") {
-          const ctxRes = await clientFetch("/api/ai/ask", {
+          const fetchContext = () => clientFetch("/api/ai/ask", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: controller.signal,
@@ -779,13 +732,18 @@ export default function AssistantPage() {
               contextTokenBudget,
               learningMode,
               conversationHistory: recentHistory,
-              contextOnly: true,
-              ...localPayload
+              contextOnly: true
             })
           });
 
-          const ctxData = await ctxRes.json();
-          if (!ctxRes.ok) throw new Error(ctxData.error || "Failed to retrieve repository context.");
+          let ctxData: any;
+          if (localQuestion) {
+            ctxData = await (await import("@/lib/localAnswer")).answerFromLocalFiles({ ...localQuestion, contextOnly: true });
+          } else {
+            const ctxRes = await fetchContext();
+            ctxData = await ctxRes.json();
+            if (!ctxRes.ok) throw new Error(ctxData.error || "Failed to retrieve repository context.");
+          }
 
           if (ctxData.refused || !ctxData.contextOnly) {
             const item: QAItem = {
@@ -907,7 +865,19 @@ export default function AssistantPage() {
         }
 
         // Path B: Hosted Free AI, BYO Key, or Offline Deterministic Engine
-        const res = await clientFetch("/api/ai/ask", {
+        // Only a cloud model needs anything from a local folder, and then only the files that fit the question
+        const usesCloud = !isSampleMode && (engineMode === "hosted" || engineMode === "openai-compatible");
+        const localPayload =
+          localQuestion && usesCloud
+            ? {
+                isLocal: true,
+                localContext: {
+                  repoKey: effectiveRepo.fullName,
+                  files: await (await import("@/lib/localAnswer")).filesForQuestion(localQuestion)
+                }
+              }
+            : { isLocal: false };
+        const ask = () => clientFetch("/api/ai/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
@@ -927,8 +897,14 @@ export default function AssistantPage() {
           })
         });
 
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to get an answer.");
+        let data: any;
+        if (localQuestion && !usesCloud) {
+          data = await (await import("@/lib/localAnswer")).answerFromLocalFiles(localQuestion);
+        } else {
+          const res = await ask();
+          data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to get an answer.");
+        }
 
         const newItem: QAItem = {
           id: "qa-" + Date.now(),
@@ -984,7 +960,7 @@ export default function AssistantPage() {
 
   // Auto-run ?q= once when arriving from another page, or a starter question for the demo repo
   useEffect(() => {
-    if (!effectiveRepo) return;
+    if (!effectiveRepo || !linkedRepoOpen) return;
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const q = urlParams.get("q")?.trim() || (isSampleMode ? DEMO_QUESTION : "");
@@ -994,7 +970,7 @@ export default function AssistantPage() {
         void handleAsk(q);
       }
     } catch {}
-  }, [effectiveRepo, isSampleMode, handleAsk]);
+  }, [effectiveRepo, isSampleMode, handleAsk, linkedRepoOpen]);
 
   const handleOpenCitationPreview = async (cit: SourceReference) => {
     // For local repositories, read straight from in-memory files[] instead of calling /api/github/file?owner=local
@@ -1099,6 +1075,14 @@ export default function AssistantPage() {
       const text = await navigator.clipboard.readText();
       if (text.trim()) setQuestion(text.trim());
     } catch {}
+  };
+
+  /** A link that opens this repository at this commit and asks the same question. */
+  const linkToQuestion = (question: string) => {
+    const params = new URLSearchParams({ owner: effectiveRepo!.owner, repo: effectiveRepo!.repo });
+    if (effectiveRepo!.selectedRevision) params.set("sha", effectiveRepo!.selectedRevision);
+    params.set("q", question);
+    return `${window.location.origin}/assistant?${params}`;
   };
 
   const handleCopyAnswer = (id: string, text: string) => {
@@ -1218,6 +1202,13 @@ export default function AssistantPage() {
             Evidence-grounded exploration and synthesis for {effectiveRepo.owner}/{effectiveRepo.repo}
             {effectiveRepo.isLocal ? " (Local Memory)" : ""}.
           </p>
+          {effectiveRepo.isLocal && (
+            <p className="text-xs text-theme-text-muted mt-1">
+              {engineMode === "hosted" || engineMode === "openai-compatible"
+                ? "This AI mode sends the files that fit your question to the model's provider. Switch to Offline or Ollama to keep them on this computer."
+                : "Questions about this folder are answered on this computer. Nothing is sent."}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1560,6 +1551,21 @@ export default function AssistantPage() {
                   <span className="text-[11px] font-mono text-theme-text-muted">
                     {item.timestamp}
                   </span>
+                  {effectiveRepo && !effectiveRepo.isLocal && (
+                    <button
+                      type="button"
+                      aria-label="Copy a link to this question"
+                      onClick={() => handleCopyAnswer(`link-${item.id}`, linkToQuestion(item.question))}
+                      className="p-1 rounded text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-alt transition-colors cursor-pointer"
+                      title="Copy a link to this question"
+                    >
+                      {copiedItemId === `link-${item.id}` ? (
+                        <Check className="w-3.5 h-3.5 text-theme-green" />
+                      ) : (
+                        <Link2 className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label="Copy full answer"

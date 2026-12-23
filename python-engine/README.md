@@ -1,5 +1,7 @@
 # RepoPilot Python Engine
 
+> **Frozen.** This engine gets no new features. The website and its [MCP server](../README.md#4-use-it-from-a-coding-agent-mcp) run on the TypeScript engine in `packages/`.
+
 Deterministic codebase intelligence engine built with Python `ast`, `libcst`, `tree-sitter-language-pack`, `sqlite3` (FTS5), `Typer`, and `FastAPI`.
 
 ## Installation

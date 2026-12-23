@@ -65,7 +65,8 @@ const nextConfig = {
     "/api/symbols/lookup": GRAMMAR_FILES,
     "/api/impact": GRAMMAR_FILES,
     "/api/reading-path": GRAMMAR_FILES,
-    "/api/pulls/read": GRAMMAR_FILES
+    "/api/pulls/read": GRAMMAR_FILES,
+    "/api/mcp": GRAMMAR_FILES
   },
   async redirects() {
     return [
@@ -83,8 +84,9 @@ const nextConfig = {
       }
     ];
   },
-  webpack: (config) => {
+  webpack: (config, { isServer }) => {
     config.resolve.fallback = { fs: false, path: false };
+    if (!isServer) config.resolve.alias.typescript = false;
     return config;
   }
 };

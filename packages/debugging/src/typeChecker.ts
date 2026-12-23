@@ -21,6 +21,8 @@ export function runLightweightTypeCheck(
   try {
     // eslint-disable-next-line
     const ts = require("typescript");
+    // Left out of the browser build, where it would add several megabytes
+    if (!ts.createSourceFile) return { status: "not_run", reason: "The TypeScript check runs on the server only." };
 
     const sourceFile = ts.createSourceFile(
       filePath,
