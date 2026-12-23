@@ -696,7 +696,9 @@ export default function AssistantPage() {
       default:
         return [
           `Give me a step-by-step mental model of how ${repoName} works`,
-          `Where is the main entry point (${entry}) and how does initialization work?`,
+          entry === "the main entry point"
+            ? "Where is the main entry point and how does initialization work?"
+            : `Where is the main entry point (${entry}) and how does initialization work?`,
           `What are the key modules in ${mod1}/ and how should a new contributor navigate them?`,
           `What is the tech stack, frameworks, and key dependencies?`,
           `Where are automated tests configured and how do I run them?`

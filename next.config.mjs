@@ -62,6 +62,9 @@ const nextConfig = {
     "/api/search": GRAMMAR_FILES,
     "/api/ai/ask": GRAMMAR_FILES
   },
+  async redirects() {
+    return [{ source: "/examples", destination: "/", permanent: true }];
+  },
   async headers() {
     return [
       {

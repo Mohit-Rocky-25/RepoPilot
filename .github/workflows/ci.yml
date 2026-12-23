@@ -68,8 +68,7 @@ jobs:
         run: npm run theme:check
 
       - name: Run Dependency Audit (Fail on High Severity)
-        run: npm audit --audit-level=high || true
-        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Run ESLint
         run: npm run lint
@@ -82,6 +81,12 @@ jobs:
 
       - name: Run Retrieval Benchmark Eval
         run: npm run eval
+
+      - name: Check Retrieval on Unseen Repositories (Top 5 >= 85%)
+        run: npm run eval:unseen
+
+      - name: Check Home Page Samples Against GitHub
+        run: npm run samples:check
 
       - name: Run Next.js Production Build
         run: npm run build

@@ -69,19 +69,6 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
         })
       });
     });
-
-    await page.route("**/api/ai/status", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          available: false,
-          model: "qwen2.5-coder:7b",
-          status: "offline",
-          guidance: "Run 'ollama run qwen2.5-coder:7b' in terminal"
-        })
-      });
-    });
   });
 
   // ==========================================

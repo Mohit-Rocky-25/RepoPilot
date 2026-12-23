@@ -31,7 +31,6 @@ Thumbs.db
 .env.*.local
 
 # IDE Workspaces
-HEXON.code-workspace
 
 # Python Engine
 .venv/
