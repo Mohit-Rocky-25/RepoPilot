@@ -27,6 +27,8 @@
       "@repopilot/github/*": ["./packages/github/src/*"],
       "@repopilot/indexer": ["./packages/indexer/src/index.ts"],
       "@repopilot/indexer/*": ["./packages/indexer/src/*"],
+      "@repopilot/navigation": ["./packages/navigation/src/index.ts"],
+      "@repopilot/navigation/*": ["./packages/navigation/src/*"],
       "@repopilot/search": ["./packages/search/src/index.ts"],
       "@repopilot/search/*": ["./packages/search/src/*"],
       "@repopilot/analysis": ["./packages/analysis/src/index.ts"],

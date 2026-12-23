@@ -53,7 +53,9 @@ const config: Config = {
           "code-string": "var(--code-string)",
           "code-number": "var(--code-number)",
           "code-type": "var(--code-type)",
-          "code-fn": "var(--code-fn)"
+          "code-fn": "var(--code-fn)",
+          "code-line": "var(--code-line)",
+          "code-mark": "var(--code-mark)"
         },
         linear: {
           canvas: "var(--linear-canvas)",

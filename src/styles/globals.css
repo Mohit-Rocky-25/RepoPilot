@@ -59,6 +59,8 @@
     --code-number: #FCD34D;
     --code-type: #5EEAD4;
     --code-fn: #7DD3FC;
+    --code-line: rgba(125, 211, 252, 0.14);
+    --code-mark: rgba(125, 211, 252, 0.28);
     --code-highlight: rgba(125, 211, 252, 0.16);
     --code-highlight-border: #7DD3FC;
 
@@ -180,6 +182,8 @@
     --code-number: #FCD34D;
     --code-type: #5EEAD4;
     --code-fn: #7DD3FC;
+    --code-line: rgba(125, 211, 252, 0.14);
+    --code-mark: rgba(125, 211, 252, 0.28);
     --code-highlight: rgba(125, 211, 252, 0.2);
     --code-highlight-border: #7DD3FC;
 

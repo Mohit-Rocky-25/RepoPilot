@@ -10,14 +10,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 - Start an issue: paste a GitHub issue and get the files it is most likely about, with exact lines, reasons, a reading order and related tests. The home page accepts issue links too.
 - Folder map: folders and files as boxes with real import counts, grouped by how much other code depends on them. The 3D view is still there.
+- Select a name in the code to see where it is defined and used, or Ctrl/⌘ + click to go to the definition. It follows imports in JavaScript, TypeScript, Python and Go, and says when it can only match the name. Local folders are searched in the browser.
+- `npm run eval:navigation` compares go to definition with the languages' own tools on eight projects; CI runs four of them.
 - `npm run eval:issues` tests the issue guide on 300 fixed bug reports; CI runs a short version.
 
 ### Changed
 - Workplace and Saved Workspaces are one page, Saved. Patch review is a step inside Debug. Old addresses redirect.
+- Opening a file gives it its own address, so Back returns to the file and line before it, and a shared link includes the line.
+- The file tree and the code scroll inside the page instead of stretching it.
 - The sidebar and the phone menu share one shorter list of pages.
 - Repositories with archives up to 60 MB can be opened (was 25 MB), which includes matplotlib.
 
 ### Fixed
+- TypeScript interfaces with generic call signatures and no semicolons, as in SWR, lost most of the symbols after them.
+- The highlighted line in the code viewer had no background colour, and the phone menu bar was see-through.
+- `#private` names in JavaScript were coloured as comments.
 - Search and answers crashed on TypeScript-heavy repositories such as vite and hono. Node 24 needed 2.5 GB to optimise the TypeScript parser, more than a Vercel function has; parsing now peaks near 300 MB.
 - Dragging the 2D map did nothing; it now moves the map.
 - Files on the 3D map hang under their own folder instead of the top one.

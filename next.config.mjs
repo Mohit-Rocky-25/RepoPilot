@@ -61,7 +61,8 @@ const nextConfig = {
   outputFileTracingIncludes: {
     "/api/search": GRAMMAR_FILES,
     "/api/ai/ask": GRAMMAR_FILES,
-    "/api/issues/guide": GRAMMAR_FILES
+    "/api/issues/guide": GRAMMAR_FILES,
+    "/api/symbols/lookup": GRAMMAR_FILES
   },
   async redirects() {
     return [

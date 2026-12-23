@@ -26,6 +26,8 @@ import {
 import dynamic from "next/dynamic";
 import { useRepository } from "@/context/RepositoryContext";
 import { FileTree } from "@/components/explorer/FileTree";
+import { SymbolPanel, type SymbolPanelState } from "@/components/explorer/SymbolPanel";
+import type { NameClick } from "@/components/ui/CodeViewer";
 
 const CodeViewer = dynamic(
   () => import("@/components/ui/CodeViewer").then((m) => m.CodeViewer),
@@ -51,6 +53,7 @@ import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
 import { generateMarkdownReport, downloadMarkdownReport } from "@/lib/reportGenerator";
 import { getIndexFromIndexedDB, saveIndexToIndexedDB } from "@/lib/browserIndexCache";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { findSymbol, positionOf, type SymbolPosition } from "@/lib/findSymbol";
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -63,6 +66,13 @@ function getParentDirectory(filePath: string): string | null {
   if (parts.length <= 1) return null;
   return parts.slice(0, -1).join("/");
 }
+
+/** Files whose names can be looked up. */
+const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kts?|cpp|cc|cxx|hpp|h)$/i;
+
+/** Tells one address of this page from another. */
+const placeKey = (params: { get(name: string): string | null }) =>
+  ["owner", "repo", "sha", "file", "line"].map((name) => params.get(name) ?? "").join("\0");
 
 function ExploreContent() {
   const searchParams = useSearchParams();
@@ -87,6 +97,8 @@ function ExploreContent() {
   const [loadingTree, setLoadingTree] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirSearchQuery, setDirSearchQuery] = useState("");
+  const [showAllSymbols, setShowAllSymbols] = useState(false);
+  const [symbolPanel, setSymbolPanel] = useState<SymbolPanelState | null>(null);
   const [highlightRange, setHighlightRange] = useState<[number, number] | undefined>(
     initialLine ? [initialLine, initialLine] : undefined
   );
@@ -236,9 +248,15 @@ function ExploreContent() {
   }, [files]);
 
   // Handle file selection from URL query param
-  const exploreStateRef = useRef({ initialLine, selectedFile, selectedDirectory });
-  exploreStateRef.current = { initialLine, selectedFile, selectedDirectory };
-  const handleFileSelectRef = useRef<(file: RepositoryFile) => Promise<void>>(async () => {});
+  const exploreStateRef = useRef({ selectedFile, selectedDirectory });
+  exploreStateRef.current = { selectedFile, selectedDirectory };
+  const loadFileRef = useRef<(file: RepositoryFile, line?: number) => Promise<void>>(async () => {});
+  /** The address whose file is on screen, so it is opened once and not again when `files` changes. */
+  const shownRef = useRef("");
+  /** The line the reader was last on, which Back returns to. */
+  const lineRef = useRef<number | undefined>(undefined);
+  const loadCount = useRef(0);
+  const lookupCount = useRef(0);
 
   useEffect(() => {
     if (fileParam && files.length > 0) {
@@ -248,12 +266,9 @@ function ExploreContent() {
         files.find((f) => f.path.toLowerCase() === cleanParam.toLowerCase()) ||
         (cleanParam.toLowerCase().includes("readme") ? findReadmeFile(files) : undefined);
 
-      if (targetFile) {
-        void handleFileSelectRef.current(targetFile);
-        const line = exploreStateRef.current.initialLine;
-        if (line) {
-          setHighlightRange([line, line]);
-        }
+      if (targetFile && shownRef.current !== placeKey(searchParams)) {
+        shownRef.current = placeKey(searchParams);
+        void loadFileRef.current(targetFile, initialLine);
       }
     } else if (dirParam && files.length > 0 && !exploreStateRef.current.selectedFile) {
       setSelectedDirectory(dirParam);
@@ -261,15 +276,17 @@ function ExploreContent() {
     } else if (files.length > 0 && !exploreStateRef.current.selectedFile && !exploreStateRef.current.selectedDirectory) {
       const readme = findReadmeFile(files);
       if (readme) {
-        void handleFileSelectRef.current(readme);
+        void loadFileRef.current(readme);
       } else {
         const firstCode = files.find((f) => !f.isBinary && f.type === "blob");
-        if (firstCode) void handleFileSelectRef.current(firstCode);
+        if (firstCode) void loadFileRef.current(firstCode);
       }
     }
-  }, [fileParam, dirParam, files]);
+  }, [fileParam, dirParam, files, searchParams, initialLine]);
 
-  const handleFileSelect = async (file: RepositoryFile) => {
+  const loadFile = async (file: RepositoryFile, line?: number) => {
+    const load = ++loadCount.current;
+    lineRef.current = line;
     setSelectedFile(file);
     const parentDir = getParentDirectory(file.path);
     if (parentDir) {
@@ -277,10 +294,12 @@ function ExploreContent() {
     }
     setViewMode("code");
     setActiveMobileTab("code");
-    setHighlightRange(undefined);
+    setHighlightRange(line ? [line, line] : undefined);
+    setShowAllSymbols(false);
     setError(null);
 
     if (file.content) {
+      setLoadingContent(false);
       setFileContent(file.content);
       extractSymbolsForFile(file.path, file.content, file.language);
       return;
@@ -314,17 +333,86 @@ function ExploreContent() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Failed to load file content (HTTP ${res.status})`);
+      if (load !== loadCount.current) return;
 
       setFileContent(data.content);
       updateFileContent(file.path, data.content);
       extractSymbolsForFile(file.path, data.content, file.language);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch file content");
+      if (load === loadCount.current) setError(err instanceof Error ? err.message : "Failed to fetch file content");
     } finally {
-      setLoadingContent(false);
+      if (load === loadCount.current) setLoadingContent(false);
     }
   };
-  handleFileSelectRef.current = handleFileSelect;
+  loadFileRef.current = loadFile;
+
+  const addressOf = (path: string, line?: number) => {
+    const params = new URLSearchParams();
+    if (currentRepo && !currentRepo.isLocal) {
+      params.set("owner", currentRepo.owner);
+      params.set("repo", currentRepo.repo);
+      const sha = currentRepo.selectedRevision || shaParam;
+      if (sha) params.set("sha", sha);
+    }
+    params.set("file", path);
+    if (line) params.set("line", String(line));
+    return params;
+  };
+
+  /** Opens a file and gives it its own address, so Back returns to the file and line before it. */
+  const handleFileSelect = (file: RepositoryFile, line?: number) => {
+    const next = addressOf(file.path, line);
+    if (selectedFile) window.history.replaceState(null, "", `/explore?${addressOf(selectedFile.path, lineRef.current)}`);
+    if (`?${next}` !== window.location.search) window.history.pushState(null, "", `/explore?${next}`);
+    shownRef.current = placeKey(next);
+    void loadFile(file, line);
+  };
+
+  const openPlace = (place: { filePath: string; line: number }) => {
+    const file = files.find((f) => f.path === place.filePath);
+    if (file) handleFileSelect(file, place.line);
+  };
+
+  const localContents = useMemo(
+    () => (currentRepo?.isLocal ? new Map(files.flatMap((f) => (f.content ? [[f.path, f.content] as const] : []))) : undefined),
+    [currentRepo?.isLocal, files]
+  );
+
+  const lookUp = async (name: string, position: SymbolPosition, jump = false) => {
+    if (!currentRepo) return;
+    const lookup = ++lookupCount.current;
+    setSymbolPanel({ name, status: "loading" });
+    try {
+      const result = await findSymbol(currentRepo, position, localContents);
+      if (lookup !== lookupCount.current) return;
+      setSymbolPanel({ name, status: "done", result });
+      const [definition] = result?.definitions ?? [];
+      const isHere = definition?.filePath === position.file && definition.line === position.line;
+      if (jump && result?.certain && definition && !isHere) openPlaceRef.current(definition);
+    } catch (err) {
+      if (lookup !== lookupCount.current) return;
+      setSymbolPanel({ name, status: "error", message: err instanceof Error ? err.message : "This name could not be looked up." });
+    }
+  };
+  // The lookup takes a moment, and the reader may have moved on by the time it answers
+  const openPlaceRef = useRef(openPlace);
+  openPlaceRef.current = openPlace;
+
+  const handleNameClick = ({ name, line, column, jump }: NameClick) => {
+    if (!selectedFile) return;
+    lineRef.current = line;
+    void lookUp(name, { file: selectedFile.path, line, column }, jump);
+  };
+
+  useEffect(() => {
+    lookupCount.current++;
+    setSymbolPanel(null);
+  }, [currentRepo?.fullName]);
+
+  const closeSymbolPanel = () => {
+    lookupCount.current++;
+    setSymbolPanel(null);
+  };
 
   const handleDirectorySelect = (dirPath: string) => {
     setSelectedDirectory(dirPath);
@@ -344,18 +432,20 @@ function ExploreContent() {
 
   const handleSymbolClick = (sym: IndexedSymbol) => {
     setHighlightRange([sym.startLine, sym.endLine]);
+    lineRef.current = sym.startLine;
+    const position = positionOf(fileContent, sym.filePath, sym.startLine, sym.name);
+    if (position) void lookUp(sym.name, position);
   };
 
   const handleShareAnalysis = () => {
     if (!currentRepo) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("owner", currentRepo.owner);
-    url.searchParams.set("repo", currentRepo.repo);
-    if (currentRepo.selectedRevision) {
-      url.searchParams.set("sha", currentRepo.selectedRevision);
-    }
+    const url = new URL("/explore", window.location.origin);
     if (selectedFile) {
-      url.searchParams.set("file", selectedFile.path);
+      url.search = addressOf(selectedFile.path, highlightRange?.[0]).toString();
+    } else {
+      url.searchParams.set("owner", currentRepo.owner);
+      url.searchParams.set("repo", currentRepo.repo);
+      if (currentRepo.selectedRevision) url.searchParams.set("sha", currentRepo.selectedRevision);
     }
     void copyTextToClipboard(url.toString()).then((ok) => {
       if (ok) {
@@ -620,7 +710,8 @@ function ExploreContent() {
   }
 
   return (
-    <div className="space-y-3">
+    // On a phone the panel covers the lower half, so the page needs that much more to scroll
+    <div className={`space-y-3 ${symbolPanel ? "max-md:pb-[45dvh]" : ""}`}>
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2.5 border-b border-theme-border gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -820,7 +911,7 @@ function ExploreContent() {
       </div>
 
       {/* Explorer Dual-Pane Layout */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:h-[calc(100dvh-210px)] min-h-[480px]">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:grid-rows-[minmax(0,1fr)] md:h-[calc(100dvh-210px)] min-h-[480px]">
         {/* Left Pane: File Tree */}
         <div className={`md:col-span-4 lg:col-span-3 h-full ${activeMobileTab === "tree" ? "block" : "hidden md:block"}`}>
           {loadingTree ? (
@@ -833,7 +924,7 @@ function ExploreContent() {
               files={files}
               selectedPath={selectedFile?.path || null}
               selectedDirectory={selectedDirectory}
-              onSelectFile={handleFileSelect}
+              onSelectFile={(file) => handleFileSelect(file)}
               onSelectDirectory={handleDirectorySelect}
             />
           )}
@@ -1317,7 +1408,7 @@ function ExploreContent() {
                     <Code2 className="w-3 h-3 text-theme-blue" />
                     Symbols:
                   </span>
-                  {symbols.slice(0, 15).map((sym) => (
+                  {(showAllSymbols ? symbols : symbols.slice(0, 15)).map((sym) => (
                     <button
                       key={sym.id}
                       onClick={() => handleSymbolClick(sym)}
@@ -1337,74 +1428,92 @@ function ExploreContent() {
                       </span>
                     </button>
                   ))}
-                  {symbols.length > 15 && (
-                    <span className="text-[10px] text-theme-text-muted shrink-0">
-                      +{symbols.length - 15} more
-                    </span>
+                  {symbols.length > 15 && !showAllSymbols && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSymbols(true)}
+                      className="px-2 py-0.5 text-[11px] text-theme-blue-text hover:underline shrink-0 cursor-pointer"
+                    >
+                      Show {symbols.length - 15} more
+                    </button>
                   )}
                 </div>
               )}
 
+              {selectedFile && !symbolPanel && CODE_FILE.test(selectedFile.path) && (
+                <p className="text-xs text-theme-text-muted px-1 shrink-0">
+                  Select a name in the code to see where it is defined and used.
+                  <span className="hidden md:inline"> Ctrl or ⌘ + click goes to the definition.</span>
+                </p>
+              )}
+
               {/* Main Code View Box */}
-              <div className="flex-1 overflow-hidden">
-                {loadingContent ? (
-                  <div className="h-full flex items-center justify-center border border-theme-border rounded-xl bg-theme-surface text-xs font-mono text-theme-text-muted gap-2 shadow-xs">
-                    <Loader2 className="w-4 h-4 animate-spin text-theme-blue" />
-                    <span>Loading file content...</span>
-                  </div>
-                ) : error ? (
-                  <div
-                    role="alert"
-                    className="h-full flex items-center justify-center border border-theme-red/30 rounded-xl bg-theme-danger-surface p-6 text-center text-xs font-mono text-theme-danger-text shadow-xs"
-                  >
-                    <AlertCircle className="w-4 h-4 mr-2 shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                ) : selectedFile ? (
-                  <CodeViewer
-                    code={fileContent}
-                    filePath={selectedFile.path}
-                    language={selectedFile.language}
-                    highlightLines={highlightRange}
-                    maxHeight="100%"
-                  />
-                ) : (
-                  /* Welcoming Empty State */
-                  <div className="h-full flex flex-col items-center justify-center border border-theme-border rounded-xl bg-theme-surface p-8 text-center space-y-4 shadow-xs">
-                    <div className="w-12 h-12 rounded-xl bg-theme-blue/10 border border-theme-blue/30 flex items-center justify-center text-theme-blue shadow-xs">
-                      <FileCode className="w-6 h-6" />
+              <div className="flex-1 min-h-0 flex flex-col xl:flex-row gap-2">
+                <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
+                  {loadingContent ? (
+                    <div className="h-full flex items-center justify-center border border-theme-border rounded-xl bg-theme-surface text-xs font-mono text-theme-text-muted gap-2 shadow-xs">
+                      <Loader2 className="w-4 h-4 animate-spin text-theme-blue" />
+                      <span>Loading file content...</span>
                     </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-theme-text font-mono">
-                        Select a file or module
-                      </h3>
-                      <p className="text-xs text-theme-text-muted max-w-sm mt-1 leading-relaxed font-mono">
-                        Browse the folder tree on the left, inspect code with AST symbol navigation, or open modules from the 2D/3D architecture graph.
-                      </p>
+                  ) : error ? (
+                    <div
+                      role="alert"
+                      className="h-full flex items-center justify-center border border-theme-red/30 rounded-xl bg-theme-danger-surface p-6 text-center text-xs font-mono text-theme-danger-text shadow-xs"
+                    >
+                      <AlertCircle className="w-4 h-4 mr-2 shrink-0" />
+                      <span>{error}</span>
                     </div>
-                    {files.length > 0 && (
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                        {findReadmeFile(files) && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                              const r = findReadmeFile(files);
-                              if (r) handleFileSelect(r);
-                            }}
-                          >
-                            View README
-                          </Button>
-                        )}
-                        <Link
-                          href="/architecture"
-                          className="inline-flex items-center justify-center h-8 px-3 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-xs font-medium transition-colors"
-                        >
-                          Explore 2D/3D Architecture
-                        </Link>
+                  ) : selectedFile ? (
+                    <CodeViewer
+                      code={fileContent}
+                      filePath={selectedFile.path}
+                      language={selectedFile.language}
+                      highlightLines={highlightRange}
+                      onNameClick={CODE_FILE.test(selectedFile.path) ? handleNameClick : undefined}
+                      activeName={symbolPanel?.name}
+                      maxHeight="100%"
+                    />
+                  ) : (
+                    /* Welcoming Empty State */
+                    <div className="h-full flex flex-col items-center justify-center border border-theme-border rounded-xl bg-theme-surface p-8 text-center space-y-4 shadow-xs">
+                      <div className="w-12 h-12 rounded-xl bg-theme-blue/10 border border-theme-blue/30 flex items-center justify-center text-theme-blue shadow-xs">
+                        <FileCode className="w-6 h-6" />
                       </div>
-                    )}
-                  </div>
+                      <div>
+                        <h3 className="text-sm font-semibold text-theme-text font-mono">
+                          Select a file or module
+                        </h3>
+                        <p className="text-xs text-theme-text-muted max-w-sm mt-1 leading-relaxed font-mono">
+                          Browse the folder tree on the left, inspect code with AST symbol navigation, or open modules from the 2D/3D architecture graph.
+                        </p>
+                      </div>
+                      {files.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                          {findReadmeFile(files) && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                const r = findReadmeFile(files);
+                                if (r) handleFileSelect(r);
+                              }}
+                            >
+                              View README
+                            </Button>
+                          )}
+                          <Link
+                            href="/architecture"
+                            className="inline-flex items-center justify-center h-8 px-3 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-xs font-medium transition-colors"
+                          >
+                            Explore 2D/3D Architecture
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {symbolPanel && (
+                  <SymbolPanel state={symbolPanel} currentFile={selectedFile?.path} onOpen={openPlace} onClose={closeSymbolPanel} />
                 )}
               </div>
             </div>

@@ -25,7 +25,7 @@ export const BottomTabBar: React.FC = () => {
   return (
     <nav
       aria-label="Mobile primary navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-theme-surface/95 backdrop-blur-sm border-t border-theme-border pb-safe shadow-md select-none"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-theme-surface border-t border-theme-border pb-safe shadow-md select-none"
     >
       <div className="flex items-stretch justify-around h-14 px-2">
         {TABS.map((tab) => {
