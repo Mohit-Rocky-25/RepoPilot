@@ -178,7 +178,7 @@ When the guide says one file stands out (162 of 349), the right file is in the l
 
 - The rules were written against six other projects (SWR, Express, Axios, Flask, pytest and Gin). The first run on these eight gave 91.3%; two small fixes came after it.
 - In Python most of the mistakes are fields that a class declares once with a type and again in `__init__`. RepoPilot shows the first, Jedi the second.
-- On zustand, koa and hono the list of uses held 91.5% of the lines TypeScript finds, and 98.2% of what it listed was right (80 names each).
+- On zustand, koa and hono the list of uses held 91.5% of the lines TypeScript finds, and 98.2% of what it listed was right (80 names each, counting those it was sure about).
 - Rust, Java, Kotlin and C++ are matched by name only, and the page says so.
 
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
