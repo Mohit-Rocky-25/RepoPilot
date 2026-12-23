@@ -499,7 +499,6 @@ export class GitHubClient {
     const buffer = Buffer.from(arrayBuffer);
 
     const extracted = extractTarballSafely(buffer, {
-      maxArchiveSizeBytes: 25 * 1024 * 1024,
       skipSymlinksAndHardlinks: true,
       skipOversizedFiles: true,
       truncateOnFileCap: true

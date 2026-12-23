@@ -13,7 +13,7 @@ export interface SkippedFilesReport {
 }
 
 export interface TarballExtractionOptions {
-  maxArchiveSizeBytes?: number; // default: 25 MB
+  maxArchiveSizeBytes?: number; // default: 60 MB
   maxTotalExtractedBytes?: number; // default: 50 MB
   maxUnpackedBytes?: number; // default: 160 MB (zip-bomb guard while decompressing)
   maxFileSize?: number; // default: 512 KB (cached text content cap)
@@ -36,7 +36,7 @@ export interface ExtractedRepository {
 }
 
 const DEFAULT_OPTIONS: Required<Omit<TarballExtractionOptions, "subfolder">> & { subfolder?: string } = {
-  maxArchiveSizeBytes: 25 * 1024 * 1024, // 25 MB
+  maxArchiveSizeBytes: 60 * 1024 * 1024,
   maxTotalExtractedBytes: 50 * 1024 * 1024, // 50 MB of files kept after selection
   maxUnpackedBytes: 160 * 1024 * 1024,
   maxFileSize: MAX_TEXT_FILE_BYTES,

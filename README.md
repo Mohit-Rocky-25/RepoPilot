@@ -45,7 +45,7 @@ flowchart LR
   Import --> Cache{"Principal-scoped SHA Cache"}
   Cache -- "HIT (sha provided)" --> GenRL["Rate Limit: general (30/min fallback)"]
   Cache -- "MISS (uncached)" --> IngestRL["Rate Limit: ingest (5/min fallback)"]
-  IngestRL --> Tarball["SSRF Guard & extractTarballSafely (25 MB / 1,500 files, source first)"]
+  IngestRL --> Tarball["SSRF Guard & extractTarballSafely (60 MB / 1,500 files, source first)"]
   GenRL --> Engine["Client & Domain Packages (packages/*)"]
   Tarball --> Engine
   Engine --> WASM["Tree-sitter WASM + Lexical Fallback"]
@@ -173,14 +173,14 @@ Evaluates **7 full corpora** (**946** total files, **621** code files, **6,229**
 | **Offline Core Operation** | Browsing, AST symbols, 2D/3D maps, lexical search work offline | Cloud platform required | Tree-sitter map local; edits need LLM | Cloud or self-hosted server required |
 | **Citation Verification** | 3-pass check (commit file, span bounds, support check) | Doc-level references | No line-span verification on output | Linked to SCIP graph |
 | **Code Modification & Editing** *(RepoPilot Loses)* | **LOSS (Read-Only):** Generates reviewable unified diffs only | Generates docs only | **WIN:** Edits disk files, commits, runs tests | **WIN:** Direct in-editor refactoring |
-| **Multi-Repo & Enterprise Scope** *(RepoPilot Loses)* | **LOSS (Single-Repo):** 25 MB / 1,500-file cap | Multi-repo doc workspaces | Single local git repo | **WIN:** Cross-repo org indexing |
+| **Multi-Repo & Enterprise Scope** *(RepoPilot Loses)* | **LOSS (Single-Repo):** 60 MB / 1,500-file cap | Multi-repo doc workspaces | Single local git repo | **WIN:** Cross-repo org indexing |
 | **Type-Aware Semantic Intelligence** *(RepoPilot Loses)* | **LOSS (AST & Heuristics):** Tree-sitter WASM + regex fallback; no compiler LSP | Static AST only | Tree-sitter PageRank map | **WIN:** Compiler-grade SCIP/LSIF graph |
 | **Credential Boundary** | Auth.js `HttpOnly` JWT + browser-only `sessionStorage` BYO keys | Cloud-hosted index | Local CLI env vars | Enterprise cloud/on-prem |
 
 ### Summary of Where RepoPilot Loses
 1. **No Autonomous Code Editing:** Intentionally read-only; use **Aider** or **Cody** when you want an agent writing directly to disk.
 2. **No Compiler Type-Checker:** Uses Tree-sitter WASM (TS/JS/Python) and lexical heuristics (Go/Rust/Java/Kotlin/C#) rather than full LSIF/SCIP language servers.
-3. **Single-Repository Cap:** Capped at `25 MB` tarballs / `1,500` files / `512 KB` per source file. Over the cap, source files are kept before tests, docs and translations (`64 KB` stack traces).
+3. **Single-Repository Cap:** Capped at `60 MB` tarballs / `1,500` files / `512 KB` per source file. Over the cap, source files are kept before tests, docs and translations (`64 KB` stack traces).
 4. **Known Operational & Benchmark Gaps:** Without Upstash Redis env vars, uncached imports share a strict `5/min` per-instance fallback limit; without `HOSTED_AI_API_KEY`, Hosted Free AI reports `configured: false`. Benchmarks do not include OTel spans or live LLM prose grading. Single remaining full-repo retrieval miss: `gin-8` (`recovery.go` legitimately outscores `gin.go` for `"DefaultEngine recovery setup"`).
 
 ---
