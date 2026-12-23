@@ -46,7 +46,7 @@ describe("Model and Setup Guidance (Task 5)", () => {
     expect(fs.existsSync(readmePath)).toBe(true);
     const content = fs.readFileSync(readmePath, "utf8");
 
-    expect(content).toContain("## 8. Choose Your AI Setup");
+    expect(content).toContain("## Choose Your AI Setup");
     expect(content).toContain("Local Ollama");
     expect(content).toContain("16 GB+ RAM");
     expect(content).toContain("7B model");

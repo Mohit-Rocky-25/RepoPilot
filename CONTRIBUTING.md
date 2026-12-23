@@ -1,6 +1,6 @@
 # Contributing to RepoPilot
 
-Thank you for your interest in contributing to **RepoPilot**! RepoPilot is an open-source codebase intelligence, 3D architecture visualization, and evidence-grounded debugging platform built with **Next.js 14 App Router, TypeScript strict mode, Zod, and Vitest**.
+Thank you for your interest in contributing to **RepoPilot**! RepoPilot is an open-source codebase intelligence, 3D architecture visualization, and evidence-grounded debugging platform built with **Next.js 15 App Router, TypeScript strict mode, Zod, and Vitest**.
 
 We welcome contributions from software engineers, researchers, and open-source advocates worldwide.
 
@@ -16,7 +16,7 @@ We are committed to providing a welcoming, inclusive, and harassment-free enviro
 
 ### Prerequisites
 - **Python**: v3.11+ (for `python-engine/`)
-- **Node.js**: v20.x or later (for the Next.js Web UI)
+- **Node.js**: v22.12 or later (for the Next.js Web UI)
 - **npm**: v10.x or later
 - **Git**
 
@@ -70,7 +70,7 @@ packages/
 └── execution/    # Execution policy enforcing read-only static analysis boundaries
 ```
 
-The web application UI resides in `src/app/` using the Next.js 14 App Router.
+The web application UI resides in `src/app/` using the Next.js 15 App Router.
 
 ---
 

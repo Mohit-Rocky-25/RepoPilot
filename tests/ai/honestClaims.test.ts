@@ -22,20 +22,20 @@ describe("Honest Claims & Comparison Audit (Task 7)", () => {
     expect(deployment).not.toMatch(/cryptographic/i);
   });
 
-  it("comparison table in README.md compares against DeepWiki, Aider, and Sourcegraph Cody", () => {
+  it("README.md points to DeepWiki, Aider and Sourcegraph Cody for what they do better", () => {
     const readme = fs.readFileSync(readmePath, "utf8");
     expect(readme).toContain("DeepWiki");
     expect(readme).toContain("Aider");
     expect(readme).toContain("Sourcegraph Cody");
   });
 
-  it("comparison table explicitly includes dimensions where RepoPilot loses", () => {
+  it("README.md states what RepoPilot cannot do", () => {
     const readme = fs.readFileSync(readmePath, "utf8");
-    expect(readme).toMatch(/Code Modification & Editing.*RepoPilot Loses/i);
-    expect(readme).toMatch(/Multi-Repo & Enterprise Scope.*RepoPilot Loses/i);
-    expect(readme).toMatch(/Type-Aware Semantic Intelligence.*RepoPilot Loses/i);
-    expect(readme).toContain("LOSS (Read-Only)");
-    expect(readme).toContain("Summary of Where RepoPilot Loses");
+    expect(readme).toContain("## Limits and alternatives");
+    expect(readme).toContain("It does not edit code");
+    expect(readme).toContain("One repository at a time");
+    expect(readme).toContain("It reads syntax, not types");
+    expect(readme).toContain("The quality of AI-written answers has not been measured");
   });
 
   it("contains measured citation claim wording", () => {

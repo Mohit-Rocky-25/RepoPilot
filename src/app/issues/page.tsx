@@ -18,7 +18,7 @@ const EXAMPLES = [
   ["gin-gonic/gin", 4993]
 ].map(([repo, number]) => `${repo}#${number}`);
 
-/** Measured on 349 fixed issues; see "Issue guide" in the README. */
+/** Measured on 349 fixed issues; see docs/benchmarks/ACCURACY.md. */
 const CONFIDENCE = {
   high: "One file stands out. We tested this on 349 issues that are already fixed: lists like this one held the right file 94% of the time, and it was first 78% of the time.",
   medium:
