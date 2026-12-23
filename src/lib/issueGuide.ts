@@ -318,6 +318,12 @@ export async function buildIssueGuide(input: {
       messageSeen.set(path, joinWindows(messageSeen.get(path), window));
     }
   }
+  // Rare names first, and a method before the class around it: that is the code to open
+  const definers = (s: IndexedSymbol) => new Set(index.definitions.get(s.name.toLowerCase())!.map((d) => d.filePath)).size;
+  for (const symbols of definedHere.values()) {
+    symbols.sort((a, b) => definers(a) - definers(b) || a.endLine - a.startLine - (b.endLine - b.startLine));
+  }
+
   const maxMessage = Math.max(...messagePoints.values(), 1);
   for (const [path, points] of messagePoints) {
     add(path, "message", points / maxMessage, `Contains the text "${messageSeen.get(path)}"`);

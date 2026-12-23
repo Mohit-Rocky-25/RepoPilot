@@ -5,8 +5,9 @@
  *
  *   npm run eval:issues            the 237 reports that were never used for tuning
  *   npm run eval:issues -- tuning  the 63 reports the weights were set on
+ *   npm run eval:issues -- quick   13 of those, from small repositories; CI runs this one
  *
- * Downloads about 3 GB of archives on the first run and keeps them in eval/.cache.
+ * The full run downloads about 3 GB of archives and keeps them in eval/.cache.
  */
 import fs from "fs";
 import path from "path";
@@ -26,6 +27,8 @@ interface Report {
 const DATASET =
   "https://raw.githubusercontent.com/aorwall/moatless-tools/e47eab26fb867473f678c44f9a37c5fd55e8e608/moatless/evaluation/swebench_lite_all_evaluations.json";
 const HELD_OUT = new Set(["django/django", "sympy/sympy", "scikit-learn/scikit-learn", "matplotlib/matplotlib"]);
+const QUICK = new Set(["psf/requests", "pallets/flask", "mwaskom/seaborn"]);
+const QUICK_MIN_TOP5 = 0.85;
 const CACHE = process.env.ISSUE_EVAL_CACHE ?? path.resolve(__dirname, "../eval/.cache");
 
 async function cached(name: string, url: string): Promise<Buffer> {
@@ -40,9 +43,10 @@ async function cached(name: string, url: string): Promise<Buffer> {
 }
 
 async function main() {
-  const tuning = process.argv.includes("tuning");
+  const quick = process.argv.includes("quick");
+  const tuning = quick || process.argv.includes("tuning");
   const reports = (JSON.parse((await cached("swebench_lite.json", DATASET)).toString("utf8")) as Report[]).filter(
-    (r) => HELD_OUT.has(r.repo) !== tuning
+    (r) => (quick ? QUICK.has(r.repo) : HELD_OUT.has(r.repo) !== tuning)
   );
   const [shard, shards] = (process.env.SHARD ?? "0/1").split("/").map(Number);
   const rows: { id: string; repo: string; guide: number; keyword: number; confidence: string; indexed: boolean }[] = [];
@@ -81,6 +85,8 @@ async function main() {
   for (const c of ["high", "medium", "none"]) line(`Issue guide, ${c} confidence`, rows.filter((r) => r.confidence === c), "guide");
   for (const repo of new Set(rows.map((r) => r.repo))) line(repo, rows.filter((r) => r.repo === repo), "guide");
   console.log(`Fixed file missing from the index: ${rows.filter((r) => !r.indexed).length}`);
+  const top5 = rows.filter((r) => r.guide > 0).length / rows.length;
+  if (quick && top5 < QUICK_MIN_TOP5) throw new Error(`Top-5 accuracy fell below ${QUICK_MIN_TOP5 * 100}%`);
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(rows));
 }
 

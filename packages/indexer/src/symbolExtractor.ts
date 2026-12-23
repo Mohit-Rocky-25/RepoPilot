@@ -126,6 +126,18 @@ export async function initTreeSitter(): Promise<boolean> {
         }
       }
 
+      // Node 24 would optimise the TypeScript grammar with a compiler that peaks above 2.4 GB,
+      // which kills a 2 GB serverless function. The baseline compiler is as fast here and needs 250 MB.
+      if (typeof window === "undefined") {
+        try {
+          const v8 = await import("v8");
+          v8.setFlagsFromString("--no-wasm-tier-up");
+          v8.setFlagsFromString("--no-wasm-dynamic-tiering");
+        } catch {
+          // Not running on V8
+        }
+      }
+
       // In browser or non-node environments, check if tree-sitter is present
       const Parser = (await import("web-tree-sitter")).default || (await import("web-tree-sitter"));
       ParserConstructor = Parser;

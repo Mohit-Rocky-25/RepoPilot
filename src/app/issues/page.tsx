@@ -14,9 +14,11 @@ import { parseIssueUrl } from "@/lib/issueUrl";
 
 const EXAMPLES = ["psf/requests#7661", "expressjs/express#7350", "gin-gonic/gin#4993"];
 
+/** Shares measured by `npm run eval:issues` on 237 fixed reports that were never used for tuning. */
 const CONFIDENCE = {
-  high: "One file stands out for this issue. Start there.",
-  medium: "Several files fit this issue. Expect to check more than the first one."
+  high: "One file stands out. In our test on 237 fixed bug reports, lists like this one held the right file 96% of the time, and it was first 80% of the time.",
+  medium:
+    "Several files fit. In our test on 237 fixed bug reports, lists like this one held the right file 68% of the time, so be ready to look further."
 } as const;
 
 function IssueGuidePage() {

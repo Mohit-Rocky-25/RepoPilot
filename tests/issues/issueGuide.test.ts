@@ -193,6 +193,21 @@ describe("buildIssueGuide", () => {
     expect(guide.confidence).toBe("medium");
   });
 
+  it("shows the most specific name first and points at that code", async () => {
+    const files = {
+      "web/headers.js": "class Headers {\n  get() { return 1; }\n  setHeader(rewrite) {\n    return rewrite;\n  }\n}\n",
+      "web/map.js": "function get() { return 2; }\n",
+      "web/store.js": "function get() { return 3; }\n"
+    };
+    const guide = await buildIssueGuide({
+      title: "Headers never calls the rewrite function",
+      body: "`get()` works, but `setHeader()` ignores rewrite",
+      ...repo(files)
+    });
+    expect(guide.files[0]).toMatchObject({ filePath: "web/headers.js", symbolName: "setHeader", startLine: 3 });
+    expect(guide.files[0].reasons[0]).toMatch(/^Defines (setHeader|Headers), .*get$/);
+  });
+
   it("says there is not enough evidence instead of guessing", async () => {
     const guide = await buildIssueGuide({ title: "It is broken", body: "Please fix, thanks!", ...shop });
     expect(guide.confidence).toBe("none");

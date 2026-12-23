@@ -55,7 +55,7 @@ jobs:
       - name: Setup Node.js 22.x
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: "npm"
 
       - name: Install Dependencies
@@ -84,6 +84,9 @@ jobs:
 
       - name: Check Retrieval on Unseen Repositories (Top 5 >= 85%)
         run: npm run eval:unseen
+
+      - name: Check the Issue Guide on 13 Fixed Bug Reports (Top 5 >= 85%)
+        run: npm run eval:issues -- quick
 
       - name: Check Home Page Samples Against GitHub
         run: npm run samples:check

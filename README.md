@@ -28,9 +28,10 @@ RepoPilot lets developers inspect unfamiliar public GitHub repositories or local
 | :--- | :--- | :--- |
 | **Landing & Quick Import** | `/` | Editorial `Newsreader` + `Inter` + `JetBrains Mono` workbench intro, live repo URL import, local folder trigger, quick-try chips (`vercel/swr`, `pallets/flask`, `gin-gonic/gin`), interactive 3-tab preview, and measured full-repo benchmark table |
 | **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors, AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
-| **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders interactive 2D dependency graph (default), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
+| **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders a folder map with real import counts (default; folders open on click, files show what uses them), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
 | **Search & Symbols** | `/search` | Symbol, path and full-text search over every indexed file, with language filters (`Ctrl+K` / `/`) |
 | **Code Assistant** | `/assistant` | Grounded Q&A workbench with 4,000-token bounded context, XML-delimited `<untrusted_repo_content>` isolation, 3-pass citation validation, and a live demo on `vercel/swr` (`?mode=sample`) |
+| **Start an issue** | `/issues` | Paste a GitHub issue to get the files it is most likely about, exact lines, the reason for each, a reading order, related tests, and a warning when somebody is already on it. Says "not enough to go on" instead of guessing. No AI |
 | **Debugging & Patches** | `/debugging`, `/debugging/patch` | Multi-language stack-trace parser (Node/V8 + ANSI + `node:internal`, Python bottom-up chained tracebacks, Go module panics, Rust, Java/JPMS, C#/.NET), open GitHub issue triage drawer, hypothesis ranking, in-memory diff verification (`diff` `fuzzFactor` 0/1), and PR Markdown export |
 | **Saved work** | `/saved` | Optional IndexedDB workspace snapshots and recent repo history gated by a non-blocking privacy preferences banner (`rp_cookie_consent`) |
 | **Auth & Settings** | `/login`, `/settings`, `/settings/ai` | Stateless Auth.js v5 GitHub & Google OAuth, rate-limit inspector, Ollama diagnostic probe, theme switcher (Light / Dark / System), and BYO AI provider config |
@@ -147,6 +148,19 @@ npm run test:e2e       # Playwright Desktop Chrome & iPhone 14
 | Keyword search only (BM25) | 50% | 88% |
 
 "Where is X defined?" questions reach 100% in the top 5; "How does it do Y?" questions reach 85%. CI fails if the overall figure drops below 85%.
+
+### Issue guide on fixed bug reports (`npm run eval:issues`)
+
+237 Python bug reports from [SWE-bench Lite](https://github.com/SWE-bench/SWE-bench), each read at the commit it was reported against. A list counts as right when it holds the file that the merged fix changed. Weights were set on 63 other reports from eight other repositories.
+
+| System | Right file first | Right file in top 5 |
+| :--- | :---: | :---: |
+| **Issue guide** | **62%** | **82%** |
+| Keyword search only (BM25) | 50% | 73% |
+
+When the guide says one file stands out (123 of 237), the right file is in the list 96% of the time and first 80% of the time. Otherwise it is in the list 68% of the time.
+
+@@JS@@
 
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
 
