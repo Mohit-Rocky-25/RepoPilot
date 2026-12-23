@@ -162,3 +162,28 @@ test("a question typed in search is answered, and its link asks it again", async
   await expect.poll(() => asked.length).toBe(2);
   expect(asked[1]).toMatchObject({ owner: "acme", repo: "shop", sha: "abc1234", question: "How are discounts applied?" });
 });
+
+for (const sha of ["main", "abc12345"]) {
+  test(`a link to ${sha === "main" ? "a branch" : "a short commit"} loads the repository once`, async ({ page }) => {
+    const commit = "abc12345".padEnd(40, "0");
+    let imports = 0;
+    await page.route("**/api/github/import", (route) => {
+      imports++;
+      return route.fulfill({
+        json: {
+          repository: { owner: "acme", repo: "shop", fullName: "acme/shop", url: "https://github.com/acme/shop", defaultBranch: "main", selectedRevision: commit },
+          revision: { commitSha: commit },
+          tree: Object.keys(files).map((path) => ({ path, type: "blob", size: files[path].length, language: "TypeScript" }))
+        }
+      });
+    });
+    await page.route("**/api/github/file?**", (route) =>
+      route.fulfill({ json: { content: files[new URL(route.request().url()).searchParams.get("path")!] } })
+    );
+    await page.goto(`/acme/shop/blob/${sha}/src/price.ts`);
+    await expect(page.locator('[data-code-line="3"]')).toContainText("applyDiscount");
+    await page.waitForTimeout(1500);
+    expect(imports).toBe(1);
+    await expect(page.locator('[data-code-line="3"]')).toBeVisible();
+  });
+}

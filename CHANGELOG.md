@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Repositories with archives up to 60 MB can be opened (was 25 MB), which includes matplotlib.
 
 ### Fixed
+- A link to a branch or a short commit imported the repository again and again until the rate limit stopped it.
 - The import window said no code leaves your machine, but asking about a local folder sent up to 180 KB of it to the server, and stack traces sent the files they named.
 - Light tints of theme colours, used about 150 times, produced no colour at all.
 - TypeScript interfaces with generic call signatures and no semicolons, as in SWR, lost most of the symbols after them.
