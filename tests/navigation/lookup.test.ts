@@ -222,6 +222,35 @@ describe("Python", () => {
     expect(await look(f, "a.py", "register", 2)).toMatchObject({ scope: "repository", certain: false, definitions: [{ line: 2 }] });
   });
 
+  it("opens the modules named in a from-import", async () => {
+    const f = { "app/__init__.py": "", "app/db/__init__.py": "", "app/db/models.py": "class User: ...\n", "a.py": "from app.db.models import User\n", "app/x.py": "from .db import models\n" };
+    expect((await look(f, "a.py", "app"))!.definitions[0].filePath).toBe("app/__init__.py");
+    expect((await look(f, "a.py", "models"))!.definitions[0].filePath).toBe("app/db/models.py");
+    expect((await look(f, "app/x.py", "db"))!.definitions[0].filePath).toBe("app/db/__init__.py");
+  });
+
+  it("uses the fallback when a generated module is not in the repository", async () => {
+    const f = {
+      "pkg/__init__.py": 'try:\n    from ._version import version as __version__\nexcept ImportError:\n    __version__ = "0"\n',
+      "a.py": "import pkg\nprint(pkg.__version__)\n"
+    };
+    expect(at((await look(f, "a.py", "__version__"))!.definitions)).toEqual(["pkg/__init__.py:4"]);
+  });
+
+  it("does not claim to know what a package's function returned", async () => {
+    const f = {
+      "ctx.py": "class Context:\n    def request(self):\n        pass\n",
+      "a.py": "from contextvars import ContextVar\ncurrent = ContextVar('c')\nctx = current.get()\nctx.request()\n"
+    };
+    expect(await look(f, "a.py", "request")).toMatchObject({ scope: "repository", certain: false, definitions: [{ filePath: "ctx.py", line: 2 }] });
+  });
+
+  it("does not take a file of the package for the standard library", async () => {
+    const f = { "app/__init__.py": "", "app/logging.py": "import logging\nlogging.info(1)\n", "tool/run.py": "import helper\nhelper.go()\n", "tool/helper.py": "def go(): ...\n" };
+    expect(await look(f, "app/logging.py", "logging", 2)).toMatchObject({ scope: "external", from: "logging" });
+    expect(at((await look(f, "tool/run.py", "go"))!.definitions)).toEqual(["tool/helper.py:1"]);
+  });
+
   it("treats comprehension variables and parameters as local, and ignores keyword arguments", async () => {
     expect(at((await look(files, "shop/cart.py", "rate", 6))!.definitions)).toEqual(["shop/cart.py:12"]);
     expect(at((await look(files, "shop/pricing.py", "discount"))!.uses)).toEqual(["shop/cart.py:9", "shop/cart.py:9"]);

@@ -242,9 +242,12 @@ export class Resolver {
     if (model.language === "python") {
       const found = model.scopes[0].names.get(name);
       if (found) {
-        const last = found[0];
-        if (last.kind !== "import") return { targets: found.map((binding) => ({ filePath: file, binding })) };
-        const next = this.follow(file, last.from!.spec, last.from!.imported, depth + 1);
+        const [first] = found;
+        const next = first.kind === "import" ? this.follow(file, first.from!.spec, first.from!.imported, depth + 1) : undefined;
+        if (next && !("external" in next)) return next;
+        // `try: from ._version import v` with `except ImportError: v = "unknown"`
+        const here = found.filter((f) => f.kind !== "import");
+        if (here.length > 0) return { targets: here.map((binding) => ({ filePath: file, binding })) };
         if (next) return next;
       }
       if (file.endsWith("__init__.py")) {
@@ -379,7 +382,9 @@ export class Resolver {
     const rest = spec.slice(dots).replace(/\./g, "/");
     const bases = dots
       ? [join(dirOf(from), "../".repeat(dots - 1) + rest)]
-      : [...this.roots().map((root) => join(root, rest)), join(dirOf(from), rest)];
+      : this.roots().map((root) => join(root, rest));
+    // A script can import the file next to it; a module inside a package cannot
+    if (!dots && !this.contents.has(join(dirOf(from), "__init__.py"))) bases.push(join(dirOf(from), rest));
     for (const base of bases) {
       const file = this.pythonFile(base);
       if (file) return { kind: "module", file };
@@ -510,7 +515,8 @@ export class Resolver {
         if (call.t !== "call") return undefined;
         const fn = this.evaluate(model, scope, classId, call.fn, depth + 1);
         if (fn?.kind === "class") return { ...fn, kind: "instance" };
-        if (fn?.kind !== "function") return fn?.kind === "external" ? fn : undefined;
+        // A package's function can hand back an object of this repository, so nothing is claimed
+        if (fn?.kind !== "function") return undefined;
         const returned = fn.binding.returns?.[e.t === "result" ? e.index : 0];
         const home = this.model(fn.file);
         const entity = home && this.evaluate(home, fn.binding.scope, fn.binding.ownerClass, returned, depth + 1);
