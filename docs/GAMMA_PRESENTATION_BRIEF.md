@@ -8,7 +8,7 @@
 **Headline:** RepoPilot: Codebase Intelligence & Spatial Architecture Explorer  
 **Subhead:** The Zero-Hosted-Cost, Evidence-Backed Platform for Understanding Unfamiliar Code in Seconds  
 **Presenter:** Mohit Yadav & The RepoPilot Core Team  
-**Live Platform:** [repopilot.vercel.app](https://repopilot.vercel.app) | **Source:** [GitHub](https://github.com/Mohit-Rocky-25/RepoPilot)
+**Live Platform:** [repo-pilot-git.vercel.app](https://repo-pilot-git.vercel.app) | **Source:** [GitHub](https://github.com/Mohit-Rocky-25/RepoPilot)
 
 **Key Callouts:**
 - 100% Zero Cloud API Host Costs (Vercel Free Tier + Local/BYO AI)
@@ -190,6 +190,6 @@
 - **Local Git Repository Ingestion**: Drag-and-drop local `.git` folders without GitHub dependencies.
 
 **Join the Project:**
-- 🌐 **Live Web Application:** [https://repopilot.vercel.app](https://repopilot.vercel.app)
+- 🌐 **Live Web Application:** [https://repo-pilot-git.vercel.app](https://repo-pilot-git.vercel.app)
 - 🐙 **GitHub Repository:** [Mohit-Rocky-25/RepoPilot](https://github.com/Mohit-Rocky-25/RepoPilot)
 - 📜 **License:** Open Source under the MIT License

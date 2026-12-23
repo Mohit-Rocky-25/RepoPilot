@@ -31,7 +31,7 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap"
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://repopilot.dev";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://repo-pilot-git.vercel.app";
 
 export const viewport: Viewport = {
   themeColor: [

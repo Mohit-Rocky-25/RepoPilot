@@ -313,7 +313,7 @@ export function exportSnapshotAsMarkdown(snapshot: WorkspaceSnapshot): string {
     }
   }
 
-  md += `*Generated automatically by [RepoPilot](https://repopilot.dev) — Evidence-First Codebase Intelligence.*`;
+  md += `*Generated automatically by [RepoPilot](https://repo-pilot-git.vercel.app) — Evidence-First Codebase Intelligence.*`;
   return md;
 }
 
