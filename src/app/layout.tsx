@@ -1,32 +1,34 @@
 import "@/styles/globals.css";
 import React from "react";
 import type { Metadata, Viewport } from "next";
-import { Newsreader, Inter, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { RepositoryProvider } from "@/context/RepositoryContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import { ShellLayout } from "@/components/layout/ShellLayout";
 import { Analytics } from "@vercel/analytics/next";
 
-const newsreader = Newsreader({
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  subsets: ["latin"],
+// Fonts ship with the app, so builds do not depend on Google Fonts being reachable
+const newsreader = localFont({
+  src: [
+    { path: "../fonts/newsreader-latin-wght-normal.woff2", weight: "200 800", style: "normal" },
+    { path: "../fonts/newsreader-latin-wght-italic.woff2", weight: "200 800", style: "italic" }
+  ],
   variable: "--font-serif",
   display: "swap",
   adjustFontFallback: false
 });
 
-const inter = Inter({
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
+const inter = localFont({
+  src: "../fonts/inter-latin-wght-normal.woff2",
+  weight: "100 900",
   variable: "--font-sans",
   display: "swap"
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
+const jetbrainsMono = localFont({
+  src: "../fonts/jetbrains-mono-latin-wght-normal.woff2",
+  weight: "100 800",
   variable: "--font-mono",
   display: "swap"
 });
