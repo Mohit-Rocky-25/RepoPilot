@@ -6,6 +6,7 @@ import {
   Cpu,
   FolderArchive,
   FolderTree,
+  GitPullRequest,
   Home,
   Search,
   Settings,
@@ -33,6 +34,7 @@ export const NAV_SECTIONS: { title: string; items: NavEntry[] }[] = [
     title: "Work",
     items: [
       { name: "Start an issue", href: "/issues", icon: CircleDot },
+      { name: "Read a pull request", href: "/pulls", icon: GitPullRequest },
       { name: "Ask", href: "/assistant", icon: Bot },
       { name: "Debug", href: "/debugging", icon: Bug }
     ]

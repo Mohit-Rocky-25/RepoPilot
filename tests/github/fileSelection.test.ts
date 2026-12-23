@@ -18,6 +18,21 @@ describe("selectWithinCap", () => {
     expect(kept.some((k) => k.path.endsWith(".po"))).toBe(false);
   });
 
+  it("keeps real tests before test data and playgrounds", () => {
+    const items = [
+      ...paths("tests/functional", 20, "py"),
+      ...paths("playground/css", 20, "ts"),
+      { path: "tests/checkers/test_names.py" },
+      { path: "packages/app/src/node/build.spec.ts" },
+      { path: "src/a.py" }
+    ];
+    expect(selectWithinCap(items, 3).kept.map((k) => k.path)).toEqual([
+      "tests/checkers/test_names.py",
+      "packages/app/src/node/build.spec.ts",
+      "src/a.py"
+    ]);
+  });
+
   it("keeps everything, in order, when the repository fits", () => {
     const items = [{ path: "z.py" }, { path: "a.md" }];
     expect(selectWithinCap(items, 10)).toEqual({ kept: items, dropped: 0 });

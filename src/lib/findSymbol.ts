@@ -1,6 +1,8 @@
 import type { RepositoryReference } from "@repopilot/core";
 import type { SymbolLookup } from "@repopilot/navigation";
 import { clientFetch } from "@/lib/api";
+import type { FileImpact } from "@/lib/changeImpact";
+import type { ReadingPath } from "@/lib/readingPath";
 
 export interface SymbolPosition {
   file: string;
@@ -29,12 +31,27 @@ export async function findSymbol(
     const { lookupSymbol } = await import("@repopilot/navigation");
     return lookupSymbol({ contents, filePath: position.file, line: position.line, column: position.column });
   }
-  const res = await clientFetch("/api/symbols/lookup", {
+  const data = await askServer("/api/symbols/lookup", repository, { ...position });
+  return data.symbol ?? null;
+}
+
+async function askServer(path: string, repository: RepositoryReference, body: Record<string, unknown>) {
+  const res = await clientFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ owner: repository.owner, repo: repository.repo, sha: repository.selectedRevision, ...position })
+    body: JSON.stringify({ owner: repository.owner, repo: repository.repo, sha: repository.selectedRevision, ...body })
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `This name could not be looked up (HTTP ${res.status}).`);
-  return data.symbol ?? null;
+  if (!res.ok) throw new Error(data.error || `The repository could not be read (HTTP ${res.status}).`);
+  return data;
+}
+
+export async function findImpact(repository: RepositoryReference, file: string, contents?: Map<string, string>): Promise<FileImpact> {
+  if (contents) return (await import("@/lib/changeImpact")).fileImpact(contents, [{ filePath: file }]);
+  return (await askServer("/api/impact", repository, { file })).impact;
+}
+
+export async function findReadingPath(repository: RepositoryReference, contents?: Map<string, string>): Promise<ReadingPath> {
+  if (contents) return (await import("@/lib/readingPath")).readingPath(contents);
+  return askServer("/api/reading-path", repository, {});
 }

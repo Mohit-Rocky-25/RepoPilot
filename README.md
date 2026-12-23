@@ -27,8 +27,9 @@ RepoPilot lets developers inspect unfamiliar public GitHub repositories or local
 | Workspace | Route | Key Capabilities |
 | :--- | :--- | :--- |
 | **Landing & Quick Import** | `/` | Editorial `Newsreader` + `Inter` + `JetBrains Mono` workbench intro, live repo URL import, local folder trigger, quick-try chips (`vercel/swr`, `pallets/flask`, `gin-gonic/gin`), interactive 3-tab preview, and measured full-repo benchmark table |
-| **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors. Select any name in the code to see where it is defined and used; Ctrl or ⌘ + click goes to the definition. AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
+| **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors. Select any name in the code to see where it is defined and used; Ctrl or ⌘ + click goes to the definition. "What depends on this file?" lists the files that use it and the tests to run first. "Where to start" gives up to seven files to read, in order. AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
 | **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders a folder map with real import counts (default; folders open on click, files show what uses them), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
+| **Read a pull request** | `/pulls` | Paste a pull request link to see what each changed file affects, which changes have no test alongside them, and which tests to run first |
 | **Search & Symbols** | `/search` | Symbol, path and full-text search over every indexed file, with language filters (`Ctrl+K` / `/`) |
 | **Code Assistant** | `/assistant` | Grounded Q&A workbench with 4,000-token bounded context, XML-delimited `<untrusted_repo_content>` isolation, 3-pass citation validation, and a live demo on `vercel/swr` (`?mode=sample`) |
 | **Start an issue** | `/issues` | Paste a GitHub issue to get the files it is most likely about, exact lines, the reason for each, a reading order, related tests, and a warning when somebody is already on it. Says "not enough to go on" instead of guessing. No AI |
@@ -180,6 +181,19 @@ When the guide says one file stands out (162 of 349), the right file is in the l
 - In Python most of the mistakes are fields that a class declares once with a type and again in `__init__`. RepoPilot shows the first, Jedi the second.
 - On zustand, koa and hono the list of uses held 91.5% of the lines TypeScript finds, and 98.2% of what it listed was right (80 names each, counting those it was sure about).
 - Rust, Java, Kotlin and C++ are matched by name only, and the page says so.
+
+### Tests to run first (`npm run eval:impact`)
+
+270 past commits from nine projects that changed code together with existing tests, each read as it was before the commit. A list counts as right when it holds a test that the commit changed.
+
+| | Right test first | Right test in top 5 |
+| :--- | :---: | :---: |
+| **RepoPilot** | **62%** | **82%** |
+| Looking for a test with the file's name | 41% | 55% |
+
+- The weights were set on 180 commits from six other projects (74% in the top 5 there).
+- Eight of the nine projects reach 67% to 100%. Pylint reaches 7%: most of its tests are plain sample files that nothing marks as tests.
+- After a first run, one change was made: when a large repository is cut to 1,500 files, real tests are now kept before test data. That took vite from 27% to 77%.
 
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
 

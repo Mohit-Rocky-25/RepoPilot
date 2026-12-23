@@ -23,6 +23,12 @@ export type Resolution =
   | { state: "external"; from?: string; importedAt?: Binding }
   | { state: "unknown" };
 
+export interface Definition {
+  name: string;
+  line: number;
+  endLine: number;
+}
+
 export type Family = "js" | "python" | "go";
 
 const JS_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
@@ -94,6 +100,62 @@ export class Resolver {
     const model = this.ready.get(path);
     if (!model && !this.models.has(path) && this.contents.has(path)) this.missing.add(path);
     return model;
+  }
+
+  /** Every file this one takes something from. */
+  async importsOf(path: string): Promise<{ target: string; name?: string; passesOn: boolean }[]> {
+    const model = await this.load(path);
+    if (!model) return [];
+    return this.settle(() => {
+      const found: { target: string; name?: string; passesOn: boolean }[] = [];
+      const isPackageIndex = path.endsWith("__init__.py");
+      const take = (spec: string, imported: string, passesOn: boolean) => {
+        const module = this.findModule(path, spec);
+        const name = imported.startsWith("*") || imported === "default" ? undefined : imported;
+        if (module?.file) found.push({ target: module.file, name, passesOn });
+        const next = this.follow(path, spec, imported);
+        if (!next || "external" in next) return;
+        if ("module" in next) {
+          if (next.module.file) found.push({ target: next.module.file, passesOn });
+        } else for (const t of next.targets) found.push({ target: t.filePath, name, passesOn });
+      };
+      for (const scope of model.scopes) {
+        for (const list of scope.names.values()) {
+          for (const b of list) if (b.kind === "import" && b.from) take(b.from.spec, b.from.imported, isPackageIndex);
+        }
+      }
+      for (const { from } of model.exports.values()) if (from) take(from.spec, from.imported, true);
+      for (const spec of model.starExports) take(spec, "*", model.language === "js" || isPackageIndex);
+      // `models.User` after `import models`
+      for (const o of model.occurrences) {
+        if (o.role !== "member" || o.object?.t !== "id") continue;
+        if (this.lookup(model, o.scope, o.object.name)?.[0].kind !== "import") continue;
+        const r = this.resolveNow(path, o);
+        if (r.state === "certain") for (const t of r.targets) found.push({ target: t.filePath, name: o.name, passesOn: isPackageIndex });
+        else if (r.state === "module") found.push({ target: r.file, passesOn: isPackageIndex });
+      }
+      return found;
+    });
+  }
+
+  async definitions(path: string): Promise<Definition[]> {
+    const model = await this.load(path);
+    if (!model) return [];
+    const found: Definition[] = [];
+    const add = (map: Map<string, Binding[]>, all = false) => {
+      for (const [name, list] of map) {
+        if (!/^[\w$]+$/.test(name)) continue;
+        for (const b of list) {
+          if (all || b.kind === "function" || b.kind === "class" || (b.kind === "variable" && model.exports.has(name))) {
+            found.push({ name, line: b.line, endLine: b.endLine });
+          }
+        }
+      }
+    };
+    add(model.scopes[0].names);
+    for (const c of model.classes) add(c.members, true);
+    for (const o of model.objects.values()) add(o, true);
+    return found;
   }
 
   resolve(path: string, occurrence: Occurrence): Promise<Resolution> {
@@ -599,4 +661,13 @@ export class Resolver {
     }
     return undefined;
   }
+}
+
+const resolvers = new WeakMap<Map<string, string>, Resolver>();
+
+/** One resolver per unpacked repository; it goes away together with the contents. */
+export function resolverFor(contents: Map<string, string>): Resolver {
+  let resolver = resolvers.get(contents);
+  if (!resolver) resolvers.set(contents, (resolver = new Resolver(contents)));
+  return resolver;
 }

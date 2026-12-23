@@ -26,6 +26,7 @@
     "eval:unseen": "npx tsx scripts/eval_unseen.ts",
     "eval:issues": "npx tsx scripts/eval_issues.ts",
     "eval:navigation": "npx tsx scripts/eval_navigation.ts",
+    "eval:impact": "npx tsx scripts/eval_impact.ts",
     "samples": "npx tsx scripts/generate_samples.ts",
     "samples:check": "npx tsx scripts/generate_samples.ts --check",
     "security:scan": "node scripts/secret_scan.js",

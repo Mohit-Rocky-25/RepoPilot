@@ -62,7 +62,10 @@ const nextConfig = {
     "/api/search": GRAMMAR_FILES,
     "/api/ai/ask": GRAMMAR_FILES,
     "/api/issues/guide": GRAMMAR_FILES,
-    "/api/symbols/lookup": GRAMMAR_FILES
+    "/api/symbols/lookup": GRAMMAR_FILES,
+    "/api/impact": GRAMMAR_FILES,
+    "/api/reading-path": GRAMMAR_FILES,
+    "/api/pulls/read": GRAMMAR_FILES
   },
   async redirects() {
     return [

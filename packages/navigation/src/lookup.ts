@@ -1,6 +1,6 @@
 import { extractSymbols } from "@repopilot/indexer";
 import type { Binding, FileModel, Occurrence } from "./model";
-import { familyOf, Resolver, type Resolution, type Target } from "./resolver";
+import { familyOf, resolverFor, type Resolver, type Resolution, type Target } from "./resolver";
 
 export interface Place {
   filePath: string;
@@ -39,13 +39,6 @@ const MAX_FILES = 600;
 const MAX_PLACES = 300;
 const MAX_CANDIDATES = 40;
 const CODE_FILE = /\.(rs|java|kt|kts|cpp|cc|cxx|hpp|h)$/i;
-
-const resolvers = new WeakMap<Map<string, string>, Resolver>();
-function resolverFor(contents: Map<string, string>): Resolver {
-  let resolver = resolvers.get(contents);
-  if (!resolver) resolvers.set(contents, (resolver = new Resolver(contents)));
-  return resolver;
-}
 
 const escape = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordPattern = (name: string, flags = "") => new RegExp(`(?<![\\w$])${escape(name)}(?![\\w$])`, flags);
