@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RepositoryFile } from "@repopilot/core";
-import { buildIssueGuide, extractIssueSignals, parseIssueUrl } from "@/lib/issueGuide";
+import { buildIssueGuide, extractIssueSignals } from "@/lib/issueGuide";
+import { parseIssueUrl } from "@/lib/issueUrl";
 
 function repo(files: Record<string, string>) {
   const contents = new Map(Object.entries(files));

@@ -65,14 +65,6 @@ const REPORT_WORDS = new Set(
 /** Set on 63 reports from eight repositories; `npm run eval:issues` checks them on 237 reports from four others. */
 const WEIGHTS = { frame: 1, path: 1, definition: 1, message: 1, fileText: 0.5, chunkText: 2 };
 
-export function parseIssueUrl(input: string): { owner: string; repo: string; number: number } | null {
-  const value = input.trim();
-  const m =
-    value.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)(?:[/?#].*)?$/i) ??
-    value.match(/^([\w.-]+)\/([\w.-]+)#(\d+)$/);
-  return m ? { owner: m[1], repo: m[2], number: Number(m[3]) } : null;
-}
-
 /** Finds repository files from paths as they appear on somebody else's machine. */
 class PathResolver {
   private byName = new Map<string, string[]>();

@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FolderTree, Cpu, Bot, Bug } from "lucide-react";
+import { FolderTree, Cpu, Bot, Bug, CircleDot } from "lucide-react";
 
 interface TabItem {
   name: string;
@@ -13,9 +13,10 @@ interface TabItem {
 
 const TABS: TabItem[] = [
   { name: "Explore", href: "/explore", icon: <FolderTree className="w-5 h-5" /> },
-  { name: "Architecture", href: "/architecture", icon: <Cpu className="w-5 h-5" /> },
-  { name: "Assistant", href: "/assistant", icon: <Bot className="w-5 h-5" /> },
-  { name: "Debugging", href: "/debugging", icon: <Bug className="w-5 h-5" /> }
+  { name: "Map", href: "/architecture", icon: <Cpu className="w-5 h-5" /> },
+  { name: "Issue", href: "/issues", icon: <CircleDot className="w-5 h-5" /> },
+  { name: "Ask", href: "/assistant", icon: <Bot className="w-5 h-5" /> },
+  { name: "Debug", href: "/debugging", icon: <Bug className="w-5 h-5" /> }
 ];
 
 export const BottomTabBar: React.FC = () => {

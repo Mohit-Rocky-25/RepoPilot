@@ -30,8 +30,6 @@ export interface ActiveInvestigation {
   createdAt: string;
 }
 
-export type UserIntent = "contributor" | "bug_hunter" | "architecture";
-
 export interface AuthStatus {
   authenticated: boolean;
   user?: string;
@@ -60,8 +58,6 @@ interface RepositoryContextType {
   setRateLimit: React.Dispatch<React.SetStateAction<{ remaining: number; limit: number }>>;
   authStatus: AuthStatus;
   refreshRateLimit: () => Promise<void>;
-  userIntent: UserIntent;
-  setUserIntent: (intent: UserIntent) => void;
   loadedFromShaCache: boolean;
   setLoadedFromShaCache: (loaded: boolean) => void;
 }
@@ -109,7 +105,6 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   });
 
   const [activeInvestigation, setActiveInvestigationState] = useState<ActiveInvestigation | null>(null);
-  const [userIntent, setUserIntentState] = useState<UserIntent>("contributor");
   const [loadedFromShaCache, setLoadedFromShaCache] = useState(false);
 
   const currentRepoRef = useRef(currentRepo);
@@ -194,10 +189,6 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setAiConfig(JSON.parse(storedAi));
       }
 
-      const storedIntent = localStorage.getItem("REPOPILOT_USER_INTENT") as UserIntent | null;
-      if (storedIntent === "contributor" || storedIntent === "bug_hunter" || storedIntent === "architecture") {
-        setUserIntentState(storedIntent);
-      }
     } catch (e) {
       console.warn("Could not load from localStorage:", e);
     }
@@ -276,15 +267,6 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       cancelled = true;
     };
   }, [currentRepo, files, treeTruncated]);
-
-  const setUserIntent = useCallback((intent: UserIntent) => {
-    setUserIntentState(intent);
-    try {
-      localStorage.setItem("REPOPILOT_USER_INTENT", intent);
-    } catch {
-      // Ignore storage write errors
-    }
-  }, []);
 
   const setActiveInvestigation = useCallback((inv: ActiveInvestigation | null) => {
     setActiveInvestigationState(inv);
@@ -513,8 +495,6 @@ export const RepositoryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setRateLimit,
         authStatus,
         refreshRateLimit,
-        userIntent,
-        setUserIntent,
         loadedFromShaCache,
         setLoadedFromShaCache
       }}

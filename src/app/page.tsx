@@ -8,6 +8,7 @@ import { useRepository } from "@/context/RepositoryContext";
 import { Button } from "@/components/ui/Button";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { clientFetch } from "@/lib/api";
+import { parseIssueUrl } from "@/lib/issueUrl";
 import { openCookieSettingsModal } from "@/lib/cookieConsent";
 import { APP_VERSION_LABEL } from "@/lib/version";
 import { LandingMotionRoot, MotionSectionReveal } from "@/components/landing/MotionPrimitives";
@@ -37,6 +38,12 @@ export default function HomePage() {
   const handleHeroImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!repoUrl.trim()) return;
+
+    const issue = parseIssueUrl(repoUrl);
+    if (issue) {
+      router.push(`/issues?issue=${encodeURIComponent(`${issue.owner}/${issue.repo}#${issue.number}`)}`);
+      return;
+    }
 
     setError(null);
     setLoading(true);
@@ -98,7 +105,7 @@ export default function HomePage() {
 
               <p className="text-[15.5px] leading-relaxed text-theme-text-secondary max-w-[46ch]">
                 Open a GitHub repository or a local folder. Search every file and symbol, see what
-                imports what, and trace a crash to the line it came from. No cloning, no account,
+                imports what, or paste an issue and get the files to look at. No cloning, no account,
                 no API key.
               </p>
 
@@ -112,7 +119,7 @@ export default function HomePage() {
                     <input
                       id="hero-repo-url"
                       type="text"
-                      placeholder="github.com/owner/repo"
+                      placeholder="github.com/owner/repo, or an issue link"
                       value={repoUrl}
                       onChange={(e) => {
                         setRepoUrl(e.target.value);
@@ -277,7 +284,7 @@ export default function HomePage() {
                 </li>
                 <li>
                   <Link href="/architecture" className="hover:text-theme-text transition-colors">
-                    Architecture Map
+                    Map
                   </Link>
                 </li>
                 <li>
@@ -296,8 +303,8 @@ export default function HomePage() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/workplace" className="hover:text-theme-text transition-colors">
-                    My Workplace
+                  <Link href="/saved" className="hover:text-theme-text transition-colors">
+                    Saved work
                   </Link>
                 </li>
               </ul>

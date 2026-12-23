@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { NAV_SECTIONS } from "@/components/layout/navigation";
 import { useRouter, usePathname } from "next/navigation";
 import {
   GitBranch,
@@ -13,16 +14,7 @@ import {
   ChevronRight,
   ShieldCheck,
   Menu,
-  X,
-  FolderTree,
-  Search,
-  Cpu,
-  Bot,
-  Bug,
-  GitPullRequest,
-  Activity,
-  Settings as SettingsIcon,
-  BookOpen
+  X
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
@@ -62,68 +54,12 @@ interface HeaderProps {
 
 const getSectionDetails = (path: string) => {
   if (!path || path === "/") return { name: "Home", href: "/" };
-  const segment = path.replace(/^\//, "").split("/")[0];
-  switch (segment) {
-    case "explore":
-      return { name: "Code Explorer", href: "/explore" };
-    case "architecture":
-      return { name: "Architecture", href: "/architecture" };
-    case "debugging":
-      return { name: "Debugging", href: "/debugging" };
-    case "assistant":
-      return { name: "Assistant", href: "/assistant" };
-    case "patches":
-      return { name: "Patch Review", href: "/patches" };
-    case "search":
-      return { name: "Search", href: "/search" };
-    case "settings":
-      return path.includes("/ai")
-        ? { name: "Local AI", href: "/settings/ai" }
-        : { name: "Settings", href: "/settings" };
-    case "workplace":
-      return { name: "Workplace", href: "/workplace" };
-    case "history":
-      return { name: "History", href: "/history" };
-    case "docs":
-      return { name: "Docs", href: "/docs" };
-    case "forbidden":
-      return { name: "Access Restricted", href: "/forbidden" };
-    case "login":
-      return { name: "Sign In", href: "/login" };
-    default:
-      return { name: "Not Found", href: "/" };
-  }
+  const page = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.href !== "/" && path.startsWith(i.href));
+  if (page) return { name: page.name, href: page.href };
+  if (path.startsWith("/login")) return { name: "Sign In", href: "/login" };
+  if (path.startsWith("/forbidden")) return { name: "Access Restricted", href: "/forbidden" };
+  return { name: "Not Found", href: "/" };
 };
-
-const DRAWER_NAV_SECTIONS = [
-  {
-    title: "Workspace",
-    items: [
-      { name: "Home", href: "/", icon: Home },
-      { name: "My Workplace", href: "/workplace", icon: FolderArchive },
-      { name: "Code Explorer", href: "/explore", icon: FolderTree },
-      { name: "Search & Symbols", href: "/search", icon: Search },
-      { name: "Architecture Map", href: "/architecture", icon: Cpu },
-      { name: "Saved Workspaces", href: "/history", icon: FolderArchive }
-    ]
-  },
-  {
-    title: "Analysis",
-    items: [
-      { name: "Code Assistant", href: "/assistant", icon: Bot },
-      { name: "Bug Investigation", href: "/debugging", icon: Bug },
-      { name: "Patch Review", href: "/patches", icon: GitPullRequest }
-    ]
-  },
-  {
-    title: "Resources",
-    items: [
-      { name: "Local AI (Ollama)", href: "/settings/ai", icon: Activity },
-      { name: "Settings & Token", href: "/settings", icon: SettingsIcon },
-      { name: "Documentation", href: "/docs", icon: BookOpen }
-    ]
-  }
-];
 
 export const Header: React.FC<HeaderProps> = ({
   currentRepo,
@@ -322,12 +258,12 @@ export const Header: React.FC<HeaderProps> = ({
         {/* GLOBAL ACTIONS */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <Link
-            href="/workplace"
+            href="/saved"
             className="hidden lg:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-theme-border bg-theme-surface hover:bg-theme-surface-alt text-xs font-medium text-theme-text transition-colors shrink-0"
-            title="View saved workplace drafts and history"
+            title="Your saved work"
           >
             <FolderArchive className="w-3.5 h-3.5 text-theme-blue-text shrink-0" />
-            <span>Workplace</span>
+            <span>Saved</span>
           </Link>
 
           {/* Compact Quota Indicator (click for details; honest 60/hr unauth default) */}
@@ -504,7 +440,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-              {DRAWER_NAV_SECTIONS.map((sec) => (
+              {NAV_SECTIONS.map((sec) => (
                 <div key={sec.title}>
                   <div className="px-2 pb-1.5 text-[11px] tracking-wider text-theme-text-muted uppercase font-semibold">
                     {sec.title}

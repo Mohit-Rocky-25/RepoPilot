@@ -297,7 +297,7 @@ export const GoogleUserNav: React.FC<GoogleUserNavProps> = ({
 
           <div role="none" className="py-1 space-y-0.5 text-xs">
             <Link
-              href="/workplace"
+              href="/saved"
               role="menuitem"
               tabIndex={-1}
               onClick={() => closeMenu(false)}
@@ -305,7 +305,7 @@ export const GoogleUserNav: React.FC<GoogleUserNavProps> = ({
             >
               <div className="flex items-center gap-2">
                 <FolderArchive className="w-4 h-4 text-theme-blue" aria-hidden="true" />
-                <span className="font-medium">My Workplace &amp; Drafts</span>
+                <span className="font-medium">Saved work</span>
               </div>
               {snapshots.length > 0 && (
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-theme-blue-surface text-theme-blue border border-theme-blue/30">

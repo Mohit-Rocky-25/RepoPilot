@@ -2,60 +2,15 @@
 
 import React from "react";
 import Link from "next/link";
+import { NAV_SECTIONS } from "@/components/layout/navigation";
 import { usePathname } from "next/navigation";
 import {
-  FolderTree,
-  FolderArchive,
-  Search,
-  Cpu,
-  Bug,
-  GitPullRequest,
-  Settings,
-  Bot,
-  BookOpen,
-  Activity,
   Home
 } from "lucide-react";
 import { FourDots } from "@/components/ui/signature/FourDots";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { openCookieSettingsModal } from "@/lib/cookieConsent";
 import { APP_VERSION_LABEL } from "@/lib/version";
-
-interface NavItem {
-  name: string;
-  href: string;
-  icon: React.ReactNode;
-}
-
-const SECTIONS: { title: string; items: NavItem[] }[] = [
-  {
-    title: "Workspace",
-    items: [
-      { name: "Home", href: "/", icon: <Home className="w-4 h-4" /> },
-      { name: "My Workplace", href: "/workplace", icon: <FolderArchive className="w-4 h-4" /> },
-      { name: "Code Explorer", href: "/explore", icon: <FolderTree className="w-4 h-4" /> },
-      { name: "Search & Symbols", href: "/search", icon: <Search className="w-4 h-4" /> },
-      { name: "Architecture Map", href: "/architecture", icon: <Cpu className="w-4 h-4" /> },
-      { name: "Saved Workspaces", href: "/history", icon: <FolderArchive className="w-4 h-4" /> }
-    ]
-  },
-  {
-    title: "Analysis",
-    items: [
-      { name: "Code Assistant", href: "/assistant", icon: <Bot className="w-4 h-4" /> },
-      { name: "Bug Investigation", href: "/debugging", icon: <Bug className="w-4 h-4" /> },
-      { name: "Patch Review", href: "/patches", icon: <GitPullRequest className="w-4 h-4" /> }
-    ]
-  },
-  {
-    title: "Resources",
-    items: [
-      { name: "Local AI (Ollama)", href: "/settings/ai", icon: <Activity className="w-4 h-4" /> },
-      { name: "Settings & Token", href: "/settings", icon: <Settings className="w-4 h-4" /> },
-      { name: "Documentation", href: "/docs", icon: <BookOpen className="w-4 h-4" /> }
-    ]
-  }
-];
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
@@ -79,7 +34,7 @@ export const Sidebar: React.FC = () => {
       </Link>
 
       <nav aria-label="Workspace navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-        {SECTIONS.map((sec) => (
+        {NAV_SECTIONS.map((sec) => (
           <div key={sec.title}>
             <div className="px-2.5 pb-1.5 text-[11px] tracking-wider text-theme-text-muted uppercase font-semibold">
               {sec.title}
@@ -99,7 +54,7 @@ export const Sidebar: React.FC = () => {
                         : "border-transparent text-theme-text-muted font-medium hover:text-theme-text hover:bg-theme-surface-alt"
                     }`}
                   >
-                    <span className="shrink-0">{item.icon}</span>
+                    <item.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{item.name}</span>
                   </Link>
                 );

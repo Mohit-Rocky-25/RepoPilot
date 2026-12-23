@@ -425,7 +425,7 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     await expect(dialog).toContainText(/In-Browser|local project/i);
   });
 
-  test("7. Shows honest diff_rejected status when AI diff fails validation and Source Unavailable in /patches", async ({
+  test("7. Shows honest diff_rejected status when AI diff fails validation and Source Unavailable in patch review", async ({
     page
   }) => {
     await page.addInitScript(() => {

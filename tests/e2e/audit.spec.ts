@@ -3,15 +3,15 @@ import sample from "../../src/data/swrSample.json";
 
 const ROUTES = [
   "/",
-  "/workplace",
+  "/saved",
+  "/issues",
   "/explore",
   "/architecture",
   "/search",
   "/debugging",
-  "/patches",
+  "/debugging/patch",
   "/assistant?mode=sample",
   "/docs",
-  "/history",
   "/login",
   "/settings",
   "/settings/ai",

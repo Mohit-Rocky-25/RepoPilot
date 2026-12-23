@@ -55,7 +55,8 @@ RepoPilot/
 │   │   ├── search/page.tsx          # Deterministic ranked symbol & text search
 │   │   ├── assistant/page.tsx       # Evidence-grounded code assistant with verified citations
 │   │   ├── debugging/page.tsx       # Stack trace parser & root-cause hypothesis analyzer
-│   │   ├── patches/page.tsx         # Candidate patch review & PR draft export
+│   │   ├── debugging/patch/page.tsx # Candidate patch review & PR draft export
+│   │   ├── issues/page.tsx          # Issue guide: files, lines and reasons for one GitHub issue
 │   │   ├── settings/page.tsx        # Token quotas & execution safety policies
 │   │   ├── settings/ai/page.tsx     # Local Ollama diagnostics & model configuration
 │   │   ├── docs/page.tsx            # Documentation, feature matrix & honest limitations
