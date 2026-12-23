@@ -24,6 +24,14 @@ export interface ParseTraceOptions {
   goModulePath?: string;
 }
 
+function sharedTrailingSegments(a: string, b: string): number {
+  const left = a.split("/").reverse();
+  const right = b.split("/").reverse();
+  let n = 0;
+  while (n < left.length && n < right.length && left[n] === right[n]) n++;
+  return n;
+}
+
 export class StackTraceParser {
   /**
    * Safely parses stack traces for Node/V8, Python (with chained exceptions), Go panics, and Rust panics.
@@ -94,7 +102,7 @@ export class StackTraceParser {
       // 1) exact path  2) longest suffix match  3) basename match
       const exactMatches: string[] = [];
       const suffixMatches: Array<{ path: string; rank: number }> = [];
-      const basenameMatches: string[] = [];
+      const basenameMatches: Array<{ path: string; shared: number }> = [];
 
       for (const rf of normalizedRepoFiles) {
         if (rf.normalized === lower) {
@@ -105,18 +113,21 @@ export class StackTraceParser {
         ) {
           suffixMatches.push({ path: rf.original, rank: rf.normalized.length });
         } else if (lower.endsWith("/" + rf.basename) || lower === rf.basename) {
-          basenameMatches.push(rf.original);
+          basenameMatches.push({ path: rf.original, shared: sharedTrailingSegments(lower, rf.normalized) });
         }
       }
 
       suffixMatches.sort((a, b) => b.rank - a.rank);
+      // "site-packages/flask/sansio/app.py" shares three trailing segments with
+      // "src/flask/sansio/app.py" but only one with "src/flask/app.py".
+      basenameMatches.sort((a, b) => b.shared - a.shared);
 
       const seen = new Set<string>();
       const matching: string[] = [];
       for (const p of [
         ...exactMatches,
         ...suffixMatches.map((s) => s.path),
-        ...basenameMatches
+        ...basenameMatches.map((b) => b.path)
       ]) {
         if (!seen.has(p)) {
           seen.add(p);
