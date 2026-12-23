@@ -102,7 +102,7 @@ All of them only read. Every answer names the commit and links to lines on GitHu
 
 ## 5. Quick Start
 
-**Prerequisites:** Node.js `18.18+`, npm `9+` (optional: Python `3.11+` for `python-engine/`, [Ollama](https://ollama.com) for local models).
+**Prerequisites:** Node.js `22.12+` (Vercel and CI use 24), npm `10+` (optional: Python `3.11+` for `python-engine/`, [Ollama](https://ollama.com) for local models).
 
 ```bash
 git clone https://github.com/Mohit-Rocky-25/RepoPilot.git

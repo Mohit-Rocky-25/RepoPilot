@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `npm run eval:issues` tests the issue guide on 300 fixed bug reports; CI runs a short version.
 
 ### Changed
+- Tests run on Vitest 5, and Node types match Node 24. `npm audit` reports nothing. Working on the project needs Node 22.12 or newer.
+- Dependabot groups small updates and leaves major ones of the framework to be done by hand.
 - Questions about a local folder, and stack traces from it, are worked out in the browser. Cloud AI modes get only the files that fit the question, and the page says so.
 - A question typed in Search gets an answer; names and words still search.
 - Search in local folders uses Tree-sitter, with Go, Rust and Java added in the browser.

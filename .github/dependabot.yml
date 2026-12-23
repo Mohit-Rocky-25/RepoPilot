@@ -29,6 +29,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # 1.0 removed the GitHub icon that several pages use
+      - dependency-name: "lucide-react"
+        update-types: ["version-update:semver-major"]
       # Kept at the Node version Vercel runs
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
