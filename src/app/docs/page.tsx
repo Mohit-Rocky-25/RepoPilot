@@ -94,6 +94,17 @@ export default function DocsPage() {
         </pre>
       </Card>
 
+      <Card className="p-5 space-y-3 text-sm bg-theme-surface border-theme-border shadow-xs">
+        <h2 className="text-sm font-semibold text-theme-text">Use it from a coding agent</h2>
+        <p className="text-theme-text-muted leading-relaxed">
+          Claude, Cursor and other agents that speak MCP can search a public repository here, find definitions, see what a file
+          affects and find the files behind an issue. Add this address as an MCP server; no key is needed.
+        </p>
+        <pre className="p-3 rounded-lg border border-theme-border bg-theme-surface-alt overflow-x-auto text-xs font-mono text-theme-text">
+          {"https://repo-pilot-git.vercel.app/api/mcp"}
+        </pre>
+      </Card>
+
       {/* Core Capabilities */}
       <Card className="p-5 space-y-3 text-sm bg-theme-surface border-theme-border shadow-xs">
         <div className="flex items-center gap-2">

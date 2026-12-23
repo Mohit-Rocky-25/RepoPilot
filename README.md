@@ -31,7 +31,7 @@ RepoPilot lets developers inspect unfamiliar public GitHub repositories or local
 | **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors. Select any name in the code to see where it is defined and used; Ctrl or ⌘ + click goes to the definition. "What depends on this file?" lists the files that use it and the tests to run first. "Where to start" gives up to seven files to read, in order. AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
 | **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders a folder map with real import counts (default; folders open on click, files show what uses them), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
 | **Read a pull request** | `/pulls` | Paste a pull request link to see what each changed file affects, which changes have no test alongside them, and which tests to run first |
-| **Search & Symbols** | `/search` | Symbol, path and full-text search over every indexed file, with language filters (`Ctrl+K` / `/`) |
+| **Search & Symbols** | `/search` | Symbol, path and full-text search over every indexed file, with language filters (`Ctrl+K` / `/`). A question typed here goes to the assistant |
 | **Code Assistant** | `/assistant` | Grounded Q&A workbench with 4,000-token bounded context, XML-delimited `<untrusted_repo_content>` isolation, 3-pass citation validation, and a live demo on `vercel/swr` (`?mode=sample`) |
 | **Start an issue** | `/issues` | Paste a GitHub issue to get the files it is most likely about, exact lines, the reason for each, a reading order, related tests, and a warning when somebody is already on it. Says "not enough to go on" instead of guessing. No AI |
 | **Debugging & Patches** | `/debugging`, `/debugging/patch` | Multi-language stack-trace parser (Node/V8 + ANSI + `node:internal`, Python bottom-up chained tracebacks, Go module panics, Rust, Java/JPMS, C#/.NET), open GitHub issue triage drawer, hypothesis ranking, in-memory diff verification (`diff` `fuzzFactor` 0/1), and PR Markdown export |
@@ -70,24 +70,33 @@ flowchart LR
 
 ---
 
-## 4. Optional Python Engine & MCP Server (`python-engine/`)
+## 4. Use it from a coding agent (MCP)
 
-When running locally, the web app probes `NEXT_PUBLIC_PYTHON_ENGINE_URL` (`http://127.0.0.1:8000/health`, 1s timeout) and cleanly falls back to the browser/TypeScript engine if absent.
-
-- **Capabilities:** Native Python `ast` + `tree-sitter-language-pack` indexing, SQLite `FTS5` BM25 + 128-dim vector Reciprocal Rank Fusion (`k=60`), LibCST comment-preserving patch generation, shallow-clone workspace ingestion (`REPOPILOT_ALLOWED_ROOTS` contained), and isolated temporary `git worktree` test verification (`validate_test_command` allowlist).
-- **Quality Gates:** `ruff` clean, `mypy` strict (`24` files), `pytest` **`28/28` passing at `92.21%` coverage** (`>=90%` threshold).
-- **MCP Server (`repopilot mcp`):** Exposes `index_repository`, `hybrid_search`, `map_traceback`, `triage_github_issues`, `investigate_github_issue`, and `generate_cst_patch` over `stdio`:
+The site speaks the [Model Context Protocol](https://modelcontextprotocol.io), so Claude, Cursor and other agents can ask it about any public GitHub repository. There is nothing to install and no key to add:
 
 ```json
 {
   "mcpServers": {
-    "repopilot": {
-      "command": "repopilot",
-      "args": ["mcp"]
-    }
+    "repopilot": { "url": "https://repo-pilot-git.vercel.app/api/mcp" }
   }
 }
 ```
+
+In Claude Code: `claude mcp add --transport http repopilot https://repo-pilot-git.vercel.app/api/mcp`
+
+| Tool | What the agent gets |
+| :--- | :--- |
+| `where_to_start` | Up to seven files to read first, in order |
+| `search_code` | Files, symbols and lines that match a name or some text |
+| `find_definition` | Where a name is defined and every place that uses it |
+| `what_depends_on` | The files that use a file, and the tests to run after changing it |
+| `files_for_issue` | The files an issue is most likely about |
+
+All of them only read. Every answer names the commit and links to lines on GitHub.
+
+### Python engine (frozen)
+
+`python-engine/` holds an earlier engine with its own index, command line and `stdio` MCP server. It repeats work the TypeScript engine now does better, so it gets no new features. It still works, its tests still run in CI, and the web app still uses it when it finds it at `NEXT_PUBLIC_PYTHON_ENGINE_URL` (`http://127.0.0.1:8000`). See [`python-engine/README.md`](python-engine/README.md).
 
 ---
 
