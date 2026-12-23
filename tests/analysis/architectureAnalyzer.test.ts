@@ -117,4 +117,26 @@ describe("Architecture Analyzer", () => {
     expect(sourceNode?.path).toBe("src/index.ts");
     expect(targetNode?.path).toBe("src/components/Header.tsx");
   });
+
+  describe("primary language", () => {
+    const files = (counts: Record<string, number>): RepositoryFile[] =>
+      Object.entries(counts).flatMap(([language, count]) =>
+        Array.from({ length: count }, (_, i) => ({
+          path: `${language}/${i}`, size: 10, type: "blob" as const, sha: `${language}${i}`, language, isBinary: false
+        }))
+      );
+    const primary = (counts: Record<string, number>) => ArchitectureAnalyzer.analyze(files(counts)).primaryLanguage;
+
+    it("is the main programming language even when there are more docs, templates and settings", () => {
+      expect(primary({ "Plain Text": 110, HTML: 30, YAML: 12, Python: 9 })).toBe("Python");
+    });
+
+    it("falls back to what the files are when there is no code", () => {
+      expect(primary({ "Plain Text": 4, Markdown: 3 })).toBe("Markdown");
+    });
+
+    it("is never plain text", () => {
+      expect(primary({ "Plain Text": 4 })).toBe("Unknown");
+    });
+  });
 });
