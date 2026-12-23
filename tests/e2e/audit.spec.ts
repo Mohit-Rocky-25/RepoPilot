@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import sample from "../../src/data/swrSample.json";
 
 const ROUTES = [
   "/",
@@ -10,7 +11,6 @@ const ROUTES = [
   "/patches",
   "/assistant?mode=sample",
   "/docs",
-  "/examples",
   "/history",
   "/login",
   "/settings",
@@ -49,6 +49,55 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
           offline: { available: true },
           authProviders: { github: false, google: false, githubAppOAuth: false }
         })
+      });
+    });
+    // Demos call the live API; answer from fixtures so the suite does not depend on GitHub
+    await page.route("**/api/ai/ask", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          answer: "`initFocus` is defined in [src/_internal/utils/web-preset.ts:29-41#initFocus].",
+          citations: [
+            {
+              repoKey: "vercel/swr",
+              commitSha: sample.sha,
+              filePath: sample.excerpt.path,
+              startLine: 29,
+              endLine: 41,
+              codeSnippet: "const initFocus = (callback: () => void) => {"
+            }
+          ],
+          confidence: "high",
+          modelUsed: "deterministic-knowledge-base"
+        })
+      })
+    );
+    await page.route("**/api/github/file**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true, path: sample.excerpt.path, content: sample.excerpt.code })
+      })
+    );
+    await page.route("**/api/github/issues**", (route) => {
+      const issue = {
+        number: 101,
+        title: "Test fixture: crash when the callback is missing",
+        html_url: "https://example.com/issues/101",
+        state: "open",
+        labels: [{ name: "bug" }, { name: "good first issue" }],
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+        comments: 0,
+        body: "Crash on focus.\n```\nTypeError: callback is not a function\n    at onOnline (src/_internal/utils/web-preset.ts:47:5)\n```"
+      };
+      const single = new URL(route.request().url()).searchParams.has("issue");
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(single ? { issue, linkedPrs: [], searchRateLimited: false } : [issue])
       });
     });
   });
@@ -108,18 +157,18 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual([]);
   });
 
-  test("(a) /assistant?mode=sample loads offline sample Q&A and opens line-numbered code preview", async ({
+  test("(a) /assistant?mode=sample answers live from the demo repository and opens line-numbered code", async ({
     page
   }) => {
     await page.goto("/assistant?mode=sample", { waitUntil: "load" });
-    await expect(page.getByText(/Sample Mode Active/i)).toBeVisible();
+    await expect(page.getByText(/live answers from/i)).toBeVisible();
     const previewBtn = page.getByRole("button", { name: /Inspect Lines/i }).first();
     await expect(previewBtn).toBeVisible();
     await previewBtn.click();
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("118", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("29", { exact: true })).toBeVisible();
   });
 
   test("(b) /debugging Issue Triage board filters cards, opens split-view drawer, and copies GSoC PR draft", async ({
@@ -128,7 +177,7 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
     await page.goto("/debugging", { waitUntil: "load" });
 
     const loadSampleBtn = page.getByRole("button", {
-      name: /Load Offline Sample Triage/i
+      name: /Try with vercel\/swr issues/i
     });
     await expect(loadSampleBtn).toBeVisible({ timeout: 5000 });
     await loadSampleBtn.click();
@@ -145,12 +194,7 @@ test.describe("Phase 0: Full Route & Functional Audit", () => {
     await tracebackPill.click();
 
     // Click first visible issue card
-    const firstIssueBtn = page.getByRole("button", { name: /#2891/i }).first();
-    if (await firstIssueBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await firstIssueBtn.click();
-    } else {
-      await page.locator("button:has-text('#')").first().click();
-    }
+    await page.getByRole("button", { name: /#101/ }).first().click();
 
     // Split-view investigation drawer & Copy GSoC PR Draft
     const copyPrBtn = page.getByRole("button", { name: /Copy GSoC PR Draft/i });

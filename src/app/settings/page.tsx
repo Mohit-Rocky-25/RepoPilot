@@ -638,6 +638,8 @@ function GeneralSettingsContent() {
 
         {oauthEnabled ? (
           <div className="pt-2">
+            {/* API redirect, so it needs a full page load rather than <Link> */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a
               href="/api/auth/github/login"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-theme-blue hover:bg-theme-blue-hover text-white text-xs font-mono font-medium transition-colors shadow-xs"

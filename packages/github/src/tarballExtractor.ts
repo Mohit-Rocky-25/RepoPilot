@@ -1,3 +1,4 @@
+import { MAX_REPO_FILES, MAX_TEXT_FILE_BYTES, selectWithinCap } from "./fileSelection";
 import zlib from "zlib";
 import type { RepositoryFile } from "@repopilot/core";
 
@@ -14,7 +15,8 @@ export interface SkippedFilesReport {
 export interface TarballExtractionOptions {
   maxArchiveSizeBytes?: number; // default: 25 MB
   maxTotalExtractedBytes?: number; // default: 50 MB
-  maxFileSize?: number; // default: 100 KB (cached text content cap)
+  maxUnpackedBytes?: number; // default: 160 MB (zip-bomb guard while decompressing)
+  maxFileSize?: number; // default: 512 KB (cached text content cap)
   maxSingleFileSize?: number; // default: 10 MB (strict abort cap per file unless skipOversizedFiles=true)
   maxFileCount?: number; // default: 1500 (strict abort cap unless truncateOnFileCap=true)
   maxPathLength?: number; // default: 512 (strict abort cap)
@@ -35,10 +37,11 @@ export interface ExtractedRepository {
 
 const DEFAULT_OPTIONS: Required<Omit<TarballExtractionOptions, "subfolder">> & { subfolder?: string } = {
   maxArchiveSizeBytes: 25 * 1024 * 1024, // 25 MB
-  maxTotalExtractedBytes: 50 * 1024 * 1024, // 50 MB
-  maxFileSize: 100 * 1024, // 100 KB
+  maxTotalExtractedBytes: 50 * 1024 * 1024, // 50 MB of files kept after selection
+  maxUnpackedBytes: 160 * 1024 * 1024,
+  maxFileSize: MAX_TEXT_FILE_BYTES,
   maxSingleFileSize: 10 * 1024 * 1024, // 10 MB
-  maxFileCount: 1500,
+  maxFileCount: MAX_REPO_FILES,
   maxPathLength: 512,
   subfolder: undefined,
   skipSymlinksAndHardlinks: false,
@@ -153,16 +156,16 @@ export function extractTarballSafely(
   let tarBuffer: Buffer;
   try {
     tarBuffer = zlib.gunzipSync(archiveBuffer, {
-      maxOutputLength: opts.maxTotalExtractedBytes
+      maxOutputLength: opts.maxUnpackedBytes
     });
   } catch (err: any) {
     if (err.code === "ERR_BUFFER_TOO_LARGE" || err.message?.includes("maxOutputLength")) {
-      throw new Error(`Extracted repository content exceeds maximum total size of ${(opts.maxTotalExtractedBytes / (1024 * 1024)).toFixed(0)} MB.`);
+      throw new Error(`Extracted repository content exceeds maximum total size of ${(opts.maxUnpackedBytes / (1024 * 1024)).toFixed(0)} MB.`);
     }
     throw new Error(`Failed to decompress repository archive: ${err.message}`);
   }
 
-  const files: RepositoryFile[] = [];
+  const entries: { path: string; isBinary: boolean; ext?: string; data: Buffer }[] = [];
   const contents = new Map<string, string>();
   const skippedReport: SkippedFilesReport = {
     totalSkipped: 0,
@@ -344,53 +347,51 @@ export function extractTarballSafely(
       continue;
     }
 
-    // Handle max file count cap (truncate gracefully or strict abort)
-    if (files.length >= opts.maxFileCount) {
-      skippedReport.overFileCap += 1;
-      skippedReport.totalSkipped += 1;
-      if (opts.truncateOnFileCap) {
-        truncated = true;
-        continue;
-      }
+    if (entries.length >= opts.maxFileCount && !opts.truncateOnFileCap) {
       throw new Error(
         `Security Violation: Repository exceeds maximum file count limit of ${opts.maxFileCount}.`
       );
     }
 
     const ext = relativePath.includes(".") ? relativePath.split(".").pop()?.toLowerCase() : undefined;
-    const isBinary = ext ? BINARY_EXTENSIONS.has(ext) : false;
-    const language = detectLanguage(ext, relativePath);
+    entries.push({
+      path: relativePath,
+      isBinary: ext ? BINARY_EXTENSIONS.has(ext) : false,
+      ext,
+      data: fileData
+    });
+  }
 
-    // Track skipped binary or oversized text files
-    if (isBinary) {
-      skippedReport.binary += 1;
-      skippedReport.totalSkipped += 1;
-    } else if (fileSize > opts.maxFileSize) {
-      skippedReport.tooLarge += 1;
-      skippedReport.totalSkipped += 1;
-    }
+  // Large repositories: keep source first and drop translations, tests and docs before it
+  const { kept, dropped } = selectWithinCap(entries, opts.maxFileCount);
+  if (dropped > 0) {
+    truncated = true;
+    skippedReport.overFileCap += dropped;
+    skippedReport.totalSkipped += dropped;
+  }
 
-    totalBytes += fileSize;
+  const files: RepositoryFile[] = [];
+  for (const { path, isBinary, ext, data } of kept) {
+    const tooLarge = !isBinary && data.length > opts.maxFileSize;
+    if (isBinary) skippedReport.binary += 1;
+    if (tooLarge) skippedReport.tooLarge += 1;
+    if (isBinary || tooLarge) skippedReport.totalSkipped += 1;
+
+    totalBytes += data.length;
     if (totalBytes > opts.maxTotalExtractedBytes) {
       throw new Error(`Extracted repository content exceeds maximum total size of ${(opts.maxTotalExtractedBytes / (1024 * 1024)).toFixed(0)} MB.`);
     }
 
-    const repoFile: RepositoryFile = {
-      path: relativePath,
-      size: fileSize,
+    files.push({
+      path,
+      size: data.length,
       type: "blob",
       sha: "",
-      language,
+      language: detectLanguage(ext, path),
       extension: ext,
       isBinary
-    };
-
-    files.push(repoFile);
-
-    // If text file under max file size, store content in memory
-    if (!isBinary && fileSize <= opts.maxFileSize) {
-      contents.set(relativePath, fileData.toString("utf-8"));
-    }
+    });
+    if (!isBinary && !tooLarge) contents.set(path, data.toString("utf-8"));
   }
 
   return {

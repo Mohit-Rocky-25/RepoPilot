@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/Badge";
 import type { SearchResult } from "@repopilot/core";
 import { SearchEngine } from "@repopilot/search";
 import { extractSymbolsSync } from "@repopilot/indexer";
+import { clientFetch } from "@/lib/api";
 import { probePythonEngineHealth, searchWithPythonEngine } from "@/lib/engineClient";
 
 function SearchContent() {
@@ -34,6 +35,7 @@ function SearchContent() {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [serverSearchFailed, setServerSearchFailed] = useState(false);
   const [isHydrating, setIsHydrating] = useState(false);
   const [hydrateError, setHydrateError] = useState<string | null>(null);
   const [hydratedNotice, setHydratedNotice] = useState<string | null>(null);
@@ -48,7 +50,7 @@ function SearchContent() {
     [files]
   );
 
-  const isPathOnly = Boolean(currentRepo && !currentRepo.isLocal && files.length > 0 && hydratedFileCount === 0);
+  const isPathOnly = Boolean(serverSearchFailed && currentRepo && !currentRepo.isLocal && files.length > 0 && hydratedFileCount < files.length / 2);
 
   const buildExploreHref = useCallback(
     (res: SearchResult) => {
@@ -109,6 +111,30 @@ function SearchContent() {
               return;
             }
           }
+        }
+
+        // GitHub repos: the server already holds the full archive, so search every file there.
+        if (currentRepo && !currentRepo.isLocal) {
+          const res = await clientFetch("/api/search", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              owner: currentRepo.owner,
+              repo: currentRepo.repo,
+              sha: currentRepo.selectedRevision,
+              query: q,
+              type: searchType,
+              language: selectedLanguage !== "all" ? selectedLanguage : undefined,
+              pathPrefix: pathPrefix.trim() || undefined
+            })
+          }).catch(() => null);
+          const data = res?.ok ? await res.json().catch(() => null) : null;
+          if (data?.mode === "full" || (data && searchType === "path")) {
+            setServerSearchFailed(false);
+            setResults(data.results);
+            return;
+          }
+          setServerSearchFailed(true);
         }
 
         const fileContents = new Map<string, string>();
@@ -222,7 +248,7 @@ function SearchContent() {
           <span>Code &amp; Symbol Search</span>
         </h1>
         <p className="text-xs text-theme-text-muted mt-0.5 font-mono">
-          Deterministic indexed search across {files.length} files ({hydratedFileCount} with full text loaded) in {currentRepo.owner}/{currentRepo.repo}.
+          Searches names, symbols and file text across {files.length} files in {currentRepo.owner}/{currentRepo.repo}.
         </p>
       </div>
 

@@ -36,6 +36,9 @@ const PRIMARY_MANIFEST_PRIORITY = [
   "build.gradle.kts"
 ];
 
+// A cold instance downloads and parses the whole archive first
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   try {
     // 1. IP Rate Limiting (60 req/min)
@@ -114,8 +117,14 @@ export async function POST(req: NextRequest) {
 
     const manifestContent = primaryManifestPath ? extraManifests[primaryManifestPath] : undefined;
 
-    const summary = ArchitectureAnalyzer.analyze(tree, manifestContent, extraManifests);
-    const graph = ArchitectureAnalyzer.generateGraph(tree, `${owner}/${repo}`);
+    // The archive is already unpacked in memory; attach text so imports can be parsed.
+    const contents = client.getCachedContents(owner, repo, targetSha);
+    const treeWithText = contents
+      ? tree.map((f) => (contents.has(f.path) ? { ...f, content: contents.get(f.path) } : f))
+      : tree;
+
+    const summary = ArchitectureAnalyzer.analyze(treeWithText, manifestContent, extraManifests);
+    const graph = ArchitectureAnalyzer.generateGraph(treeWithText, `${owner}/${repo}`);
 
     return NextResponse.json({
       success: true,

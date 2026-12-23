@@ -1,6 +1,7 @@
 import { GitHubClient } from "@repopilot/github";
 import { SearchEngine, splitIdentifier } from "@repopilot/search";
 import { extractSymbolsHeuristic } from "@repopilot/indexer";
+import { getRepoSymbols } from "@/lib/repoSymbolIndex";
 import {
   PromptBuilder,
   CodebaseKnowledgeBase,
@@ -233,6 +234,12 @@ export async function retrieveGroundedCodeContext(
   const analysis = CodebaseKnowledgeBase.analyzeQuery(question, tree, manifestContent);
   const includeTests = analysis.intent === "tests" || /\b(tests?|specs?|vitest|jest|pytest)\b/i.test(question);
 
+  // Fast path: the import already unpacked the whole archive, so rank against every file.
+  const fullContents = ghClient.getCachedContents?.(owner, repo, sha);
+  if (fullContents && fullContents.size > 0) {
+    return retrieveFromFullContents({ ...options, sha }, fullContents, queryTerms, analysis);
+  }
+
   // Pass 1: Lexical + provided AST symbol search across tree
   const pass1Engine = new SearchEngine({ files: tree, symbols: clientSymbols });
   const pass1Retrieval = pass1Engine.retrieveContext({
@@ -460,4 +467,101 @@ export async function retrieveGroundedCodeContext(
     fileContentsMap,
     hasEvidence
   };
+}
+
+async function retrieveFromFullContents(
+  options: RetrieveGroundedContextOptions & { sha: string },
+  contents: Map<string, string>,
+  queryTerms: string[],
+  analysis: KnowledgeAnalysis
+): Promise<RetrieveGroundedContextResult> {
+  const { question, tree, owner, repo, sha, targetFilePath, tokenBudget, clientSymbols = [] } = options;
+  const covered = new Set(clientSymbols.map((s) => s.filePath));
+  const repoSymbols = await getRepoSymbols(tree, contents);
+  const symbols = [...clientSymbols, ...repoSymbols.filter((s) => !covered.has(s.filePath))];
+
+  const engine = new SearchEngine({ files: tree, symbols, fileContents: contents });
+  const ranked = engine
+    .retrieveContext({ query: question, targetFilePath, maxTokens: tokenBudget })
+    .rankedFiles.map((f) => f.filePath)
+    .slice(0, 12);
+
+  const symbolsByFile = new Map<string, IndexedSymbol[]>();
+  for (const sym of symbols) {
+    const list = symbolsByFile.get(sym.filePath) ?? [];
+    list.push(sym);
+    symbolsByFile.set(sym.filePath, list);
+  }
+
+  const rawChunks: ContextChunk[] = [];
+  const fileContentsMap = new Map<string, string>();
+  const codeHits: CodeHit[] = [];
+  const minHits = Math.min(2, queryTerms.length);
+  for (const filePath of ranked) {
+    const content = contents.get(filePath);
+    if (!content) continue;
+    fileContentsMap.set(filePath, content);
+    rawChunks.push(extractBestCodeWindow(filePath, content, queryTerms, symbolsByFile.get(filePath) ?? [], 62));
+    content.split("\n").forEach((line, i) => {
+      const lower = line.toLowerCase();
+      const hits = queryTerms.filter((t) => lower.includes(t)).length;
+      if (minHits > 0 && hits >= minHits) {
+        codeHits.push({ filePath, lineNumber: i + 1, preview: line.trim(), score: 40 + hits * 18 });
+      }
+    });
+  }
+  codeHits.sort((a, b) => b.score - a.score);
+
+  const budgetResult = PromptBuilder.enforceBudget(rawChunks, tokenBudget);
+  const chunks = budgetResult.includedChunks;
+  const rankOf = new Map(ranked.map((p, i) => [p, i]));
+  const matchedSymbols = symbols
+    .filter((s) => rankOf.has(s.filePath))
+    .map((s) => {
+      const name = s.name.toLowerCase();
+      const parts = splitIdentifier(s.name);
+      const strength = queryTerms.includes(name) ? 2 : queryTerms.some((t) => parts.includes(t)) ? 1 : 0;
+      return { s, strength };
+    })
+    .filter((m) => m.strength > 0)
+    .sort((a, b) => b.strength - a.strength || rankOf.get(a.s.filePath)! - rankOf.get(b.s.filePath)!)
+    .slice(0, 10)
+    .map((m) => m.s);
+
+  return {
+    analysis,
+    chunks,
+    budgetResult,
+    citations: chunks.map((c) => ({
+      repoKey: `${owner}/${repo}`,
+      commitSha: sha,
+      filePath: c.filePath,
+      startLine: c.startLine,
+      endLine: c.endLine,
+      codeSnippet: c.content.slice(0, 320)
+    })),
+    matchedSymbols,
+    codeHits: codeHits.slice(0, 10),
+    fileContentsMap,
+    hasEvidence:
+      chunks.length > 0 ||
+      analysis.relevantFiles.length > 0 ||
+      /mermaid|diagram|architecture|flowchart|structure|graph|3d/i.test(question)
+  };
+}
+
+/**
+ * Confidence for answers built without a model. "Where is X" questions are only "high"
+ * when a definition named X was actually found in the retrieved files.
+ */
+export function assessRetrievalConfidence(
+  question: string,
+  matchedSymbols: IndexedSymbol[]
+): "high" | "medium" | "low" {
+  const identifiers = (question.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []).filter((w) =>
+    /_|[a-z][A-Z]|^[A-Z][a-z]+[A-Z]/.test(w)
+  );
+  if (identifiers.length === 0) return matchedSymbols.length > 0 ? "medium" : "low";
+  const found = new Set(matchedSymbols.map((s) => s.name.toLowerCase().split(".").pop()));
+  return identifiers.some((id) => found.has(id.toLowerCase())) ? "high" : "low";
 }

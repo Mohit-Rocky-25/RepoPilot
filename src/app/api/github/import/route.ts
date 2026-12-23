@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseGitHubRepoTarget } from "@repopilot/core";
+import { MAX_REPO_FILES, MAX_TEXT_FILE_BYTES } from "@repopilot/github";
 import { enforceRateLimit } from "@/lib/rateLimiter";
 import { sanitizeErrorMessage, validateFilePath, validateGitRevision } from "@/lib/security";
 import { serverIndexCache } from "@/lib/serverIndexCache";
@@ -8,8 +9,6 @@ import { z } from "zod";
 
 // Configures maximum execution budget for serverless runtimes (60 seconds)
 export const maxDuration = 60;
-
-const MAX_IMPORT_FILES = 1500;
 
 const ImportRequestSchema = z.object({
   url: z.string().trim().min(1).max(512),
@@ -135,9 +134,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const extraOverCap = Math.max(0, filteredTree.length - MAX_IMPORT_FILES);
+    const extraOverCap = Math.max(0, filteredTree.length - MAX_REPO_FILES);
     if (extraOverCap > 0) {
-      filteredTree = filteredTree.slice(0, MAX_IMPORT_FILES);
+      filteredTree = filteredTree.slice(0, MAX_REPO_FILES);
     }
 
     const upstreamSkipped = client.lastSkippedReport;
@@ -145,7 +144,7 @@ export async function POST(req: NextRequest) {
     let tooLargeCount = 0;
     for (const f of filteredTree) {
       if (f.isBinary) binaryCount++;
-      else if (f.size > 100 * 1024) tooLargeCount++;
+      else if (f.size > MAX_TEXT_FILE_BYTES) tooLargeCount++;
     }
 
     const ignoredDirectory = upstreamSkipped?.ignoredDirectory ?? 0;

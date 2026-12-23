@@ -25,7 +25,9 @@ describe("Task 7: CI Workflow Configuration", () => {
   it("runs npm audit failing on high severity vulnerabilities", () => {
     const content = fs.readFileSync(workflowPath, "utf-8");
 
-    expect(content).toMatch(/npm audit --audit-level=high/i);
+    expect(content).toMatch(/npm audit --omit=dev --audit-level=high$/m);
+    expect(content).not.toContain("|| true");
+    expect(content).not.toContain("continue-on-error");
   });
 
   it("configures Playwright browser installation and end-to-end tests", () => {

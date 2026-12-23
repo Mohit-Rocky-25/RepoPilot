@@ -4,6 +4,7 @@ import React, { useState, useRef } from "react";
 import { Code2, Network, Bug, CheckCircle2, FileCode2, GitCommit } from "lucide-react";
 import { CodeViewer } from "@/components/ui/CodeViewer";
 import { Badge } from "@/components/ui/Badge";
+import sample from "@/data/swrSample.json";
 
 type WorkbenchTabId = "code" | "map" | "trace";
 
@@ -20,192 +21,40 @@ const WORKBENCH_TABS: WorkbenchTab[] = [
   { id: "trace", label: "Stack Trace & Diff", shortLabel: "Trace & Diff", icon: Bug }
 ];
 
-const SWR_SAMPLE_CODE = `// vercel/swr · src/core/use-swr.ts (sample excerpt)
-export function useSWRHandler<Data = any>(
-  _key: Key,
-  fetcher: BareFetcher<Data> | null,
-  config: FullConfiguration
-) {
-  const { cache, compare, dedupingInterval } = config
-  const [key, fnArg] = serialize(_key)
-
-  const revalidate = async (opts?: RevalidatorOptions) => {
-    if (!key || !fetcher || isDocumentVisible() === false) return false
-    const startAt = Date.now()
-    const newData = await fetcher(fnArg)
-    if (!compare(cache.get(key)?.data, newData)) {
-      cache.set(key, { data: newData, updatedAt: startAt })
-    }
-    return true
-  }
-
-  const mutate = (data?: Data) => cache.set(key, { data })
-  return { data: cache.get(key)?.data, revalidate, mutate }
-}`;
-
-interface AstSymbolItem {
-  name: string;
-  kind: "function" | "const";
-  range: [number, number];
-  signature: string;
-}
-
-const AST_SYMBOLS: AstSymbolItem[] = [
-  {
-    name: "useSWRHandler",
-    kind: "function",
-    range: [2, 6],
-    signature: "(key, fetcher, config)"
-  },
-  {
-    name: "revalidate",
-    kind: "const",
-    range: [10, 18],
-    signature: "async (opts?) => boolean"
-  },
-  {
-    name: "mutate",
-    kind: "const",
-    range: [20, 20],
-    signature: "(data?) => void"
-  }
-];
-
 interface MapNode {
-  id: string;
-  label: string;
   path: string;
+  label: string;
   role: string;
-  category: "entry" | "core" | "ui" | "config" | "test";
   x: number;
   y: number;
   colorVar: string;
-  imports: string[];
 }
 
+// Positions are hand-placed; the files and import lines come from the real commit.
 const MAP_NODES: MapNode[] = [
-  {
-    id: "index",
-    label: "index.ts",
-    path: "src/index.ts",
-    role: "Entry Point",
-    category: "entry",
-    x: 78,
-    y: 120,
-    colorVar: "var(--node-entry)",
-    imports: ["src/core/use-swr.ts", "src/utils/config.ts"]
-  },
-  {
-    id: "hook",
-    label: "use-swr.ts",
-    path: "src/core/use-swr.ts",
-    role: "Core Module",
-    category: "core",
-    x: 245,
-    y: 80,
-    colorVar: "var(--node-core)",
-    imports: ["src/utils/serialize.ts", "src/utils/cache.ts"]
-  },
-  {
-    id: "config",
-    label: "config.ts",
-    path: "src/utils/config.ts",
-    role: "Config",
-    category: "config",
-    x: 245,
-    y: 175,
-    colorVar: "var(--node-config)",
-    imports: ["src/utils/cache.ts"]
-  },
-  {
-    id: "serialize",
-    label: "serialize.ts",
-    path: "src/utils/serialize.ts",
-    role: "Core Helper",
-    category: "ui",
-    x: 425,
-    y: 62,
-    colorVar: "var(--node-ui)",
-    imports: []
-  },
-  {
-    id: "cache",
-    label: "cache.ts",
-    path: "src/utils/cache.ts",
-    role: "Cache Store",
-    category: "core",
-    x: 425,
-    y: 145,
-    colorVar: "var(--node-core)",
-    imports: []
-  },
-  {
-    id: "test",
-    label: "use-swr.test.tsx",
-    path: "test/use-swr.test.tsx",
-    role: "Test Suite",
-    category: "test",
-    x: 245,
-    y: 250,
-    colorVar: "var(--node-test)",
-    imports: ["src/core/use-swr.ts"]
-  }
+  { path: "src/index/index.ts", label: "index/index", role: "Package entry", x: 75, y: 145, colorVar: "var(--node-entry)" },
+  { path: "src/index/use-swr.ts", label: "use-swr", role: "Main hook", x: 215, y: 60, colorVar: "var(--node-core)" },
+  { path: "src/index/config.ts", label: "config", role: "Configuration", x: 215, y: 240, colorVar: "var(--node-config)" },
+  { path: "src/index/serialize.ts", label: "serialize", role: "Public helper", x: 215, y: 150, colorVar: "var(--node-ui)" },
+  { path: "src/_internal/index.ts", label: "_internal", role: "Internal exports", x: 345, y: 205, colorVar: "var(--node-core)" },
+  { path: "src/_internal/utils/serialize.ts", label: "key hashing", role: "Key serializer", x: 440, y: 105, colorVar: "var(--node-ui)" },
+  { path: "src/_internal/utils/web-preset.ts", label: "web-preset", role: "Browser events", x: 440, y: 255, colorVar: "var(--node-ui)" }
 ];
 
-const MAP_EDGES: Array<{ from: string; to: string }> = [
-  { from: "index", to: "hook" },
-  { from: "index", to: "config" },
-  { from: "hook", to: "serialize" },
-  { from: "hook", to: "cache" },
-  { from: "config", to: "cache" },
-  { from: "test", to: "hook" }
-];
-
-const TRACE_FRAMES = [
-  {
-    id: "vendor-1",
-    fn: "processTicksAndRejections",
-    location: "node:internal/process/task_queues:95:5",
-    isVendor: true
-  },
-  {
-    id: "vendor-2",
-    fn: "runWithHooks",
-    location: "node_modules/react-dom/cjs/react-dom.development.js:15486:18",
-    isVendor: true
-  },
-  {
-    id: "app-1",
-    fn: "revalidate",
-    location: "src/core/use-swr.ts:13:26",
-    isVendor: false
-  },
-  {
-    id: "app-2",
-    fn: "useSWRHandler",
-    location: "src/core/use-swr.ts:2:1",
-    isVendor: false
-  }
-];
-
-const DIFF_LINES = [
-  { kind: "meta", text: "@@ -10,6 +10,8 @@ src/core/use-swr.ts" },
-  { kind: "ctx", text: "   const revalidate = async (opts?: RevalidatorOptions) => {" },
-  { kind: "ctx", text: "     if (!key || !fetcher || isDocumentVisible() === false) return false" },
-  { kind: "ctx", text: "     const startAt = Date.now()" },
-  { kind: "del", text: "-    const newData = await fetcher(fnArg)" },
-  { kind: "add", text: "+    const activeKey = key" },
-  { kind: "add", text: "+    const newData = await fetcher(fnArg)" },
-  { kind: "add", text: "+    if (activeKey !== key) return false" }
-] as const;
+const importsOf = (path: string) =>
+  sample.imports.filter((edge) => edge.source === path).map((edge) => edge.target);
 
 export const InteractivePipelinePreview: React.FC = () => {
   const [activeTab, setActiveTab] = useState<WorkbenchTabId>("code");
-  const [activeRange, setActiveRange] = useState<[number, number]>([10, 18]);
-  const [selectedNodeId, setSelectedNodeId] = useState<string>("hook");
+  const [activeRange, setActiveRange] = useState<[number, number]>([
+    sample.symbols[1].startLine,
+    sample.symbols[1].endLine
+  ]);
+  const [selectedPath, setSelectedPath] = useState<string>("src/index/use-swr.ts");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const selectedNode = MAP_NODES.find((n) => n.id === selectedNodeId) ?? MAP_NODES[1];
+  const selectedNode = MAP_NODES.find((n) => n.path === selectedPath) ?? MAP_NODES[1];
+  const selectedImports = importsOf(selectedNode.path);
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     let nextIdx = idx;
@@ -230,11 +79,11 @@ export const InteractivePipelinePreview: React.FC = () => {
           <span className="font-semibold text-theme-text truncate">vercel/swr</span>
           <span className="text-theme-text-muted hidden sm:inline-flex items-center gap-1 tabular-nums">
             <GitCommit className="w-3 h-3" />
-            5d80486
+            {sample.sha.slice(0, 7)}
           </span>
         </div>
         <span className="text-[11px] font-medium text-theme-teal-text shrink-0">
-          Illustrative fixture · read-only
+          Real source at this commit
         </span>
       </div>
 
@@ -288,33 +137,33 @@ export const InteractivePipelinePreview: React.FC = () => {
         >
           <div className="p-3 bg-theme-bg/50">
             <CodeViewer
-              code={SWR_SAMPLE_CODE}
-              filePath="src/core/use-swr.ts"
+              code={sample.excerpt.code}
+              filePath={sample.excerpt.path}
               language="ts"
               highlightLines={activeRange}
               maxHeight="250px"
-              autoScroll={false}
+              autoScroll="container"
             />
           </div>
 
           <div className="border-t border-theme-border bg-theme-surface px-3.5 py-3">
             <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-theme-text-muted">
-                Extracted AST symbols (Tree-sitter WASM)
+                Symbols found by Tree-sitter
               </span>
               <span className="text-[11px] font-mono text-theme-text-muted tabular-nums">
                 L{activeRange[0]}–L{activeRange[1]}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {AST_SYMBOLS.map((sym) => {
+              {sample.symbols.map((sym) => {
                 const selected =
-                  activeRange[0] === sym.range[0] && activeRange[1] === sym.range[1];
+                  activeRange[0] === sym.startLine && activeRange[1] === sym.endLine;
                 return (
                   <button
                     key={sym.name}
                     type="button"
-                    onClick={() => setActiveRange(sym.range)}
+                    onClick={() => setActiveRange([sym.startLine, sym.endLine])}
                     className={`text-left px-2.5 py-2 rounded-md border transition-colors cursor-pointer min-h-[44px] sm:min-h-0 ${
                       selected
                         ? "border-theme-blue bg-theme-blue-surface text-theme-blue-text"
@@ -324,11 +173,11 @@ export const InteractivePipelinePreview: React.FC = () => {
                     <div className="flex items-center justify-between gap-1 font-mono text-xs font-semibold">
                       <span className="truncate">{sym.name}</span>
                       <span className="text-[10px] font-normal text-theme-text-muted shrink-0 tabular-nums">
-                        :{sym.range[0]}
+                        :{sym.startLine}
                       </span>
                     </div>
                     <div className="text-[11px] font-mono text-theme-text-muted truncate mt-0.5">
-                      {sym.signature}
+                      {sym.preview}
                     </div>
                   </button>
                 );
@@ -353,14 +202,13 @@ export const InteractivePipelinePreview: React.FC = () => {
               role="img"
               aria-label="Interactive module dependency graph for vercel/swr"
             >
-              {MAP_EDGES.map((edge) => {
-                const fromNode = MAP_NODES.find((n) => n.id === edge.from)!;
-                const toNode = MAP_NODES.find((n) => n.id === edge.to)!;
-                const connected =
-                  edge.from === selectedNodeId || edge.to === selectedNodeId;
+              {sample.imports.map((edge) => {
+                const fromNode = MAP_NODES.find((n) => n.path === edge.source)!;
+                const toNode = MAP_NODES.find((n) => n.path === edge.target)!;
+                const connected = edge.source === selectedPath || edge.target === selectedPath;
                 return (
                   <line
-                    key={`${edge.from}-${edge.to}`}
+                    key={`${edge.source}-${edge.target}`}
                     x1={fromNode.x}
                     y1={fromNode.y}
                     x2={toNode.x}
@@ -373,24 +221,24 @@ export const InteractivePipelinePreview: React.FC = () => {
               })}
 
               {MAP_NODES.map((node) => {
-                const isSelected = node.id === selectedNodeId;
-                const isRelated = MAP_EDGES.some(
+                const isSelected = node.path === selectedPath;
+                const isRelated = sample.imports.some(
                   (e) =>
-                    (e.from === selectedNodeId && e.to === node.id) ||
-                    (e.to === selectedNodeId && e.from === node.id)
+                    (e.source === selectedPath && e.target === node.path) ||
+                    (e.target === selectedPath && e.source === node.path)
                 );
                 return (
                   <g
-                    key={node.id}
+                    key={node.path}
                     role="button"
                     tabIndex={0}
                     aria-label={`${node.path} — ${node.role}`}
                     aria-pressed={isSelected}
-                    onClick={() => setSelectedNodeId(node.id)}
+                    onClick={() => setSelectedPath(node.path)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setSelectedNodeId(node.id);
+                        setSelectedPath(node.path);
                       }
                     }}
                     className="cursor-pointer focus:outline-none"
@@ -420,7 +268,7 @@ export const InteractivePipelinePreview: React.FC = () => {
                       fill="var(--color-text)"
                       fontWeight={isSelected ? "700" : "500"}
                     >
-                      {node.label.length > 13 ? `${node.label.slice(0, 12)}…` : node.label}
+                      {node.label}
                     </text>
                   </g>
                 );
@@ -439,15 +287,15 @@ export const InteractivePipelinePreview: React.FC = () => {
                 </Badge>
               </div>
               <p className="text-[11.5px] text-theme-text-muted mt-1">
-                {selectedNode.imports.length > 0 ? (
+                {selectedImports.length > 0 ? (
                   <>
                     Imports:{" "}
                     <span className="font-mono text-theme-text-secondary">
-                      {selectedNode.imports.join(", ")}
+                      {selectedImports.join(", ")}
                     </span>
                   </>
                 ) : (
-                  "Leaf utility module — no internal imports."
+                  "Imports nothing else on this map."
                 )}
               </p>
             </div>
@@ -459,10 +307,6 @@ export const InteractivePipelinePreview: React.FC = () => {
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-theme-green" />
                 Core
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-theme-purple" />
-                Test
               </span>
             </div>
           </div>
@@ -481,18 +325,18 @@ export const InteractivePipelinePreview: React.FC = () => {
             <div className="rounded-lg border border-theme-border bg-theme-surface-alt/50 p-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-theme-danger-text font-mono">
-                  TypeError: Cannot read properties of undefined (reading &apos;data&apos;)
+                  {sample.trace.error}
                 </span>
                 <span className="text-[11px] text-theme-text-muted shrink-0">
-                  2 vendor skipped
+                  Example trace · {sample.trace.frames.filter((f) => f.vendor).length} vendor skipped
                 </span>
               </div>
               <div className="space-y-1 font-mono text-[11.5px]">
-                {TRACE_FRAMES.map((frame) => (
+                {sample.trace.frames.map((frame) => (
                   <div
-                    key={frame.id}
+                    key={frame.location}
                     className={`flex flex-wrap items-center justify-between gap-2 px-2 py-1 rounded ${
-                      frame.isVendor
+                      frame.vendor
                         ? "text-theme-text-muted line-through decoration-theme-border-hover opacity-70"
                         : "bg-theme-surface border border-theme-border text-theme-text"
                     }`}
@@ -500,7 +344,7 @@ export const InteractivePipelinePreview: React.FC = () => {
                     <span className="truncate">at {frame.fn}</span>
                     <span
                       className={`truncate ${
-                        frame.isVendor ? "text-theme-text-muted" : "text-theme-blue-text font-medium"
+                        frame.vendor ? "text-theme-text-muted" : "text-theme-blue-text font-medium"
                       }`}
                     >
                       {frame.location}
@@ -512,27 +356,27 @@ export const InteractivePipelinePreview: React.FC = () => {
 
             <div className="rounded-lg border border-theme-code-border bg-theme-code-bg overflow-hidden">
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-theme-code-header-bg border-b border-theme-code-border text-[11px]">
-                <span className="font-mono text-theme-code-text">Candidate unified diff</span>
+                <span className="font-mono text-theme-code-text">Example edit</span>
                 <span className="inline-flex items-center gap-1 text-theme-code-string font-medium">
                   <CheckCircle2 className="w-3 h-3" />
-                  Verified in memory
+                  Applies cleanly to this file
                 </span>
               </div>
               <div className="overflow-x-auto py-1.5 font-mono text-[11.5px] leading-relaxed">
-                {DIFF_LINES.map((line, i) => (
+                {sample.diff.map((line, i) => (
                   <div
                     key={i}
                     className={`px-3 whitespace-pre ${
-                      line.kind === "meta"
+                      line.startsWith("@@")
                         ? "text-theme-code-type"
-                        : line.kind === "del"
+                        : line.startsWith("-")
                           ? "bg-theme-red/20 text-theme-code-text"
-                          : line.kind === "add"
+                          : line.startsWith("+")
                             ? "bg-theme-green/20 text-theme-code-text"
                             : "text-theme-code-muted"
                     }`}
                   >
-                    {line.text}
+                    {line}
                   </div>
                 ))}
               </div>

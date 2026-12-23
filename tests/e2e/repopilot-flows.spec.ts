@@ -169,6 +169,47 @@ test.describe("RepoPilot E2E Core Workflows", () => {
     await expect(page.locator("body")).toContainText("mitt");
   });
 
+  test("Search after a normal import uses the full-text index, not just file names", async ({ page }) => {
+    let body: Record<string, unknown> | undefined;
+    await page.route("**/api/search", async (route) => {
+      body = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          mode: "full",
+          count: 1,
+          results: [
+            {
+              filePath: "src/index.ts",
+              lineNumber: 4,
+              matchType: "symbol",
+              symbolKind: "function",
+              previewText: "export default function mitt()",
+              score: 100
+            }
+          ]
+        })
+      });
+    });
+
+    await page.goto("/");
+    await page.locator('input[placeholder*="github.com"]').fill("https://github.com/developit/mitt");
+    await page.getByRole("button", { name: /Begin Exploration/i }).click();
+    await page.waitForURL("**/explore**");
+    await expect(page.getByText("package.json").first()).toBeVisible();
+
+    // Client-side navigation, because a full reload would drop the imported repository
+    await page.evaluate(() => (document.querySelector('a[href="/search"]') as HTMLAnchorElement).click());
+    await page.waitForURL("**/search");
+    await page.getByLabel("Search code, symbols, or filenames").fill("mitt");
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByText("export default function mitt()")).toBeVisible();
+    expect(body).toMatchObject({ owner: "developit", repo: "mitt", sha: "5c804b7", query: "mitt" });
+  });
+
   test("2. Navigates Explorer file tree and opens source file content", async ({ page }) => {
     await page.addInitScript(() => {
       const mockRepo = {

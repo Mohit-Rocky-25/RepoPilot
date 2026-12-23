@@ -11,11 +11,12 @@ import {
   AlertTriangle
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import sample from "@/data/swrSample.json";
 import { MotionSectionReveal } from "./MotionPrimitives";
 
 const SPEC_ITEMS = [
   { label: "Analysis", value: "Read-only · zero repo execution", dotClass: "bg-theme-blue" },
-  { label: "AST Parsing", value: "Tree-sitter WASM + lexical Go/Rust/Java", dotClass: "bg-theme-teal" },
+  { label: "Parsing", value: "Tree-sitter for TS, JS, Python, Go, Rust, Java", dotClass: "bg-theme-teal" },
   { label: "AI Modes", value: "Offline · Local Ollama · BYO key", dotClass: "bg-theme-purple" },
   { label: "Privacy", value: "Local-first · optional SHA cache", dotClass: "bg-theme-green" }
 ];
@@ -48,82 +49,26 @@ interface MiniTreeFile {
 }
 
 const MINI_TREE_FILES: MiniTreeFile[] = [
-  {
-    path: "package.json",
-    role: "Manifest · Node/TS",
-    detail: "Detects scripts, framework dependencies, and Vitest/Jest test runner."
-  },
-  {
-    path: "src/index.ts",
-    role: "Entry Point",
-    detail: "Primary export surface pinned at commit SHA 5d80486."
-  },
-  {
-    path: "src/core/use-swr.ts",
-    role: "Core Module",
-    detail: "Main hook implementation — 7 AST symbols extracted in-browser."
-  },
-  {
-    path: "test/use-swr.test.tsx",
-    role: "Test Suite",
-    detail: "Maps regression specs directly to core modules."
-  }
+  { path: "package.json", role: "Manifest", detail: "Lists scripts and dependencies, including the test runner (Jest)." },
+  { path: "src/index/index.ts", role: "Package entry", detail: "Exports the useSWR hook, SWRConfig and serialize." },
+  { path: "src/index/use-swr.ts", role: "Main hook", detail: "Contains useSWRHandler, the function behind useSWR." },
+  { path: "src/_internal/index.ts", role: "Internal exports", detail: "Shared cache, config and serialization helpers." }
 ];
 
-interface CitationItem {
-  id: string;
-  citation: string;
-  status: "exists" | "review";
-  summary: string;
-}
+const CITATION_SAMPLES = sample.citations.map((c) => ({
+  id: c.path,
+  citation: `${c.path.split("/").slice(-2).join("/")}:${c.startLine}${c.endLine > c.startLine ? `-${c.endLine}` : ""}`,
+  status: c.exists ? ("exists" as const) : ("review" as const),
+  summary: c.exists
+    ? `${c.path} exists at ${sample.sha.slice(0, 7)} and these lines define ${c.symbol}().`
+    : `${c.path} does not exist at ${sample.sha.slice(0, 7)}, so the citation is flagged.`
+}));
 
-const CITATION_SAMPLES: CitationItem[] = [
-  {
-    id: "c1",
-    citation: "src/core/use-swr.ts:10-18",
-    status: "exists",
-    summary: "File and line range exist in pinned commit 5d80486. Contains revalidate()."
-  },
-  {
-    id: "c2",
-    citation: "src/utils/serialize.ts:14-29",
-    status: "exists",
-    summary: "Verified path in commit tree. Check snippet relevance before relying on answer."
-  },
-  {
-    id: "c3",
-    citation: "src/core/legacy-cache.ts:4",
-    status: "review",
-    summary: "Missing in pinned commit tree — automatically flagged as unverified."
-  }
-];
-
-const TRACE_FILTER_SAMPLES = [
-  {
-    fn: "processTicksAndRejections",
-    loc: "node:internal/process/task_queues:95:5",
-    vendor: true
-  },
-  {
-    fn: "Object.emit",
-    loc: "node_modules/eventemitter3/index.js:182:35",
-    vendor: true
-  },
-  {
-    fn: "revalidate",
-    loc: "src/core/use-swr.ts:13:26",
-    vendor: false
-  },
-  {
-    fn: "handleFocus",
-    loc: "src/utils/web-preset.ts:41:12",
-    vendor: false
-  }
-];
+const TRACE_FILTER_SAMPLES = sample.trace.frames;
 
 export const FeatureShowcases: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<MiniTreeFile>(MINI_TREE_FILES[0]);
-  const [selectedCitation, setSelectedCitation] = useState<CitationItem>(CITATION_SAMPLES[0]);
+  const [selectedCitation, setSelectedCitation] = useState(CITATION_SAMPLES[0]);
   const [hideVendor, setHideVendor] = useState(true);
 
   const visibleFrames = hideVendor
@@ -147,8 +92,8 @@ export const FeatureShowcases: React.FC = () => {
               <code className="font-mono text-[13px] text-theme-text">pyproject.toml</code>,{" "}
               <code className="font-mono text-[13px] text-theme-text">go.mod</code>, and{" "}
               <code className="font-mono text-[13px] text-theme-text">Cargo.toml</code> to highlight
-              entry points, test runners, and 2D/3D dependency edges. Archives stay capped at 25 MB /
-              1,500 files for predictable browser speed.
+              entry points and test runners, then follows real import statements in TypeScript,
+              JavaScript, Python, Go and Rust to draw the map.
             </p>
             <Link
               href="/explore?owner=vercel&repo=swr"
@@ -220,7 +165,7 @@ export const FeatureShowcases: React.FC = () => {
                 <span className="text-xs font-semibold text-theme-text">
                   Citation existence check against pinned tree
                 </span>
-                <span className="text-[11px] font-mono text-theme-text-muted">sha: 5d80486</span>
+                <span className="text-[11px] font-mono text-theme-text-muted">sha: {sample.sha.slice(0, 7)}</span>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -259,7 +204,7 @@ export const FeatureShowcases: React.FC = () => {
                     variant={selectedCitation.status === "exists" ? "success" : "warning"}
                     size="sm"
                   >
-                    {selectedCitation.status === "exists" ? "Path verified" : "Flagged missing"}
+                    {selectedCitation.status === "exists" ? "Lines exist" : "Flagged missing"}
                   </Badge>
                 </div>
                 <p className="text-theme-text-secondary leading-relaxed">
@@ -274,18 +219,18 @@ export const FeatureShowcases: React.FC = () => {
               Search &amp; Cited Q&amp;A
             </p>
             <h2 className="font-serif text-3xl sm:text-[2.15rem] font-medium tracking-[-0.025em] text-theme-text leading-[1.12]">
-              Rank real AST symbols first. Verify cited file paths against the commit tree.
+              Search every file. Check that every cited line exists.
             </h2>
             <p className="text-[15px] text-theme-text-secondary leading-relaxed">
-              Deterministic symbol search works offline with zero API keys. When you enable local
-              Ollama or a BYO key, every cited path is checked to exist in the pinned commit tree —
+              Symbol and full-text search need no API key. When you enable local
+              Ollama or bring your own key, every cited path is checked to exist in the pinned commit tree —
               relevance is flagged for human review, never blindly guaranteed.
             </p>
             <Link
               href="/assistant?mode=sample"
               className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-semibold text-theme-blue-text hover:underline"
             >
-              <span>Inspect Sample Q&amp;A</span>
+              <span>Ask vercel/swr a question</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </MotionSectionReveal>
@@ -351,7 +296,7 @@ export const FeatureShowcases: React.FC = () => {
               <div className="p-3.5 space-y-1.5 font-mono text-xs">
                 {visibleFrames.map((frame) => (
                   <div
-                    key={frame.loc}
+                    key={frame.location}
                     className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border ${
                       frame.vendor
                         ? "border-theme-border bg-theme-surface-alt/50 text-theme-text-muted"
@@ -366,7 +311,7 @@ export const FeatureShowcases: React.FC = () => {
                           : "text-theme-teal-text text-[11px] font-semibold"
                       }
                     >
-                      {frame.loc}
+                      {frame.location}
                     </span>
                   </div>
                 ))}
@@ -430,13 +375,13 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
             <tbody className="divide-y divide-theme-border text-theme-text">
               <tr>
                 <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
-                  Full-Corpus Retrieval
+                  Finding the right file
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  R@5 98.1% · MRR 0.884
+                  93% in top 5 · 73% first
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  52 queries across 7 full repos (621 code files, 12,469 symbols)
+                  80 questions on 10 repos outside our tuning set. Keyword search alone: 88% · 50%
                 </td>
               </tr>
               <tr>
@@ -480,9 +425,9 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
         </div>
 
         <p className="text-[11.5px] text-theme-text-muted leading-relaxed">
-          Measured via <code className="font-mono text-[11px]">npm run benchmark</code> against live
-          commit-pinned tarballs (not mini fixtures). Does not measure live LLM prose quality or
-          browser WebGL FPS.
+          Measured with <code className="font-mono text-[11px]">npm run eval:unseen</code> and{" "}
+          <code className="font-mono text-[11px]">npm run benchmark</code> on archives pinned to a commit.
+          These do not measure the quality of AI-written answers.
         </p>
       </MotionSectionReveal>
 
@@ -522,8 +467,8 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
                 Full type-aware semantics (vs LSP / IDE compilers)
               </dt>
               <dd className="text-theme-text-secondary mt-0.5">
-                Uses Tree-sitter WASM (TS/JS/Python) and lexical symbol heuristics (Go/Rust/Java),
-                not a full compiler or language server.
+                Uses Tree-sitter syntax trees and import statements, not a compiler or language
+                server, so it does not resolve types.
               </dd>
             </div>
           </dl>

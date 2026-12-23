@@ -97,9 +97,9 @@ export default function HomePage() {
               </h1>
 
               <p className="text-[15.5px] leading-relaxed text-theme-text-secondary max-w-[46ch]">
-                Import a commit-pinned GitHub repository or open a local folder for Tree-sitter AST
-                search, 2D/3D dependency maps, and verified stack-trace debugging. No cloning and
-                $0 mandatory API spend.
+                Open a GitHub repository or a local folder. Search every file and symbol, see what
+                imports what, and trace a crash to the line it came from. No cloning, no account,
+                no API key.
               </p>
 
               <form onSubmit={handleHeroImport} className="space-y-2.5 pt-1">
@@ -309,11 +309,6 @@ export default function HomePage() {
                 <li>
                   <Link href="/docs" className="hover:text-theme-text transition-colors">
                     Documentation
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/examples" className="hover:text-theme-text transition-colors">
-                    Examples
                   </Link>
                 </li>
                 <li>

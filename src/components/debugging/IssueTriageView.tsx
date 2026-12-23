@@ -208,7 +208,7 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
             icon={<Sparkles className="w-4 h-4 text-theme-blue" />}
             onClick={onLoadSample}
           >
-            Load Offline Sample Triage (vercel/swr)
+            Try with vercel/swr issues
           </Button>
         </div>
       </Card>
@@ -282,7 +282,7 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
             )}
             {isSampleTriage && (
               <Badge variant="primary" size="sm">
-                Offline Sample: vercel/swr
+                Demo: vercel/swr
               </Badge>
             )}
             {!currentRepoIsLocal && !isSampleTriage && (
@@ -331,11 +331,11 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
         <Card className="p-4 flex flex-col sm:flex-row items-center justify-between gap-3 bg-theme-surface-alt">
           <span className="text-xs font-mono text-theme-text-muted">
             Local folder workspaces do not have a remote GitHub Issues feed. Switch to &ldquo;Paste
-            Custom Stack Trace&rdquo;, &ldquo;Bug Query Solver&rdquo;, or preview the offline sample
-            triage board.
+            Custom Stack Trace&rdquo;, &ldquo;Bug Query Solver&rdquo;, or try the board with
+            issues from vercel/swr.
           </span>
           <Button variant="secondary" size="sm" onClick={onLoadSample}>
-            Preview Sample Triage
+            Try with vercel/swr issues
           </Button>
         </Card>
       )}
@@ -361,13 +361,13 @@ export const IssueTriageView: React.FC<IssueTriageViewProps> = ({
               <Card className="p-6 text-center text-xs font-mono text-theme-text-muted space-y-3">
                 <p>Issues could not be loaded. Check the message above and retry.</p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {!currentRepoIsLocal && !isSampleTriage && (
+                  {(!currentRepoIsLocal || isSampleTriage) && (
                     <Button variant="secondary" size="sm" onClick={onRefresh}>
                       Retry
                     </Button>
                   )}
                   <Button variant="secondary" size="sm" onClick={onLoadSample}>
-                    Load Offline Sample Triage (vercel/swr)
+                    Try with vercel/swr issues
                   </Button>
                 </div>
               </Card>

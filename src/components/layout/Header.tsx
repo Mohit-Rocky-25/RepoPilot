@@ -22,8 +22,7 @@ import {
   GitPullRequest,
   Activity,
   Settings as SettingsIcon,
-  BookOpen,
-  Compass
+  BookOpen
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
@@ -87,8 +86,6 @@ const getSectionDetails = (path: string) => {
       return { name: "History", href: "/history" };
     case "docs":
       return { name: "Docs", href: "/docs" };
-    case "examples":
-      return { name: "Examples", href: "/examples" };
     case "forbidden":
       return { name: "Access Restricted", href: "/forbidden" };
     case "login":
@@ -121,7 +118,6 @@ const DRAWER_NAV_SECTIONS = [
   {
     title: "Resources",
     items: [
-      { name: "Examples", href: "/examples", icon: Compass },
       { name: "Local AI (Ollama)", href: "/settings/ai", icon: Activity },
       { name: "Settings & Token", href: "/settings", icon: SettingsIcon },
       { name: "Documentation", href: "/docs", icon: BookOpen }

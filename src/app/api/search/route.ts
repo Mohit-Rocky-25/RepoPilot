@@ -10,11 +10,15 @@ import {
   validateFilePath,
   sanitizeErrorMessage
 } from "@/lib/security";
+import { getRepoSymbols } from "@/lib/repoSymbolIndex";
 import { enforceRateLimit } from "@/lib/rateLimiter";
 import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 
 const MAX_CLIENT_FILES = 1500;
 const MAX_HYDRATED_BYTES = 8 * 1024 * 1024;
+
+// A cold instance downloads and parses the whole archive first
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
@@ -79,6 +83,7 @@ export async function POST(req: NextRequest) {
     // Use client-supplied files when provided; otherwise fetch tree via GitHubClient
     let searchFiles: RepositoryFile[] = [];
     let rateLimitOut;
+    let archiveContents: Map<string, string> | undefined;
 
     if (Array.isArray(files) && files.length > 0) {
       for (const item of files.slice(0, MAX_CLIENT_FILES)) {
@@ -105,21 +110,20 @@ export async function POST(req: NextRequest) {
 
       // Hydrate from principal+revision-scoped tarball cache at zero extra API calls
       const cachedRepo = globalRepoCache.get(client.buildRepoCacheKey(owner, repo, targetSha));
-      if (cachedRepo) {
-        for (const [p, text] of cachedRepo.contents.entries()) {
-          addContent(p, text);
-        }
-      }
+      if (cachedRepo) archiveContents = cachedRepo.contents;
     }
+
+    const searchable = archiveContents ?? fileContents;
+    const symbols = await getRepoSymbols(searchFiles, searchable);
 
     const engine = new SearchEngine({
       files: searchFiles,
-      symbols: [],
-      fileContents: fileContents.size > 0 ? fileContents : undefined
+      symbols,
+      fileContents: searchable.size > 0 ? searchable : undefined
     });
 
     const results = engine.search(validatedQuery);
-    const hasContents = fileContents.size > 0;
+    const hasContents = searchable.size > 0;
     const mode: "full" | "path-only" =
       validatedQuery.type === "path" || !hasContents ? "path-only" : "full";
 
@@ -127,7 +131,7 @@ export async function POST(req: NextRequest) {
       success: true,
       query: validatedQuery.query,
       mode,
-      hydratedFiles: fileContents.size,
+      hydratedFiles: searchable.size,
       ...(mode === "path-only" && (validatedQuery.type === "text" || validatedQuery.type === "all")
         ? {
             notice:

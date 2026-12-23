@@ -5,3 +5,4 @@ export * from "./tarballExtractor";
 export * from "./repoCache";
 export * from "./safeFetch";
 export * from "./tokenValidator";
+export * from "./fileSelection";

@@ -1,0 +1,136 @@
+{
+  "repos": {
+    "express": {
+      "owner": "expressjs",
+      "repo": "express",
+      "sha": "43fca52d28a422c8be48fd489cbd4f2d6152bab6"
+    },
+    "requests": {
+      "owner": "psf",
+      "repo": "requests",
+      "sha": "76dfda3dbbe33933fa68700320ad889a3b97aa6a"
+    },
+    "cobra": {
+      "owner": "spf13",
+      "repo": "cobra",
+      "sha": "7e347144575b042e329f09a3d14110197f6d293a"
+    },
+    "zustand": {
+      "owner": "pmndrs",
+      "repo": "zustand",
+      "sha": "599b8d288c51ce2b395bbeb27f2f6f53bef2fbc9"
+    },
+    "ripgrep": {
+      "owner": "BurntSushi",
+      "repo": "ripgrep",
+      "sha": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
+    },
+    "koa": {
+      "owner": "koajs",
+      "repo": "koa",
+      "sha": "87a110705c2e108d30cc87bb8e4468eb34904e45"
+    },
+    "click": {
+      "owner": "pallets",
+      "repo": "click",
+      "sha": "656c391b60c93f2cb052967f7e9c66a8d678900d"
+    },
+    "mux": {
+      "owner": "gorilla",
+      "repo": "mux",
+      "sha": "db9d1d0073d27a0a2d9a8c1bc52aa0af4374d265"
+    },
+    "axios": {
+      "owner": "axios",
+      "repo": "axios",
+      "sha": "c044b62edc4eca49a19928a12cd480d706054e9f"
+    },
+    "fd": {
+      "owner": "sharkdp",
+      "repo": "fd",
+      "sha": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811"
+    }
+  },
+  "questions": [
+    {"repo": "express", "kind": "name", "question": "Where is res.sendFile implemented?", "expectedFiles": ["lib/response.js"]},
+    {"repo": "express", "kind": "name", "question": "Where is the app.listen method defined?", "expectedFiles": ["lib/application.js"]},
+    {"repo": "express", "kind": "name", "question": "Where is req.accepts implemented?", "expectedFiles": ["lib/request.js"]},
+    {"repo": "express", "kind": "name", "question": "Where is the View lookup function implemented?", "expectedFiles": ["lib/view.js"]},
+    {"repo": "express", "kind": "behaviour", "question": "How does express find and load a template engine from a file extension?", "expectedFiles": ["lib/view.js"]},
+    {"repo": "express", "kind": "behaviour", "question": "How is the client IP address determined behind a proxy?", "expectedFiles": ["lib/request.js"]},
+    {"repo": "express", "kind": "behaviour", "question": "How are ETags generated for responses?", "expectedFiles": ["lib/utils.js", "lib/response.js"]},
+    {"repo": "express", "kind": "behaviour", "question": "How does redirect choose between html and text bodies?", "expectedFiles": ["lib/response.js"]},
+    {"repo": "requests", "kind": "name", "question": "Where is HTTPAdapter defined?", "expectedFiles": ["src/requests/adapters.py"]},
+    {"repo": "requests", "kind": "name", "question": "Where is PreparedRequest defined?", "expectedFiles": ["src/requests/models.py"]},
+    {"repo": "requests", "kind": "name", "question": "Where is HTTPDigestAuth implemented?", "expectedFiles": ["src/requests/auth.py"]},
+    {"repo": "requests", "kind": "name", "question": "Where is CaseInsensitiveDict defined?", "expectedFiles": ["src/requests/structures.py"]},
+    {"repo": "requests", "kind": "behaviour", "question": "How are cookies persisted between calls?", "expectedFiles": ["src/requests/sessions.py", "src/requests/cookies.py"]},
+    {"repo": "requests", "kind": "behaviour", "question": "What decides whether the Authorization header is dropped when following a redirect to another host?", "expectedFiles": ["src/requests/sessions.py"]},
+    {"repo": "requests", "kind": "behaviour", "question": "How is the character encoding of a response guessed?", "expectedFiles": ["src/requests/utils.py", "src/requests/models.py"]},
+    {"repo": "requests", "kind": "behaviour", "question": "Where are retries and connection pooling set up?", "expectedFiles": ["src/requests/adapters.py"]},
+    {"repo": "cobra", "kind": "name", "question": "Where is ExactArgs defined?", "expectedFiles": ["args.go"]},
+    {"repo": "cobra", "kind": "name", "question": "Where is MarkFlagsMutuallyExclusive implemented?", "expectedFiles": ["flag_groups.go"]},
+    {"repo": "cobra", "kind": "name", "question": "Where is GenFishCompletion implemented?", "expectedFiles": ["fish_completions.go"]},
+    {"repo": "cobra", "kind": "name", "question": "Where is ExecuteC defined?", "expectedFiles": ["command.go"]},
+    {"repo": "cobra", "kind": "behaviour", "question": "How does it suggest similar commands when the user makes a typo?", "expectedFiles": ["command.go", "cobra.go"]},
+    {"repo": "cobra", "kind": "behaviour", "question": "How are parent pre-run hooks executed before the child command?", "expectedFiles": ["command.go"]},
+    {"repo": "cobra", "kind": "behaviour", "question": "What happens if a user double-clicks the exe from Windows Explorer?", "expectedFiles": ["command_win.go"]},
+    {"repo": "cobra", "kind": "behaviour", "question": "How does tab completion for zsh get generated?", "expectedFiles": ["zsh_completions.go"]},
+    {"repo": "zustand", "kind": "name", "question": "Where is createStore defined?", "expectedFiles": ["src/vanilla.ts"]},
+    {"repo": "zustand", "kind": "name", "question": "Where is the persist middleware implemented?", "expectedFiles": ["src/middleware/persist.ts"]},
+    {"repo": "zustand", "kind": "name", "question": "Where is useShallow defined?", "expectedFiles": ["src/react/shallow.ts"]},
+    {"repo": "zustand", "kind": "name", "question": "Where is useStoreWithEqualityFn defined?", "expectedFiles": ["src/traditional.ts"]},
+    {"repo": "zustand", "kind": "behaviour", "question": "How is state saved to localStorage and restored on reload?", "expectedFiles": ["src/middleware/persist.ts"]},
+    {"repo": "zustand", "kind": "behaviour", "question": "How does time travel debugging work with the browser extension?", "expectedFiles": ["src/middleware/devtools.ts"]},
+    {"repo": "zustand", "kind": "behaviour", "question": "How do components re-render when state changes?", "expectedFiles": ["src/react.ts"]},
+    {"repo": "zustand", "kind": "behaviour", "question": "How are two objects compared to avoid unnecessary renders?", "expectedFiles": ["src/vanilla/shallow.ts", "src/react/shallow.ts", "src/shallow.ts"]},
+    {"repo": "ripgrep", "kind": "name", "question": "Where is WalkBuilder defined?", "expectedFiles": ["crates/ignore/src/walk.rs"]},
+    {"repo": "ripgrep", "kind": "name", "question": "Where is GlobSetBuilder defined?", "expectedFiles": ["crates/globset/src/lib.rs"]},
+    {"repo": "ripgrep", "kind": "name", "question": "Where is the Gitignore struct defined?", "expectedFiles": ["crates/ignore/src/gitignore.rs"]},
+    {"repo": "ripgrep", "kind": "name", "question": "Where is LineBuffer defined?", "expectedFiles": ["crates/searcher/src/line_buffer.rs"]},
+    {"repo": "ripgrep", "kind": "behaviour", "question": "How does it decide whether a file is binary and skip it?", "expectedFiles": ["crates/searcher/src/line_buffer.rs", "crates/searcher/src/searcher/mod.rs", "crates/searcher/src/searcher/glue.rs", "crates/searcher/src/searcher/core.rs"]},
+    {"repo": "ripgrep", "kind": "behaviour", "question": "How are matches printed as JSON?", "expectedFiles": ["crates/printer/src/json.rs"]},
+    {"repo": "ripgrep", "kind": "behaviour", "question": "How are compressed files searched?", "expectedFiles": ["crates/cli/src/decompress.rs"]},
+    {"repo": "ripgrep", "kind": "behaviour", "question": "How are files walked in parallel across threads?", "expectedFiles": ["crates/ignore/src/walk.rs"]},
+    {"repo": "koa", "kind": "name", "question": "Where is createContext defined?", "expectedFiles": ["lib/application.js"]},
+    {"repo": "koa", "kind": "name", "question": "Where is ctx.throw implemented?", "expectedFiles": ["lib/context.js"]},
+    {"repo": "koa", "kind": "name", "question": "Where is the isStream helper defined?", "expectedFiles": ["lib/is-stream.js"]},
+    {"repo": "koa", "kind": "name", "question": "Where is response attachment implemented?", "expectedFiles": ["lib/response.js"]},
+    {"repo": "koa", "kind": "behaviour", "question": "What happens when a middleware throws an error nobody catches?", "expectedFiles": ["lib/context.js", "lib/application.js"]},
+    {"repo": "koa", "kind": "behaviour", "question": "How is the query string parsed and cached?", "expectedFiles": ["lib/request.js", "lib/search-params.js"]},
+    {"repo": "koa", "kind": "behaviour", "question": "How does koa decide the status code when a body is set to null?", "expectedFiles": ["lib/response.js", "lib/application.js"]},
+    {"repo": "koa", "kind": "behaviour", "question": "How is the client's real IP read when running behind a reverse proxy?", "expectedFiles": ["lib/request.js"]},
+    {"repo": "click", "kind": "name", "question": "Where is CliRunner defined?", "expectedFiles": ["src/click/testing.py"]},
+    {"repo": "click", "kind": "name", "question": "Where is the Choice type defined?", "expectedFiles": ["src/click/types.py"]},
+    {"repo": "click", "kind": "name", "question": "Where is echo implemented?", "expectedFiles": ["src/click/utils.py"]},
+    {"repo": "click", "kind": "name", "question": "Where is HelpFormatter defined?", "expectedFiles": ["src/click/formatting.py"]},
+    {"repo": "click", "kind": "behaviour", "question": "How does it read a password without showing it on screen?", "expectedFiles": ["src/click/termui.py", "src/click/_termui_impl.py"]},
+    {"repo": "click", "kind": "behaviour", "question": "How are option values picked up from environment variables?", "expectedFiles": ["src/click/core.py"]},
+    {"repo": "click", "kind": "behaviour", "question": "How is the progress bar drawn and updated?", "expectedFiles": ["src/click/_termui_impl.py"]},
+    {"repo": "click", "kind": "behaviour", "question": "How does tab completion work in bash and zsh?", "expectedFiles": ["src/click/shell_completion.py"]},
+    {"repo": "mux", "kind": "name", "question": "Where is NewRouter defined?", "expectedFiles": ["mux.go"]},
+    {"repo": "mux", "kind": "name", "question": "Where is CORSMethodMiddleware implemented?", "expectedFiles": ["middleware.go"]},
+    {"repo": "mux", "kind": "name", "question": "Where is SetURLVars defined?", "expectedFiles": ["test_helpers.go"]},
+    {"repo": "mux", "kind": "name", "question": "Where is the Queries matcher implemented?", "expectedFiles": ["route.go"]},
+    {"repo": "mux", "kind": "behaviour", "question": "How are variables extracted from the URL path?", "expectedFiles": ["regexp.go", "mux.go"]},
+    {"repo": "mux", "kind": "behaviour", "question": "How does it redirect when a trailing slash is missing?", "expectedFiles": ["regexp.go", "mux.go"]},
+    {"repo": "mux", "kind": "behaviour", "question": "How are middlewares chained around the matched handler?", "expectedFiles": ["mux.go", "middleware.go"]},
+    {"repo": "mux", "kind": "behaviour", "question": "How does it build a URL back from a named route?", "expectedFiles": ["route.go", "regexp.go"]},
+    {"repo": "axios", "kind": "name", "question": "Where is InterceptorManager defined?", "expectedFiles": ["lib/core/InterceptorManager.js"]},
+    {"repo": "axios", "kind": "name", "question": "Where is mergeConfig implemented?", "expectedFiles": ["lib/core/mergeConfig.js"]},
+    {"repo": "axios", "kind": "name", "question": "Where is CancelToken defined?", "expectedFiles": ["lib/cancel/CancelToken.js"]},
+    {"repo": "axios", "kind": "name", "question": "Where is AxiosHeaders defined?", "expectedFiles": ["lib/core/AxiosHeaders.js"]},
+    {"repo": "axios", "kind": "behaviour", "question": "How is the XSRF cookie attached to requests?", "expectedFiles": ["lib/helpers/resolveConfig.js", "lib/helpers/cookies.js", "lib/adapters/xhr.js"]},
+    {"repo": "axios", "kind": "behaviour", "question": "How is a timeout enforced when using fetch?", "expectedFiles": ["lib/adapters/fetch.js", "lib/helpers/composeSignals.js"]},
+    {"repo": "axios", "kind": "behaviour", "question": "How are nested objects converted to form data?", "expectedFiles": ["lib/helpers/toFormData.js"]},
+    {"repo": "axios", "kind": "behaviour", "question": "How does it decide which hosts skip the proxy?", "expectedFiles": ["lib/helpers/shouldBypassProxy.js", "lib/adapters/http.js", "lib/helpers/proxyFromEnv.js"]},
+    {"repo": "fd", "kind": "name", "question": "Where is SizeFilter defined?", "expectedFiles": ["src/filter/size.rs"]},
+    {"repo": "fd", "kind": "name", "question": "Where is OwnerFilter defined?", "expectedFiles": ["src/filter/owner.rs"]},
+    {"repo": "fd", "kind": "name", "question": "Where is CommandSet defined?", "expectedFiles": ["src/exec/mod.rs"]},
+    {"repo": "fd", "kind": "name", "question": "Where is DirEntry defined?", "expectedFiles": ["src/dir_entry.rs"]},
+    {"repo": "fd", "kind": "behaviour", "question": "How are search results executed as commands in parallel?", "expectedFiles": ["src/exec/job.rs", "src/exec/mod.rs", "src/walk.rs"]},
+    {"repo": "fd", "kind": "behaviour", "question": "How does it colour the printed paths?", "expectedFiles": ["src/output.rs"]},
+    {"repo": "fd", "kind": "behaviour", "question": "How is a time like 2 weeks ago turned into a filter?", "expectedFiles": ["src/filter/time.rs"]},
+    {"repo": "fd", "kind": "behaviour", "question": "How does it stop cleanly on Ctrl-C?", "expectedFiles": ["src/walk.rs", "src/exit_codes.rs", "src/main.rs"]}
+  ]
+}

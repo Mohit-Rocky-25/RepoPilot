@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [1.3.0] - 2026-12-23
+
+### Fixed
+- Search after a normal import matched file names only. It now searches the full text and symbols of every indexed file.
+- The assistant read about 14 files chosen by name. It now ranks the whole archive with Tree-sitter symbols and BM25, and reports low confidence when a named definition was not found.
+- The architecture map had no import edges and mostly showed tests. It now resolves JS/TS, Python, Go and Rust imports and shows source first.
+- Documents such as `LICENSE` are no longer reported as entry points.
+- Stack trace frames in installed packages map to the file with the longest shared path.
+- Large repositories load source before tests and translations; files up to 512 KB are indexed.
+
+### Changed
+- Demos run live on `vercel/swr`. The invented samples, issues and review comment were removed, and the home page sample is checked against GitHub in CI.
+- Upgraded to Next.js 15.5 and Zod 4. Production dependencies have no known advisories, and the audit step can now fail CI.
+
+### Removed
+- `/examples`, unused API routes (`/api/auth/sync`, `/api/auth/google/demo`, `/api/ai/status`, `/api/github/tree`), old prototypes and phase reports.
+
+---
+
 ## [1.1.1] - 2026-12-14
 
 ### Improved

@@ -190,7 +190,7 @@ describe("Debugging Workbench & Enhanced Diagnostics", () => {
     const win = getCodeWindow(MOCK_FILES[0].content!, 5, 2);
     expect(win.lines.some((l) => l.isTarget && l.number === 5)).toBe(true);
 
-    const presets = buildSampleTraces("vercel/swr", MOCK_FILES);
+    const presets = buildSampleTraces(MOCK_FILES);
     expect(presets.length).toBeGreaterThan(0);
 
     const prompt = buildAiFixPrompt({

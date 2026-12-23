@@ -478,37 +478,8 @@ export function resolveBugQuery(
  * Generates ready-to-run sample stack traces tailored to the currently indexed repository.
  */
 export function buildSampleTraces(
-  repoFullName: string,
   files: RepositoryFile[]
 ): SampleTracePreset[] {
-  const lower = (repoFullName || "").toLowerCase();
-  if (lower.includes("vercel/swr")) {
-    return [
-      {
-        id: "swr-null-key",
-        label: "useSWRHandler empty key crash",
-        title: "TypeError when serialize() returns empty string",
-        description:
-          "Passing a throwing key function triggers undefined data read inside useSWRHandler.",
-        stackTrace:
-          "TypeError: Cannot read properties of undefined (reading 'data')\n" +
-          "    at useSWRHandler (src/core/use-swr.ts:127:28)\n" +
-          "    at serialize (src/core/serialize.ts:18:11)\n" +
-          "    at Object.<anonymous> (node_modules/react-dom/index.js:42:5)"
-      },
-      {
-        id: "swr-mutate-race",
-        label: "Concurrent mutate() race",
-        title: "Unhandled rejection during overlapping focus revalidation",
-        description: "Optimistic mutate interleaved with focus revalidation.",
-        stackTrace:
-          "AbortError: The user aborted a request\n" +
-          "    at initCache (src/core/cache.ts:14:9)\n" +
-          "    at useSWRHandler (src/core/use-swr.ts:118:22)"
-      }
-    ];
-  }
-
   const tsFile = files.find(
     (f) => /\.(ts|tsx|js|jsx)$/.test(f.path) && !f.path.includes("node_modules")
   );

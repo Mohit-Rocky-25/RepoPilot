@@ -221,7 +221,7 @@ export default function DocsPage() {
             <strong className="text-theme-text">GitHub API Limits:</strong> Unauthenticated browsing is limited to 60 requests/hour by GitHub. Signing in with GitHub or providing a Personal Access Token in Settings unlocks 5,000 requests/hour.
           </li>
           <li>
-            <strong className="text-theme-text">Repository Tree Bounds:</strong> For responsive browser performance, repositories are indexed up to 1,500 source files per import/subfolder. Binary assets and build artifacts (such as <code className="font-mono">node_modules</code> and <code className="font-mono">dist</code>) are automatically excluded.
+            <strong className="text-theme-text">Repository Tree Bounds:</strong> For responsive browser performance, up to 1,500 files are indexed per import. Larger repositories keep source files first and drop translations, tests and docs before source. Files over 512 KB are listed but not searched. Binary assets and build artifacts (such as <code className="font-mono">node_modules</code> and <code className="font-mono">dist</code>) are automatically excluded.
           </li>
           <li>
             <strong className="text-theme-text">Local Storage Only:</strong> Saved snapshots, drafts, and cached repository trees live locally in your browser&apos;s IndexedDB and <code className="font-mono">localStorage</code>. Clearing browser data removes them unless exported to Markdown or JSON.

@@ -1,3 +1,4 @@
+import { MAX_REPO_FILES, MAX_TEXT_FILE_BYTES, selectWithinCap } from "./fileSelection";
 import { createHash } from "node:crypto";
 import type {
   RepositoryReference,
@@ -430,6 +431,11 @@ export class GitHubClient {
     return `${this.getAuthScope()}:${owner.toLowerCase()}/${repo.toLowerCase()}@${commitSha}`;
   }
 
+  /** Text of every indexed file, when this revision's archive is already unpacked in memory. */
+  public getCachedContents(owner: string, repo: string, commitSha: string): Map<string, string> | null {
+    return globalRepoCache.get(this.buildRepoCacheKey(owner, repo, commitSha))?.contents ?? null;
+  }
+
   /**
    * Downloads and safely extracts repository tarball in a single stream (API call #3).
    * Resulting files and text contents are cached immutably under "<authScope>:owner/repo@sha".
@@ -494,8 +500,6 @@ export class GitHubClient {
 
     const extracted = extractTarballSafely(buffer, {
       maxArchiveSizeBytes: 25 * 1024 * 1024,
-      maxFileCount: 1500,
-      maxFileSize: 100 * 1024,
       skipSymlinksAndHardlinks: true,
       skipOversizedFiles: true,
       truncateOnFileCap: true
@@ -574,7 +578,7 @@ export class GitHubClient {
     const data = await res.json();
     const rawTree = Array.isArray(data.tree) ? data.tree : [];
 
-    // Filter to blob entries BEFORE applying the 1,500-file cap
+    // Filter to blob entries before applying the file cap
     const blobItems = rawTree.filter(
       (item: any) => item && item.type === "blob" && typeof item.path === "string" && item.path.length > 0
     );
@@ -587,9 +591,7 @@ export class GitHubClient {
       overFileCap: 0
     };
 
-    const files: RepositoryFile[] = [];
-    let capped = false;
-
+    const candidates: { path: string; isBinary: boolean; ext?: string; item: any }[] = [];
     for (const item of blobItems) {
       const path: string = item.path;
       if (IGNORED_TREE_PREFIXES.some((p) => path.startsWith(p) || path.includes("/" + p))) {
@@ -597,23 +599,23 @@ export class GitHubClient {
         skippedReport.totalSkipped += 1;
         continue;
       }
-
-      if (files.length >= 1500) {
-        capped = true;
-        skippedReport.overFileCap += 1;
-        skippedReport.totalSkipped += 1;
-        continue;
-      }
-
       const ext = path.includes(".") ? path.split(".").pop()?.toLowerCase() : undefined;
-      const isBinary = ext ? BINARY_TREE_EXTENSIONS.has(ext) : false;
+      candidates.push({ path, ext, isBinary: ext ? BINARY_TREE_EXTENSIONS.has(ext) : false, item });
+    }
+
+    const { kept, dropped } = selectWithinCap(candidates, MAX_REPO_FILES);
+    skippedReport.overFileCap += dropped;
+    skippedReport.totalSkipped += dropped;
+
+    const files: RepositoryFile[] = [];
+    for (const { path, ext, isBinary, item } of kept) {
       const size = typeof item.size === "number" ? item.size : 0;
       const language = detectLanguage(ext, path);
 
       if (isBinary) {
         skippedReport.binary += 1;
         skippedReport.totalSkipped += 1;
-      } else if (size > 100 * 1024) {
+      } else if (size > MAX_TEXT_FILE_BYTES) {
         skippedReport.tooLarge += 1;
         skippedReport.totalSkipped += 1;
       }
@@ -629,7 +631,7 @@ export class GitHubClient {
       });
     }
 
-    const truncated = Boolean(data.truncated) || capped;
+    const truncated = Boolean(data.truncated) || dropped > 0;
     this.lastTreeTruncated = truncated;
     this.lastSkippedReport = skippedReport;
 

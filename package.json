@@ -1,6 +1,6 @@
 {
   "name": "repopilot",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "description": "Open-source codebase intelligence, architecture visualization, and evidence-grounded debugging platform",
   "private": true,
   "repository": {
@@ -23,6 +23,9 @@
     "docs:pdf": "node scripts/generate_readme_pdf.js",
     "eval": "npx tsx eval/run.ts",
     "benchmark": "npx tsx scripts/benchmark.ts",
+    "eval:unseen": "npx tsx scripts/eval_unseen.ts",
+    "samples": "npx tsx scripts/generate_samples.ts",
+    "samples:check": "npx tsx scripts/generate_samples.ts --check",
     "security:scan": "node scripts/secret_scan.js",
     "theme:check": "node scripts/theme_check.js"
   },
@@ -46,13 +49,13 @@
     "diff": "^9.0.0",
     "framer-motion": "^15.0.2",
     "lucide-react": "^0.453.0",
-    "next": "^14.2.15",
+    "next": "^15.5.31",
     "next-auth": "^5.0.0-beta.32",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tree-sitter-wasms": "^0.1.13",
     "web-tree-sitter": "^0.20.8",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
@@ -64,11 +67,16 @@
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.6.1",
     "eslint": "^8.57.1",
-    "eslint-config-next": "^14.2.15",
+    "eslint-config-next": "^15.5.31",
     "pdfkit": "^0.20.2",
-    "postcss": "^8.4.47",
+    "postcss": "^8.5.35",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",
     "vitest": "^2.1.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "$postcss"
+    }
   }
 }

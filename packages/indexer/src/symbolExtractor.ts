@@ -230,12 +230,14 @@ export async function extractSymbols(
   const langKey = resolveLanguageKey(ext, language);
 
   if (langKey) {
+    let parser: any;
+    let tree: any;
     try {
       const grammar = await getLanguageGrammar(langKey);
       if (grammar && ParserConstructor) {
-        const parser = new ParserConstructor();
+        parser = new ParserConstructor();
         parser.setLanguage(grammar);
-        const tree = parser.parse(content);
+        tree = parser.parse(content);
 
         // Check if rootNode is valid
         if (tree && tree.rootNode) {
@@ -248,6 +250,10 @@ export async function extractSymbols(
     } catch {
       // Per operating rules: per-file parse errors must not fail the index.
       // Fall back to heuristic pattern extractor.
+    } finally {
+      // WASM memory is not garbage collected
+      tree?.delete?.();
+      parser?.delete?.();
     }
   }
 
@@ -400,12 +406,20 @@ function extractFromAst(
             return;
           }
         } else if (node.type === "lexical_declaration" || node.type === "variable_declaration") {
+          const isModuleLevel = /^(program|export_statement)$/.test(node.parent?.type ?? "");
           for (const decl of node.children) {
             if (decl.type === "variable_declarator") {
               const name = decl.childForFieldName("name")?.text;
               const val = decl.childForFieldName("value");
-              if (name && val) {
-                if (val.type === "arrow_function" || val.type === "function") {
+              // Destructuring patterns such as "{ a, b }" are not names
+              if (name && val && /^[\w$]+$/.test(name)) {
+                // const fn = () => {}, and wrapped forms such as useCallback(() => {})
+                const isWrappedFunction =
+                  val.type === "call_expression" &&
+                  /^(arrow_function|function|function_expression)$/.test(
+                    val.childForFieldName("arguments")?.namedChildren?.[0]?.type ?? ""
+                  );
+                if (/^(arrow_function|function|function_expression)$/.test(val.type) || isWrappedFunction) {
                   symbols.push({
                     id: `${filePath}:fn:${name}:${startLine}`,
                     name,
@@ -416,8 +430,7 @@ function extractFromAst(
                     signature: getSig(node.startPosition.row, node.endPosition.row),
                     confidence: "ast"
                   });
-                  walk(val, parentClass);
-                } else if (node.text.startsWith("export const") || node.text.startsWith("const")) {
+                } else if (isModuleLevel && node.text.startsWith("const")) {
                   symbols.push({
                     id: `${filePath}:const:${name}:${startLine}`,
                     name,
@@ -1130,7 +1143,7 @@ function extractJsTsHeuristic(filePath: string, lines: string[], symbols: Indexe
 }
 
 function extractPythonHeuristic(filePath: string, lines: string[], symbols: IndexedSymbol[]) {
-  const pyFuncPattern = /^(?:\s*)(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)/;
+  const pyFuncPattern = /^(?:\s*)(?:async\s+)?def\s+([a-zA-Z0-9_]+)\s*\(([^)]*)/;
   const pyClassPattern = /^(?:\s*)class\s+([a-zA-Z0-9_]+)/;
 
   lines.forEach((line, idx) => {

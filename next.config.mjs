@@ -48,9 +48,23 @@ const securityHeaders = [
 ];
 
 /** @type {import('next').NextConfig} */
+const GRAMMAR_FILES = [
+  "./node_modules/web-tree-sitter/tree-sitter.wasm",
+  "./node_modules/tree-sitter-wasms/out/tree-sitter-{typescript,tsx,javascript,python,go,rust,java,cpp,kotlin}.wasm"
+];
+
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Server routes parse with Tree-sitter; load it from node_modules and ship its grammars
+  serverExternalPackages: ["web-tree-sitter"],
+  outputFileTracingIncludes: {
+    "/api/search": GRAMMAR_FILES,
+    "/api/ai/ask": GRAMMAR_FILES
+  },
+  async redirects() {
+    return [{ source: "/examples", destination: "/", permanent: true }];
+  },
   async headers() {
     return [
       {

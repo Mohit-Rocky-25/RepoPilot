@@ -462,135 +462,11 @@ function getBrowserGitHubToken(explicit?: string): string | undefined {
   return undefined;
 }
 
-export const SAMPLE_SWR_TRIAGE: IssueTriageItem[] = [
-  {
-    number: 2891,
-    title: "useSWRHandler throws undefined key error when serialize() returns empty string",
-    html_url: "https://github.com/vercel/swr/issues/2891",
-    state: "open",
-    labels: ["bug", "good first issue"],
-    created_at: "2026-11-18T10:00:00Z",
-    updated_at: "2026-12-01T14:20:00Z",
-    comments_count: 4,
-    severity: "critical",
-    difficulty: "beginner",
-    has_traceback: true,
-    claimability: "stale_pr",
-    body_preview:
-      "When passing a throwing key function to useSWR, serialize() catches and returns '' which triggers an unexpected cache miss."
-  },
-  {
-    number: 2884,
-    title: "Add TypeScript return type JSDoc examples for useSWRImmutable",
-    html_url: "https://github.com/vercel/swr/issues/2884",
-    state: "open",
-    labels: ["documentation", "good first issue"],
-    created_at: "2026-11-12T08:30:00Z",
-    updated_at: "2026-11-29T09:15:00Z",
-    comments_count: 1,
-    severity: "low",
-    difficulty: "beginner",
-    has_traceback: false,
-    claimability: "unclaimed",
-    body_preview: "Clarify immutable revalidation options in JSDoc comments."
-  },
-  {
-    number: 2870,
-    title: "Race condition in concurrent mutate() calls during focus revalidation",
-    html_url: "https://github.com/vercel/swr/issues/2870",
-    state: "open",
-    labels: ["bug", "concurrency"],
-    created_at: "2026-11-02T11:00:00Z",
-    updated_at: "2026-12-03T16:40:00Z",
-    comments_count: 7,
-    severity: "critical",
-    difficulty: "advanced",
-    has_traceback: true,
-    claimability: "active_pr",
-    body_preview:
-      "Concurrent optimistic mutate() interleaved with focus revalidation overwrites newer data."
-  }
-];
-
-export function getSampleInvestigationReport(issueNumber: number): IssueInvestigationReport {
-  const issue = SAMPLE_SWR_TRIAGE.find((i) => i.number === issueNumber) || SAMPLE_SWR_TRIAGE[0];
-  const tb =
-    "TypeError: Cannot read properties of undefined (reading 'data')\n" +
-    "    at useSWRHandler (src/core/use-swr.ts:127:28)\n" +
-    "    at serialize (src/core/serialize.ts:18:11)";
-
-  const linkedPrs: LinkedPRSummary[] =
-    issue.number === 2891
-      ? [
-          {
-            number: 2902,
-            title: "fix: guard empty serialized key in useSWRHandler",
-            state: "open",
-            html_url: "https://github.com/vercel/swr/pull/2902",
-            author: "oss-dev-42",
-            updated_at: "2026-11-05T12:00:00Z",
-            is_stale: true,
-            review_comments: [
-              {
-                author: "shuding",
-                body: "Good catch, but please also add a regression test in test/use-swr-key.test.tsx verifying throwing key functions don't hit cache.get('').",
-                path: "src/core/use-swr.ts",
-                created_at: "2026-11-06T09:10:00Z",
-                html_url: "https://github.com/vercel/swr/pull/2902#discussion_r101"
-              }
-            ]
-          }
-        ]
-      : [];
-
-  return {
-    issue,
-    extracted_traceback: issue.has_traceback ? tb : null,
-    mapped_frames: issue.has_traceback
-      ? [
-          {
-            file_path: "src/core/use-swr.ts",
-            crash_line: 127,
-            function_name: "useSWRHandler",
-            enclosing_symbol: {
-              name: "useSWRHandler",
-              qualified_name: "useSWRHandler",
-              kind: "function",
-              language: "typescript",
-              file_path: "src/core/use-swr.ts",
-              start_line: 118,
-              end_line: 136,
-              signature:
-                "export const useSWRHandler = <Data = any, Error = any>(_key: Key, fetcher, config)",
-              calls: ["serialize", "cache.get"]
-            },
-            source_snippet:
-              "125:   const [key, fnArg] = serialize(_key)\n" +
-              "126:   const [{ data, error, isValidating }, setState] = useStateWithDeps(\n" +
-              "127:     useCallback(() => {\n" +
-              "128:       const cached = cache.get(key)\n" +
-              "129:       return { data: cached?.data ?? fallbackData, error: cached?.error }"
-          }
-        ]
-      : [],
-    linked_prs: linkedPrs,
-    pr_draft_markdown:
-      `## Summary\nFixes #${issue.number}\n\n` +
-      `Addresses **${issue.title}**.\n\n` +
-      `### Root Cause\n- \`src/core/use-swr.ts:127\` inside \`useSWRHandler\`\n\n` +
-      `### Regression Test Checklist\n- [ ] Add unit test reproducing #${issue.number}\n- [ ] Verify existing test suite passes`
-  };
-}
-
 export async function triageIssues(
   repoUrl: string,
   githubToken?: string,
-  options?: { sampleMode?: boolean; forceRefresh?: boolean }
+  options?: { forceRefresh?: boolean }
 ): Promise<IssueTriageItem[]> {
-  if (options?.sampleMode) {
-    return SAMPLE_SWR_TRIAGE;
-  }
-
   const token = getBrowserGitHubToken(githubToken);
   const engineOnline = await probePythonEngineHealth(1000);
   if (engineOnline) {
@@ -699,14 +575,9 @@ export async function investigateIssue(
   options?: {
     localRepoPath?: string;
     githubToken?: string;
-    sampleMode?: boolean;
     cachedIssue?: IssueTriageItem;
   }
 ): Promise<IssueInvestigationReport> {
-  if (options?.sampleMode) {
-    return getSampleInvestigationReport(issueNumber);
-  }
-
   const token = getBrowserGitHubToken(options?.githubToken);
   const engineOnline = await probePythonEngineHealth(1000);
   if (engineOnline) {

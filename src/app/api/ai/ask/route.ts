@@ -17,7 +17,8 @@ import {
   retrieveGroundedCodeContext,
   extractBestCodeWindow,
   extractQueryTerms,
-  type CodeHit
+  type CodeHit,
+  assessRetrievalConfidence
 } from "@/lib/codeContextRetriever";
 import { createServerGitHubClient } from "@/lib/resolveServerGitHubAuth";
 import {
@@ -233,191 +234,8 @@ function retrieveLocalGroundedContext(params: {
   };
 }
 
-function getPreRecordedSampleAnalysis(question: string, repoKey: string, budget: number) {
-  const normalized = repoKey.trim().toLowerCase();
-  const isFlask = normalized === "pallets/flask";
-  const isGin = normalized === "gin-gonic/gin";
-  const isSwr = normalized === "vercel/swr";
-
-  if (!isFlask && !isGin && !isSwr) {
-    return null;
-  }
-
-  let answer = "";
-  let citations: SourceReference[] = [];
-  let validatedCitations: any[] = [];
-
-  if (isFlask) {
-    answer = `In \`pallets/flask\`, the primary WSGI dispatch cycle is implemented in [src/flask/app.py:2060-2095#wsgi_app].
-
-### Request Processing Architecture
-1. **Context Push:** Each incoming HTTP request instantiates a \`RequestContext\` in [src/flask/ctx.py:310-345#RequestContext] and pushes it onto the thread-local context stack.
-2. **Routing:** URL matching delegates to Werkzeug's \`MapAdapter\`.
-3. **Dispatch:** View functions registered through Blueprints in [src/flask/blueprints.py:85-130#Blueprint] are resolved and executed.
-
-> **Pre-recorded example:** Grounded answer pre-computed from pinned commit \`494dc50\` on \`pallets/flask\` for keyless demonstration.`;
-    citations = [
-      {
-        repoKey: "pallets/flask",
-        commitSha: "494dc50a255ee9885c490ff452bb193012920211",
-        filePath: "src/flask/app.py",
-        startLine: 2060,
-        endLine: 2095,
-        codeSnippet: "def wsgi_app(self, environ: dict, start_response: t.Callable):"
-      },
-      {
-        repoKey: "pallets/flask",
-        commitSha: "494dc50a255ee9885c490ff452bb193012920211",
-        filePath: "src/flask/ctx.py",
-        startLine: 310,
-        endLine: 345,
-        codeSnippet: "class RequestContext:"
-      }
-    ];
-    validatedCitations = [
-      {
-        filePath: "src/flask/app.py",
-        startLine: 2060,
-        endLine: 2095,
-        symbolName: "wsgi_app",
-        isValid: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[src/flask/app.py:2060-2095#wsgi_app]"
-      },
-      {
-        filePath: "src/flask/ctx.py",
-        startLine: 310,
-        endLine: 345,
-        symbolName: "RequestContext",
-        isValid: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[src/flask/ctx.py:310-345#RequestContext]"
-      }
-    ];
-  } else if (isGin) {
-    answer = `In \`gin-gonic/gin\`, request routing and zero memory allocation are coordinated through \`sync.Pool\` in [gin.go:580-610#ServeHTTP] and the radix tree in [tree.go:110-165#node].
-
-### Performance Architecture
-1. **Context Pooling:** \`engine.pool.Get()\` retrieves an allocated [context.go:45-80#Context] struct rather than creating heap allocations per request.
-2. **Radix Trie Routing:** [tree.go:110-165#node] executes greedy prefix matching for HTTP routes.
-
-> **Pre-recorded example:** Grounded answer pre-computed from pinned commit \`8a791a8\` on \`gin-gonic/gin\` for keyless demonstration.`;
-    citations = [
-      {
-        repoKey: "gin-gonic/gin",
-        commitSha: "8a791a8770c8901ebbe2a7a92df44f6974530467",
-        filePath: "gin.go",
-        startLine: 580,
-        endLine: 610,
-        codeSnippet: "func (engine *Engine) ServeHTTP(w http.ResponseWriter, req *http.Request)"
-      },
-      {
-        repoKey: "gin-gonic/gin",
-        commitSha: "8a791a8770c8901ebbe2a7a92df44f6974530467",
-        filePath: "context.go",
-        startLine: 45,
-        endLine: 80,
-        codeSnippet: "type Context struct {"
-      }
-    ];
-    validatedCitations = [
-      {
-        filePath: "gin.go",
-        startLine: 580,
-        endLine: 610,
-        symbolName: "ServeHTTP",
-        isValid: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[gin.go:580-610#ServeHTTP]"
-      },
-      {
-        filePath: "context.go",
-        startLine: 45,
-        endLine: 80,
-        symbolName: "Context",
-        isValid: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[context.go:45-80#Context]"
-      }
-    ];
-  } else {
-    // Explicit vercel/swr sample
-    answer = `The core \`useSWR\` hook is defined in [core/use-swr.ts:45-88#useSWR]. It coordinates caching, deduplication, and automatic window revalidation.
-
-### Key Architecture Components
-1. **Cache Layer:** In-memory key-value cache initialization in [_internal/utils/cache.ts:28-60#initCache].
-2. **Mutation & Invalidation:** Global mutation dispatch and optimistic updates handled by \`mutate()\` in [_internal/utils/mutate.ts:52-95#mutate].
-3. **Concurrent Rendering:** Integrated with React 18's \`useSyncExternalStore\` for non-blocking concurrent rendering.
-
-> **Pre-recorded example:** Grounded answer pre-computed from pinned commit \`5d80486\` on \`vercel/swr\` for keyless demonstration.`;
-    citations = [
-      {
-        repoKey: "vercel/swr",
-        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
-        filePath: "core/use-swr.ts",
-        startLine: 45,
-        endLine: 88,
-        codeSnippet: "export function useSWR<Data = any, Error = any>(key: Key, fn: BareFetcher<Data> | null, config?: SWRConfiguration<Data, Error>): SWRResponse<Data, Error>"
-      },
-      {
-        repoKey: "vercel/swr",
-        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
-        filePath: "_internal/utils/cache.ts",
-        startLine: 28,
-        endLine: 60,
-        codeSnippet: "export function initCache<Data>(provider: Cache<Data>): [Cache<Data>, MutatorCallback]"
-      }
-    ];
-    validatedCitations = [
-      {
-        filePath: "core/use-swr.ts",
-        startLine: 45,
-        endLine: 88,
-        symbolName: "useSWR",
-        isValid: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[core/use-swr.ts:45-88#useSWR]"
-      },
-      {
-        filePath: "_internal/utils/cache.ts",
-        startLine: 28,
-        endLine: 60,
-        symbolName: "initCache",
-        isValid: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[_internal/utils/cache.ts:28-60#initCache]"
-      }
-    ];
-  }
-
-  const included = citations.map((c) => c.filePath);
-  return {
-    answer,
-    citations,
-    validatedCitations,
-    contextMeta: {
-      tokenBudget: budget,
-      includedFiles: included,
-      droppedFiles: [],
-      filesIncluded: included.length,
-      filesDropped: 0
-    },
-    contextSummary: {
-      includedFiles: included,
-      droppedFiles: [],
-      omittedCount: 0,
-      filesIncluded: included.length,
-      filesDropped: 0,
-      tokenBudget: budget
-    }
-  };
-}
+// A cold instance downloads and parses the whole archive first
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   let customApiKey: string | undefined;
@@ -520,38 +338,6 @@ export async function POST(req: NextRequest) {
     const model = rawModel;
 
     const resolvedBudget = PromptBuilder.resolveTokenBudget(contextTokenBudget);
-
-    // 4. Sample Analysis Mode (Pre-computed grounded responses without API key)
-    const isSampleAnalysis = Boolean(body.isSampleAnalysis || body.mode === "sample");
-    if (isSampleAnalysis) {
-      const sampleResult = getPreRecordedSampleAnalysis(question, `${owner}/${repo}`, resolvedBudget);
-      if (!sampleResult) {
-        return NextResponse.json(
-          {
-            error: `No pre-recorded sample analysis is available for "${owner}/${repo}". Supported sample repos: vercel/swr, pallets/flask, gin-gonic/gin.`,
-            code: "SAMPLE_NOT_FOUND"
-          },
-          { status: 404 }
-        );
-      }
-      return NextResponse.json({
-        success: true,
-        isSampleAnalysis: true,
-        sampleBadge: "Pre-recorded example",
-        answer: sampleResult.answer,
-        citations: sampleResult.citations,
-        validatedCitations: sampleResult.validatedCitations,
-        weakCitations: [],
-        uncitedClaims: [],
-        confidence: "high",
-        modelUsed: "sample-analysis (pre-recorded)",
-        contextMeta: sampleResult.contextMeta,
-        contextSummary: sampleResult.contextSummary,
-        limitations: [
-          "Pre-recorded example: generated from immutable commit SHA for zero-key evaluation."
-        ]
-      });
-    }
 
     // 5. Strict Input Validation
     if (!isLocalMode && (!validateGitHubOwner(owner) || !validateGitHubRepo(repo))) {
@@ -669,7 +455,7 @@ export async function POST(req: NextRequest) {
 
     // Quality check for models under 7B
     const isUnder7B = /(1\.5b|0\.5b|1b|3b)/i.test(model);
-    const qualityWarning = isUnder7B
+    const qualityWarning = isUnder7B && providerType !== "offline"
       ? "Selected model has under 7B parameters. For grounded multi-file reasoning, a 7B+ model (e.g., qwen2.5-coder:7b) is recommended."
       : undefined;
 
@@ -959,7 +745,7 @@ ${mermaidCode}
         answer: deterministicFallbackAnswer,
         citations,
         matchedSymbols,
-        confidence: "high",
+        confidence: assessRetrievalConfidence(question, matchedSymbols),
         modelUsed: "deterministic-knowledge-base",
         resolvedSha: activeSha,
         shaFallback: shaFallback || undefined,
