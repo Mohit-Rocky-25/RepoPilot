@@ -93,6 +93,24 @@ function detectLanguage(ext?: string, path?: string): string {
       return "Rust";
     case "java":
       return "Java";
+    case "kt":
+    case "kts":
+      return "Kotlin";
+    case "c":
+    case "h":
+      return "C";
+    case "cpp":
+    case "hpp":
+    case "cc":
+      return "C++";
+    case "cs":
+      return "C#";
+    case "rb":
+      return "Ruby";
+    case "php":
+      return "PHP";
+    case "swift":
+      return "Swift";
     case "json":
       return "JSON";
     case "md":

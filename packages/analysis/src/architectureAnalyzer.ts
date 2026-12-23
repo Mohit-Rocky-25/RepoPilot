@@ -269,6 +269,8 @@ function goPackageFile(file: RepositoryFile, files: RepositoryFile[]): boolean {
   return Boolean(name) && file.path === `${name}.go`;
 }
 
+const SUPPORTING_LANGUAGES = new Set(["Markdown", "HTML", "CSS", "JSON", "YAML", "TOML", "Dockerfile", "Makefile"]);
+
 export class ArchitectureAnalyzer {
   static analyze(
     files: RepositoryFile[],
@@ -350,14 +352,11 @@ export class ArchitectureAnalyzer {
       }
     }
 
-    let topLang = "Unknown";
-    let maxCount = 0;
-    for (const [lang, count] of langCounts.entries()) {
-      if (count > maxCount) {
-        maxCount = count;
-        topLang = lang;
-      }
-    }
+    // Docs, templates and settings often outnumber the code, so they count only when there is no code.
+    const byCount = [...langCounts.entries()]
+      .filter(([language]) => language !== "Plain Text")
+      .sort((a, b) => b[1] - a[1]);
+    const topLang = (byCount.find(([language]) => !SUPPORTING_LANGUAGES.has(language)) ?? byCount[0])?.[0] ?? "Unknown";
 
     // Identify entry points using comprehensive structural patterns
     const ENTRY_PATTERNS = [
