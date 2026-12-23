@@ -30,6 +30,7 @@ export default defineConfig({
       "@repopilot/core": path.resolve(__dirname, "./packages/core/src/index.ts"),
       "@repopilot/github": path.resolve(__dirname, "./packages/github/src/index.ts"),
       "@repopilot/indexer": path.resolve(__dirname, "./packages/indexer/src/index.ts"),
+      "@repopilot/navigation": path.resolve(__dirname, "./packages/navigation/src/index.ts"),
       "@repopilot/search": path.resolve(__dirname, "./packages/search/src/index.ts"),
       "@repopilot/analysis": path.resolve(__dirname, "./packages/analysis/src/index.ts"),
       "@repopilot/ai": path.resolve(__dirname, "./packages/ai/src/index.ts"),

@@ -273,6 +273,28 @@ export async function extractSymbols(
   return extractSymbolsHeuristic(filePath, content, language);
 }
 
+/** Parses one file and hands its syntax tree to `read`; undefined when no grammar could be loaded. */
+export async function withSyntaxTree<T>(
+  filePath: string,
+  content: string,
+  read: (root: any, language: string) => T
+): Promise<T | undefined> {
+  const language = resolveLanguageKey(filePath.split(".").pop()?.toLowerCase());
+  const grammar = language && (await getLanguageGrammar(language));
+  if (!grammar || !ParserConstructor) return undefined;
+  const parser = new ParserConstructor();
+  let tree: any;
+  try {
+    parser.setLanguage(grammar);
+    tree = parser.parse(content);
+    return tree?.rootNode ? read(tree.rootNode, language) : undefined;
+  } finally {
+    // WASM memory is not garbage collected
+    tree?.delete?.();
+    parser.delete?.();
+  }
+}
+
 /**
  * Synchronous symbol extraction fallback.
  */
