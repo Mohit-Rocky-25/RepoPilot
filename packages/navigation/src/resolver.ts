@@ -17,9 +17,10 @@ type Entity =
 type Import = { targets: Target[] } | { module: Extract<Entity, { kind: "module" }> } | { external: string } | undefined;
 
 export type Resolution =
-  | { state: "certain"; targets: Target[] }
+  /** `all` also holds the other assignments of the same variable. */
+  | { state: "certain"; targets: Target[]; all: Target[] }
   | { state: "module"; file: string }
-  | { state: "external"; from?: string }
+  | { state: "external"; from?: string; importedAt?: Binding }
   | { state: "unknown" };
 
 export type Family = "js" | "python" | "go";
@@ -104,15 +105,19 @@ export class Resolver {
     if (!model) return { state: "unknown" };
 
     const own = this.declaredAt(model, o);
-    if (own && own.kind !== "import") return this.certain([{ filePath: path, binding: own }], model);
-    if (own) return this.fromImport(path, this.follow(path, own.from!.spec, own.from!.imported));
-    if (o.from) return this.fromImport(path, this.follow(path, o.from.spec, o.from.imported));
+    if (own?.same) return this.certain(this.original({ filePath: path, binding: own }));
+    if (own && own.kind !== "import") {
+      const siblings = own.kind === "member" ? [own] : model.scopes[own.scope].names.get(own.name) ?? [own];
+      return { state: "certain", targets: [{ filePath: path, binding: own }], all: siblings.map((binding) => ({ filePath: path, binding })) };
+    }
+    if (own) return this.fromImport(this.follow(path, own.from!.spec, own.from!.imported), own);
+    if (o.from) return this.fromImport(this.follow(path, o.from.spec, o.from.imported));
 
     if (o.role === "plain") {
-      const found = this.lookup(model, o.scope, o.name);
+      const found = this.lookup(model, o.scope, o.name, o.index);
       if (found) {
-        if (found[0].kind === "import") return this.fromImport(path, this.follow(path, found[0].from!.spec, found[0].from!.imported));
-        return this.certain(found.map((binding) => ({ filePath: path, binding })), model);
+        if (found[0].kind === "import") return this.fromImport(this.follow(path, found[0].from!.spec, found[0].from!.imported), found[0]);
+        return this.certain(found.map((binding) => ({ filePath: path, binding })), o);
       }
       const wider = this.beyondFile(model, o.name);
       return wider ?? { state: "external" };
@@ -128,21 +133,34 @@ export class Resolver {
       // `map[Key]T{key: …}` and plain variables used as composite literal keys
       if (model.language === "go" && o.object?.t === "instance") {
         const found = this.lookup(model, o.scope, o.name);
-        if (found) return this.certain(found.map((binding) => ({ filePath: path, binding })), model);
+        if (found) return this.certain(found.map((binding) => ({ filePath: path, binding })));
       }
     }
     return { state: "unknown" };
   }
 
-  private certain(targets: Target[], _model?: FileModel): Resolution {
-    // Overloads and conditional definitions are all shown; for a reassigned variable the first one is
-    const declared = targets.filter((t) => t.binding.kind === "function" || t.binding.kind === "class");
-    return { state: "certain", targets: declared.length > 0 ? declared : targets.slice(0, 1) };
+  /** From `{ total }` to the `total` it repeats. */
+  private original(target: Target): Target[] {
+    const model = this.model(target.filePath);
+    const found = target.binding.same && model && this.lookup(model, target.binding.scope, target.binding.name);
+    if (!found) return [target];
+    if (found[0].kind !== "import") return found.map((binding) => ({ filePath: target.filePath, binding }));
+    const next = this.follow(target.filePath, found[0].from!.spec, found[0].from!.imported);
+    return next && "targets" in next ? next.targets : [target];
   }
 
-  private fromImport(_path: string, found: Import): Resolution {
+  private certain(all: Target[], use?: Occurrence): Resolution {
+    // Overloads and conditional definitions are all shown
+    const declared = all.filter((t) => t.binding.kind === "function" || t.binding.kind === "class");
+    if (declared.length > 0) return { state: "certain", targets: declared, all };
+    // For a variable that is assigned again, the last assignment above the use
+    const above = use && all.filter((t) => t.binding.since <= use.index);
+    return { state: "certain", targets: above?.length ? above.slice(-1) : all.slice(0, 1), all };
+  }
+
+  private fromImport(found: Import, importedAt?: Binding): Resolution {
     if (!found) return { state: "unknown" };
-    if ("external" in found) return { state: "external", from: found.external };
+    if ("external" in found) return { state: "external", from: found.external, importedAt };
     if ("module" in found) return found.module.file ? { state: "module", file: found.module.file } : { state: "unknown" };
     return this.certain(found.targets);
   }
@@ -164,13 +182,15 @@ export class Resolver {
   }
 
   /** Finds a name in the scopes around it, by each language's own rules. */
-  private lookup(model: FileModel, scope: number, name: string): Binding[] | undefined {
+  private lookup(model: FileModel, scope: number, name: string, before = Infinity): Binding[] | undefined {
     for (let s = scope; s !== -1; s = model.scopes[s].parent) {
       const current = model.scopes[s];
       // Python functions cannot see the names of the class around them
       if (model.language === "python" && current.kind === "class" && s !== scope) continue;
-      const found = current.names.get(name);
-      if (found) return found;
+      let found = current.names.get(name);
+      // A Python class body runs from top to bottom: a method further down is not defined yet
+      if (model.language === "python" && current.kind === "class") found = found?.filter((b) => b.index < before);
+      if (found?.length) return found;
     }
     return undefined;
   }
@@ -189,7 +209,7 @@ export class Resolver {
     if (model.language === "python") {
       for (const spec of [...model.starExports].reverse()) {
         const found = this.follow(model.path, spec, name);
-        if (found && !("external" in found)) return this.fromImport(model.path, found);
+        if (found && !("external" in found)) return this.fromImport(found);
       }
     }
     return undefined;
@@ -246,11 +266,10 @@ export class Resolver {
       if (found) return { targets: found.map((binding) => ({ filePath: file, binding })) };
     }
     const assigned = model.objects.get("module.exports")?.get(name);
-    if (assigned) return { targets: assigned.slice(0, 1).map((binding) => ({ filePath: file, binding })) };
+    if (assigned) return { targets: this.original({ filePath: file, binding: assigned[0] }) };
     if (name === "default") {
       const cjs = this.commonJs(file);
       if (cjs) return cjs;
-      if (entry?.expr) return { module: { kind: "module", file } };
     }
     for (const spec of model.starExports) {
       const next = this.follow(file, spec, name, depth + 1);
@@ -552,7 +571,7 @@ export class Resolver {
       }
       case "object": {
         const found = this.model(entity.file)?.objects.get(entity.name)?.get(name);
-        return found && { targets: found.slice(0, 1).map((binding) => ({ filePath: entity.file, binding })) };
+        return found && { targets: this.original({ filePath: entity.file, binding: found[0] }) };
       }
       case "function": {
         const found = this.model(entity.file)?.objects.get(entity.binding.name)?.get(name);

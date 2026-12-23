@@ -18,6 +18,7 @@ export interface SymbolLookup {
   certain: boolean;
   /** The package an external name comes from, when the file says so. */
   from?: string;
+  importedAt?: Place;
   definitions: (Place & { endLine: number })[];
   uses: Place[];
   /** Same name, but the code does not say which definition is meant. */
@@ -76,7 +77,15 @@ export async function lookupSymbol(request: LookupRequest): Promise<SymbolLookup
   const define = (targets: Target[]) =>
     targets.map((t) => ({ ...place(contents, t.filePath, t.binding.line, t.binding.column), endLine: t.binding.endLine }));
 
-  if (resolution.state === "external") return { ...result, scope: "external", from: resolution.from };
+  if (resolution.state === "external") {
+    const { from, importedAt } = resolution;
+    return {
+      ...result,
+      scope: "external",
+      ...(from ? { from } : {}),
+      ...(importedAt ? { importedAt: place(contents, filePath, importedAt.line, importedAt.column) } : {})
+    };
+  }
   if (resolution.state === "module") {
     return { ...result, definitions: [{ ...place(contents, resolution.file, 1, 1), endLine: 1 }] };
   }
@@ -89,8 +98,9 @@ export async function lookupSymbol(request: LookupRequest): Promise<SymbolLookup
     const [first] = resolution.targets;
     result.definitions = define(resolution.targets);
     const home = (await resolver.load(first.filePath))!;
-    if (!isMember(first.binding) && first.binding.scope !== 0 && home.scopes[first.binding.scope].kind !== "class") result.scope = "local";
-    await collectUses(resolver, contents, resolution.targets, home, result, searched);
+    const inClass = home.scopes[first.binding.scope].kind === "class" && first.binding.kind !== "param";
+    if (!isMember(first.binding) && first.binding.scope !== 0 && !inClass) result.scope = "local";
+    await collectUses(resolver, contents, resolution, home, result, searched);
     return result;
   }
 
@@ -101,9 +111,9 @@ export async function lookupSymbol(request: LookupRequest): Promise<SymbolLookup
     const m = await resolver.load(path);
     if (!m) continue;
     for (const o of m.occurrences) {
-      if (o.name !== name || o.role === "plain") continue;
+      if (o.name !== name) continue;
       const own = resolver.declaredAt(m, o);
-      if (own) candidates.push({ filePath: path, binding: own });
+      if (own ? isMember(own) || m.scopes[own.scope].kind === "class" : false) candidates.push({ filePath: path, binding: own! });
       else if (o.role === "member") unresolved.push({ filePath: path, o });
     }
   }
@@ -129,12 +139,13 @@ function filesWith(contents: Map<string, string>, name: string, family: string, 
 async function collectUses(
   resolver: Resolver,
   contents: Map<string, string>,
-  targets: Target[],
+  { targets, all }: { targets: Target[]; all: Target[] },
   home: FileModel,
   result: SymbolLookup,
   searched: string[]
 ) {
-  const wanted = new Set(targets.map(idOf));
+  const wanted = new Set(all.map(idOf));
+  const shown = new Set(targets.map(idOf));
   const definitionNames = new Set(targets.map((t) => t.binding.name));
   const files = result.scope === "local" ? [home.path] : new Set([home.path, ...searched]);
   // `import Anything from "./store"` can rename a default export without saying the original name
@@ -167,13 +178,13 @@ async function collectUses(
     }
     for (const o of model.occurrences) {
       if (!names.has(o.name) || o.role === "key" || o.alias) continue;
-      if (wanted.has(`${path}\0${o.index}`)) continue;
+      if (shown.has(`${path}\0${o.index}`)) continue;
       if (result.uses.length >= MAX_PLACES) {
         result.partial = true;
         return;
       }
       const r: Resolution = await resolver.resolve(path, o);
-      if (r.state === "certain" && r.targets.some((t) => wanted.has(idOf(t)))) result.uses.push(place(contents, path, o.line, o.column));
+      if (r.state === "certain" && r.all.some((t) => wanted.has(idOf(t)))) result.uses.push(place(contents, path, o.line, o.column));
       else if (r.state === "unknown" && member && o.role === "member" && definitionNames.has(o.name) && result.possibleUses.length < MAX_PLACES) {
         result.possibleUses.push(place(contents, path, o.line, o.column));
       }

@@ -94,6 +94,64 @@ describe("TypeScript and JavaScript", () => {
     expect(at((await look(r, "lib/express.js", "make", 4))!.definitions)).toEqual(["lib/make.js:2"]);
   });
 
+  it("knows type parameters of interfaces, function types and mapped types", async () => {
+    const f = {
+      "t.ts": [
+        "export interface Box<Data = any> {",
+        "  get: () => Data;",
+        "  map<Out>(fn: (d: Data) => Out): Box<Out>;",
+        "}",
+        "export type Fn = <Arg>(a: Arg) => Arg;",
+        "export type Keys<T> = { [Key in keyof T]: Key };"
+      ].join("\n")
+    };
+    expect(await look(f, "t.ts", "Data", 2)).toMatchObject({ scope: "local", certain: true, definitions: [{ line: 1 }] });
+    expect(at((await look(f, "t.ts", "Out", 2))!.definitions)).toEqual(["t.ts:3"]);
+    expect(at((await look(f, "t.ts", "Arg", 3))!.definitions)).toEqual(["t.ts:5"]);
+    expect(at((await look(f, "t.ts", "Key", 2))!.definitions)).toEqual(["t.ts:6"]);
+  });
+
+  it("follows members of an object that is exported directly", async () => {
+    const f = {
+      "utils.js": "function isArray(v) { return true; }\nexport default {\n  isArray,\n  trim: (s) => s\n};\n",
+      "a.js": 'import utils from "./utils.js";\nutils.isArray([]);\nutils.trim("");\n'
+    };
+    expect(at((await look(f, "a.js", "isArray"))!.definitions)).toEqual(["utils.js:1"]);
+    expect(at((await look(f, "a.js", "trim"))!.definitions)).toEqual(["utils.js:4"]);
+    expect(at((await look(f, "a.js", "utils", 3))!.definitions)).toEqual(["utils.js:2"]);
+    expect(at((await look(f, "utils.js", "isArray"))!.uses)).toEqual(["utils.js:3", "a.js:2"]);
+  });
+
+  it("says where a package's name was imported", async () => {
+    const f = { "a.ts": 'import { z } from "zod";\n\nz.string();\n' };
+    expect(await look(f, "a.ts", "z", 2)).toMatchObject({ scope: "external", from: "zod", importedAt: { filePath: "a.ts", line: 1 } });
+  });
+
+  it("reads interfaces whose generic call signatures start a line without semicolons", async () => {
+    const f = {
+      "t.ts": [
+        "export interface Hook {",
+        "  (key: string): Result<string>",
+        "",
+        "  /** With options */",
+        "  <Data = any, Failure = any>(",
+        "    key: string,",
+        "    fetcher: (k: string) => Data",
+        "  ): Result<Data>",
+        "}",
+        "export type Result<D> = { data: D }"
+      ].join("\n"),
+      "a.ts": 'import type { Result } from "./t"\nlet r: Result<number>\n'
+    };
+    expect(at((await look(f, "a.ts", "Result", 2))!.definitions)).toEqual(["t.ts:10"]);
+    expect(at((await look(f, "t.ts", "Data", 3))!.definitions)).toEqual(["t.ts:5"]);
+  });
+
+  it("sees an inferred type in the branches of its condition", async () => {
+    const f = { "t.ts": "export type Out<F> = F extends (...a: any[]) => infer R ? R : never;\n" };
+    expect(await look(f, "t.ts", "R", 2)).toMatchObject({ scope: "local", certain: true });
+  });
+
   it("returns nothing for keywords, strings and comments", async () => {
     const f = { "a.ts": 'const a = "hello world"; // hello\nreturn a;\n' };
     expect(await look(f, "a.ts", "hello", 1)).toBeNull();
@@ -138,6 +196,30 @@ describe("Python", () => {
   it("uses annotations and constructor calls to know an object's class", async () => {
     const r = await look(files, "shop/cart.py", "total");
     expect(at(r!.uses).sort()).toEqual(["main.py:4", "shop/cart.py:12"]);
+  });
+
+  it("shows the assignment above the use, and lists every other place of the same variable", async () => {
+    const f = { "a.py": "def f(path):\n    print(path)\n    path = path + 1\n    return path\n" };
+    expect(at((await look(f, "a.py", "path", 2))!.definitions)).toEqual(["a.py:1"]);
+    const last = await look(f, "a.py", "path", 5);
+    expect(at(last!.definitions)).toEqual(["a.py:3"]);
+    expect(at(last!.uses)).toEqual(["a.py:1", "a.py:2", "a.py:3", "a.py:4"]);
+  });
+
+  it("does not take a method for the built-in it is named after", async () => {
+    const f = { "a.py": "class A:\n    def f(self, x: str):\n        return x\n\n    def str(self):\n        return 1\n" };
+    expect((await look(f, "a.py", "str"))!.scope).toBe("external");
+  });
+
+  it("reads the right side of an assignment before the assignment counts", async () => {
+    const f = { "a.py": "def f():\n    a = 1\n    a = a + 1\n    return a\n" };
+    expect(at((await look(f, "a.py", "a", 3))!.definitions)).toEqual(["a.py:2"]);
+    expect(at((await look(f, "a.py", "a", 4))!.definitions)).toEqual(["a.py:3"]);
+  });
+
+  it("offers methods with the same name when the object is unknown", async () => {
+    const f = { "a.py": "class A:\n    def register(self):\n        pass\n\ndef go(items):\n    for item in items:\n        item.register()\n" };
+    expect(await look(f, "a.py", "register", 2)).toMatchObject({ scope: "repository", certain: false, definitions: [{ line: 2 }] });
   });
 
   it("treats comprehension variables and parameters as local, and ignores keyword arguments", async () => {

@@ -129,6 +129,9 @@ export function readGo(path: string, root: Node): FileModel {
     }
   }
 
+  /** Parameters and results share one scope with the outermost block of the body. */
+  const inBody = (node: Node) => (node.type === "block" ? node.children.forEach(walk) : walk(node));
+
   function walk(node: Node) {
     switch (node.type) {
       case "identifier":
@@ -197,7 +200,7 @@ export function readGo(path: string, root: Node): FileModel {
           parameters(node.childForFieldName("parameters"));
           const result = node.childForFieldName("result");
           if (result?.type === "parameter_list") parameters(result);
-          for (const child of node.children) if (!name || child.startIndex !== name.startIndex) walk(child);
+          for (const child of node.children) if (!name || child.startIndex !== name.startIndex) inBody(child);
         });
         return;
       }
@@ -206,7 +209,7 @@ export function readGo(path: string, root: Node): FileModel {
           parameters(node.childForFieldName("parameters"));
           const result = node.childForFieldName("result");
           if (result?.type === "parameter_list") parameters(result);
-          node.children.forEach(walk);
+          node.children.forEach(inBody);
         });
         return;
 

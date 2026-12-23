@@ -19,6 +19,8 @@ export interface Binding {
   column: number;
   index: number;
   endLine: number;
+  /** Where the value is in place: after `x = x + 1`, not inside it. */
+  since: number;
   kind: "import" | "function" | "class" | "variable" | "param" | "member";
   /** Scope it was declared in, where its own type and value are looked up. */
   scope: number;
@@ -29,6 +31,8 @@ export interface Binding {
   type?: Expr;
   /** The value it was first given. */
   init?: Expr;
+  /** `{ total }`: the key and the variable it repeats are one thing. */
+  same?: boolean;
   /** For functions: the declared types of what it returns. */
   returns?: Expr[];
   /** For classes: position in FileModel.classes. */
@@ -72,7 +76,7 @@ export interface FileModel {
   classes: ClassModel[];
   occurrences: Occurrence[];
   /** Exported name → a local name, or a name of another module. */
-  exports: Map<string, { local?: string; expr?: Expr; from?: { spec: string; imported: string } }>;
+  exports: Map<string, { local?: string; from?: { spec: string; imported: string } }>;
   starExports: string[];
   /** `module.exports = value` */
   commonJs?: Expr;
@@ -147,6 +151,7 @@ export class ModelBuilder {
       column: node.startPosition.column + 1,
       index: node.startIndex,
       endLine: whole.endPosition.row + 1,
+      since: node.startIndex,
       kind,
       scope: this.scope,
       ownerClass: this.classId,

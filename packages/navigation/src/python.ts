@@ -81,7 +81,7 @@ export function readPython(path: string, root: Node): FileModel {
       case "list":
       case "list_splat_pattern":
       case "as_pattern_target":
-        node.namedChildren.forEach((n) => target(n));
+        node.namedChildren.forEach((n) => target(n, extra.since === undefined ? {} : { since: extra.since }));
     }
   }
 
@@ -261,7 +261,7 @@ export function readPython(path: string, root: Node): FileModel {
       case "assignment": {
         const left = node.childForFieldName("left");
         const right = node.childForFieldName("right");
-        if (left) target(left, { type: typeExpr(node.childForFieldName("type")), init: expr(right) });
+        if (left) target(left, { type: typeExpr(node.childForFieldName("type")), init: expr(right), since: node.endIndex });
         node.children.forEach((c) => walk(c));
         return;
       }

@@ -249,7 +249,7 @@ export async function extractSymbols(
       if (grammar && ParserConstructor) {
         parser = new ParserConstructor();
         parser.setLanguage(grammar);
-        tree = parser.parse(content);
+        tree = parseTree(parser, filePath, content);
 
         // Check if rootNode is valid
         if (tree && tree.rootNode) {
@@ -273,6 +273,24 @@ export async function extractSymbols(
   return extractSymbolsHeuristic(filePath, content, language);
 }
 
+/**
+ * In an interface written without semicolons, a call signature such as `<Data = any>(…)` on a
+ * new line looks to the grammar like type arguments of the line above, and the rest of the
+ * file is lost. A semicolon in the indentation separates the two and moves nothing.
+ */
+const GENERIC_LINE = /^([ \t]*)[ \t]<(?=[ \t]*(?:\r?$|(?:const[ \t]+)?[A-Za-z_$][\w$]*[ \t]*(?:=|,|>|extends\b)))/gm;
+
+function parseTree(parser: any, filePath: string, content: string): any {
+  const tree = parser.parse(content);
+  if (!/\.[mc]?ts$/.test(filePath) || !tree?.rootNode?.hasError()) return tree;
+  const separated = content.replace(GENERIC_LINE, "$1;<");
+  if (separated === content) return tree;
+  const second = parser.parse(separated);
+  const better = second?.rootNode && (!second.rootNode.hasError() || (tree.rootNode.type === "ERROR" && second.rootNode.type !== "ERROR"));
+  (better ? tree : second)?.delete?.();
+  return better ? second : tree;
+}
+
 /** Parses one file and hands its syntax tree to `read`; undefined when no grammar could be loaded. */
 export async function withSyntaxTree<T>(
   filePath: string,
@@ -286,7 +304,7 @@ export async function withSyntaxTree<T>(
   let tree: any;
   try {
     parser.setLanguage(grammar);
-    tree = parser.parse(content);
+    tree = parseTree(parser, filePath, content);
     return tree?.rootNode ? read(tree.rootNode, language) : undefined;
   } finally {
     // WASM memory is not garbage collected

@@ -25,6 +25,9 @@ export function readJavaScript(path: string, root: Node): FileModel {
   /** What `this` is inside `app.use = function () {}` and `X.prototype.y = function () {}`. */
   let thisObject: string | undefined;
 
+  /** Where `infer X` is declared: the whole condition it is part of. */
+  let condition = 0;
+
   const isExports = (n: Node) => n.text === "module.exports" || n.text === "exports";
 
   function typeExpr(node: Node | null): Expr | undefined {
@@ -162,7 +165,8 @@ export function readJavaScript(path: string, root: Node): FileModel {
   }
 
   function typeParameters(node: Node) {
-    for (const p of node.childForFieldName("type_parameters")?.namedChildren ?? []) {
+    const list = node.childForFieldName("type_parameters") ?? node.namedChildren.find((c) => c.type === "type_parameters");
+    for (const p of list?.namedChildren ?? []) {
       const name = p.childForFieldName("name");
       if (name) b.bind(b.binding(name, "param", {}, p));
     }
@@ -220,6 +224,10 @@ export function readJavaScript(path: string, root: Node): FileModel {
   /** `{ open() {}, close: 1 }` given to a name: its keys become members of that name. */
   function objectLiteral(object: string, node: Node) {
     for (const child of node.namedChildren) {
+      if (child.type === "shorthand_property_identifier") {
+        b.objectMember(object, b.binding(child, "member", { init: { t: "id", name: child.text }, same: true }));
+        continue;
+      }
       const key = child.type === "pair" ? child.childForFieldName("key") : child.childForFieldName("name");
       if (key && /property_identifier$/.test(key.type)) {
         const value = child.childForFieldName("value");
@@ -281,7 +289,14 @@ export function readJavaScript(path: string, root: Node): FileModel {
           functionBody(value);
         } else classLike(value, true);
       } else walk(value);
-      model.exports.set("default", local ? { local } : { expr: expr(value) });
+      if (local) model.exports.set("default", { local });
+      else {
+        // Nothing names this value, so it gets a name no code can use
+        const name = "export default";
+        b.bind({ ...b.binding(value, "variable", { init: expr(value) }), name });
+        if (value.type === "object") objectLiteral(name, value);
+        model.exports.set("default", { local: name });
+      }
       return;
     }
     for (const child of node.children) walk(child);
@@ -358,7 +373,7 @@ export function readJavaScript(path: string, root: Node): FileModel {
       const value = expr(right);
       const definition = () => b.binding(property, "member", value ? { init: value } : {}, node);
       if (isExports(object)) {
-        model.exports.set(property.text, right.type === "identifier" ? { local: right.text } : { expr: value });
+        model.exports.set(property.text, right.type === "identifier" ? { local: right.text } : {});
         b.objectMember("module.exports", definition());
         owner = "module.exports";
       } else if (object.type === "this") {
@@ -485,6 +500,7 @@ export function readJavaScript(path: string, root: Node): FileModel {
           b.member(b.classId, b.binding(name, "member", extra, node));
         }
         if (name) walk(name);
+        // The name is seen once above; what is left has its own parameters
         if (isFunction) functionBody(node);
         else for (const child of node.children) if (!name || child.startIndex !== name.startIndex) walk(child);
         return;
@@ -520,6 +536,36 @@ export function readJavaScript(path: string, root: Node): FileModel {
       case "assignment_expression":
         assignment(node);
         return;
+
+      case "function_type":
+      case "constructor_type":
+      case "call_signature":
+      case "construct_signature":
+        functionBody(node);
+        return;
+      case "mapped_type_clause": {
+        const name = node.childForFieldName("name");
+        if (name) b.bind(b.binding(name, "param"));
+        node.children.forEach(walk);
+        return;
+      }
+      case "object_type":
+        b.within("block", () => node.children.forEach(walk));
+        return;
+      case "conditional_type":
+        b.within("block", () => {
+          const outer = condition;
+          condition = b.scope;
+          node.children.forEach(walk);
+          condition = outer;
+        });
+        return;
+      case "infer_type": {
+        const name = node.namedChildren[0];
+        if (name?.type === "type_identifier") b.bind(b.binding(name, "param"), condition);
+        node.children.forEach(walk);
+        return;
+      }
 
       case "statement_block":
       case "for_statement":
