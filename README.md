@@ -149,18 +149,21 @@ npm run test:e2e       # Playwright Desktop Chrome & iPhone 14
 
 "Where is X defined?" questions reach 100% in the top 5; "How does it do Y?" questions reach 85%. CI fails if the overall figure drops below 85%.
 
-### Issue guide on fixed bug reports (`npm run eval:issues`)
+### Issue guide on fixed issues (`npm run eval:issues`)
 
-237 Python bug reports from [SWE-bench Lite](https://github.com/SWE-bench/SWE-bench), each read at the commit it was reported against. A list counts as right when it holds the file that the merged fix changed. Weights were set on 63 other reports from eight other repositories.
+349 issues, each read at the commit before its fix. A list counts as right when it holds a file that the fix changed.
 
-| System | Right file first | Right file in top 5 |
+| Issues | Right file first | Right file in top 5 |
 | :--- | :---: | :---: |
-| **Issue guide** | **62%** | **82%** |
-| Keyword search only (BM25) | 50% | 73% |
+| **Python: 237 bug reports** from [SWE-bench Lite](https://github.com/SWE-bench/SWE-bench) (Django, SymPy, scikit-learn, Matplotlib) | **62%** | **82%** |
+| The same reports, keyword search only (BM25) | 50% | 73% |
+| **JavaScript, TypeScript, Go and Rust: 112 issues** from 11 repositories | **52%** | **76%** |
 
-When the guide says one file stands out (123 of 237), the right file is in the list 96% of the time and first 80% of the time. Otherwise it is in the list 68% of the time.
+When the guide says one file stands out (162 of 349), the right file is in the list 94% of the time and first 78% of the time. Otherwise it is in the list 74% of the time.
 
-@@JS@@
+- Weights were set on 63 other Python reports from eight other repositories.
+- The rule for "not enough to go on" was adjusted after a first run on 78 JavaScript, Go and Rust issues, which found it gave up too easily. The 112 issues above are different ones from the same repositories.
+- The second set was run through the deployed API. Its issues, commits and results are in [`eval/issues-js-go-rust.json`](eval/issues-js-go-rust.json). There is no keyword baseline for it.
 
 ### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
 
