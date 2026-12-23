@@ -69,6 +69,7 @@ const MermaidViewer = dynamic(
 import type { ArchitectureSummary, ArchitectureGraph } from "@repopilot/core";
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import { clientFetch } from "@/lib/api";
+import { useLinkedRepository } from "@/lib/useLinkedRepository";
 import {
   generateMarkdownReport,
   downloadMarkdownReport,
@@ -100,34 +101,10 @@ function getRegistryLink(depName: string, manifestFiles: string[], primaryLangua
 
 function ArchitecturePageContent() {
   const searchParams = useSearchParams();
-  const ownerParam = searchParams.get("owner");
-  const repoParam = searchParams.get("repo");
   const shaParam = searchParams.get("sha");
-  const { currentRepo, files, setFiles, saveRecentRepo, setIsImportModalOpen } = useRepository();
+  const { currentRepo, files, setFiles, setIsImportModalOpen } = useRepository();
 
-  // Auto-connect when opened directly via /architecture?owner=x&repo=y(&sha=z)
-  useEffect(() => {
-    if (ownerParam && repoParam) {
-      if (
-        !currentRepo ||
-        currentRepo.owner !== ownerParam ||
-        currentRepo.repo !== repoParam ||
-        (shaParam && currentRepo.selectedRevision !== shaParam)
-      ) {
-        saveRecentRepo({
-          owner: ownerParam,
-          repo: repoParam,
-          fullName: `${ownerParam}/${repoParam}`,
-          url: `https://github.com/${ownerParam}/${repoParam}`,
-          defaultBranch: "main",
-          selectedRevision: shaParam || undefined,
-          stars: 0,
-          forks: 0,
-          openIssuesCount: 0
-        });
-      }
-    }
-  }, [ownerParam, repoParam, shaParam, currentRepo, saveRecentRepo]);
+  useLinkedRepository();
 
   const [summary, setSummary] = useState<ArchitectureSummary | null>(null);
   const [graph, setGraph] = useState<ArchitectureGraph | null>(null);

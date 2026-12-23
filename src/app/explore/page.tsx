@@ -51,6 +51,7 @@ import type { RepositoryFile, IndexedSymbol } from "@repopilot/core";
 import { extractSymbols, preloadGrammarForLanguage, onWasmStatusChange, type WasmState } from "@repopilot/indexer";
 import { ArchitectureAnalyzer } from "@repopilot/analysis";
 import { clientFetch } from "@/lib/api";
+import { useLinkedRepository } from "@/lib/useLinkedRepository";
 import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
 import { generateMarkdownReport, downloadMarkdownReport } from "@/lib/reportGenerator";
 import { getIndexFromIndexedDB, saveIndexToIndexedDB } from "@/lib/browserIndexCache";
@@ -85,10 +86,8 @@ function ExploreContent() {
   const [shareCopied, setShareCopied] = useState(false);
   const [wasmState, setWasmState] = useState<WasmState>({ status: "idle", language: null });
   const initialLine = searchParams.get("line") ? parseInt(searchParams.get("line")!, 10) : undefined;
-  const ownerParam = searchParams.get("owner");
-  const repoParam = searchParams.get("repo");
 
-  const { currentRepo, setCurrentRepo, files, setFiles, updateFileContent, setIsImportModalOpen, saveRecentRepo } = useRepository();
+  const { currentRepo, setCurrentRepo, files, setFiles, updateFileContent, setIsImportModalOpen } = useRepository();
 
   const [selectedFile, setSelectedFile] = useState<RepositoryFile | null>(null);
   const [selectedDirectory, setSelectedDirectory] = useState<string | null>(dirParam || null);
@@ -121,29 +120,7 @@ function ExploreContent() {
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [exportingAudit, setExportingAudit] = useState(false);
 
-  // If query params specify owner & repo, auto-connect if different from currentRepo
-  useEffect(() => {
-    if (ownerParam && repoParam) {
-      if (
-        !currentRepo ||
-        currentRepo.owner !== ownerParam ||
-        currentRepo.repo !== repoParam ||
-        (shaParam && currentRepo.selectedRevision !== shaParam)
-      ) {
-        saveRecentRepo({
-          owner: ownerParam,
-          repo: repoParam,
-          fullName: `${ownerParam}/${repoParam}`,
-          url: `https://github.com/${ownerParam}/${repoParam}`,
-          defaultBranch: "main",
-          selectedRevision: shaParam || undefined,
-          stars: 0,
-          forks: 0,
-          openIssuesCount: 0
-        });
-      }
-    }
-  }, [ownerParam, repoParam, shaParam, currentRepo, saveRecentRepo]);
+  useLinkedRepository();
 
   // Load tree if repo is active but files are not in memory yet
   useEffect(() => {
