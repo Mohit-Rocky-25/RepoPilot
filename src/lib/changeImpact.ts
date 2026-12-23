@@ -142,7 +142,7 @@ export async function fileImpact(contents: Map<string, string>, changes: Change[
   const wordsOf = new Map<string, { name: string; points: number }[]>();
   for (const [name, weight] of weights) {
     const found = testsByWord.get(name);
-    if (!found || name.length < 3) continue;
+    if (!found || name.length < 3 || /^__\w+__$/.test(name)) continue;
     const points = weight * Math.log((tests.length + 1) / found.size);
     for (const path of found) {
       wordPoints.set(path, (wordPoints.get(path) ?? 0) + points);

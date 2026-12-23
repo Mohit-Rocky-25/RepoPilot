@@ -23,7 +23,7 @@ interface PullResponse {
 const EXAMPLES = [
   ["pallets/flask", 5637],
   ["honojs/hono", 4000],
-  ["gin-gonic/gin", 4200]
+  ["gin-gonic/gin", 4227]
 ].map(([repo, number]) => `${repo}#${number}`);
 
 const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
