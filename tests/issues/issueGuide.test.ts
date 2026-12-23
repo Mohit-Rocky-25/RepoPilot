@@ -208,6 +208,36 @@ describe("buildIssueGuide", () => {
     expect(guide.files[0].reasons[0]).toMatch(/^Defines (setHeader|Headers), .*get$/);
   });
 
+  it("counts a property the issue names, even though it is not a function or class", async () => {
+    const guide = await buildIssueGuide({
+      title: "How do I set `app.proxy`?",
+      body: "I set `app.proxy = true` but nothing happens",
+      ...repo({
+        "lib/application.js": "module.exports = class Application {\n  constructor() {\n    this.proxy = false\n  }\n}\n",
+        "lib/context.js": "module.exports = { throw() {} }\n",
+        "lib/response.js": "module.exports = { get status() { return 1 } }\n",
+        "lib/request.js": "module.exports = { get url() { return 1 } }\n"
+      })
+    });
+    expect(guide.confidence).toBe("medium");
+    expect(guide.files[0].filePath).toBe("lib/application.js");
+    expect(guide.files[0].reasons).toContain("Uses proxy");
+  });
+
+  it("finds the code behind a command-line option", async () => {
+    const guide = await buildIssueGuide({
+      title: "--max-results=1 does not quit after the first result",
+      body: "It keeps running for a minute",
+      ...repo({
+        "src/walk.rs": "fn walk(config: &Config) {\n    let limit = config.max_results;\n}\n",
+        "src/exec.rs": "fn run() {}\n",
+        "src/output.rs": "fn print_entry() {}\n"
+      })
+    });
+    expect(guide.files[0].filePath).toBe("src/walk.rs");
+    expect(guide.files[0].reasons.join(" ")).toContain("max results");
+  });
+
   it("says there is not enough evidence instead of guessing", async () => {
     const guide = await buildIssueGuide({ title: "It is broken", body: "Please fix, thanks!", ...shop });
     expect(guide.confidence).toBe("none");

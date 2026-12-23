@@ -32,6 +32,8 @@ export interface IssueSignals {
   frames: { filePath: string; line: number; functionName?: string }[];
   paths: string[];
   identifiers: string[];
+  /** The subset written as code: in backticks, called, dotted or in snake/camel case. */
+  codeNames: string[];
   errors: string[];
 }
 
@@ -128,7 +130,7 @@ function stripTemplate(body: string): string {
 
 const plainWords = (text: string) => (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join(" ");
 
-/** Runs of four words from quoted text and error lines, the way a message appears in source. */
+/** Runs of four words from quoted text and error lines, plus option names, the way they appear in source. */
 function messageWindows(text: string): string[] {
   const quoted = [
     ...Array.from(text.matchAll(/(?<!`)`([^`\n]{12,200})`(?!`)/g), (m) => m[1]),
@@ -142,6 +144,8 @@ function messageWindows(text: string): string[] {
     const words = plainWords(message).split(" ");
     for (let i = 0; i + 4 <= words.length; i++) windows.push(words.slice(i, i + 4).join(" "));
   }
+  // "--max-results" in the issue is max_results, or "max-results", in the code
+  for (const m of text.matchAll(/(?:^|[\s`'"(])--([a-z0-9]+(?:-[a-z0-9]+)+)/g)) windows.push(m[1].replace(/-/g, " "));
   return unique(windows).slice(0, 60);
 }
 
@@ -196,6 +200,7 @@ export function extractIssueSignals(title: string, body: string, repoPaths: stri
   for (const m of text.matchAll(/\b([A-Za-z_]\w{2,})\(/g)) identifiers.push(m[1]);
   for (const m of text.matchAll(/\.([A-Za-z_]\w{2,})/g)) identifiers.push(m[1]);
   for (const m of text.matchAll(/(?<!`)`([^`\n]{3,80})`(?!`)/g)) identifiers.push(...(m[1].match(/[A-Za-z_]\w{2,}/g) ?? []));
+  const codeNames = unique(identifiers);
   for (const m of text.matchAll(/\b[A-Z][a-z]+[a-z0-9]*\b/g)) identifiers.push(m[0]);
 
   return {
@@ -203,6 +208,7 @@ export function extractIssueSignals(title: string, body: string, repoPaths: stri
     frames,
     paths: unique(paths),
     identifiers: unique(identifiers),
+    codeNames,
     errors: unique(Array.from(text.matchAll(ERROR_LINE), (m) => m[1].trim())).slice(0, 5)
   };
 }
@@ -351,6 +357,14 @@ export async function buildIssueGuide(input: {
     add(symbol.filePath, "chunkText", hit.score / topChunk);
   }
 
+  const rareEnough = Math.max(2, index.plainText.size * 0.15);
+  const usedNames = signals.codeNames.filter((name) => {
+    const token = name.toLowerCase();
+    const df = index.files.documentFrequency(token);
+    return df > 0 && df <= rareEnough && !REPORT_WORDS.has(token) && !projectNames.has(token);
+  });
+  const usesIn = (path: string) => usedNames.filter((name) => index.files.has(path, name.toLowerCase()));
+
   const ranked = Array.from(score).sort((a, b) => b[1] - a[1]).map(([path]) => path);
   return finish();
 
@@ -374,7 +388,7 @@ export async function buildIssueGuide(input: {
     const { matched, total, rarest } = index.files.overlap(query, first);
     const share = matched / Math.max(total, Number.EPSILON);
     const pointed = signals.frames.length > 0 || signals.paths.length > 0 || messagePoints.size > 0;
-    if (!pointed && definedHere.size === 0 && (share < 0.25 || matched < 2.3 * rarest)) return "none";
+    if (!pointed && definedHere.size === 0 && usesIn(first).length === 0 && (share < 0.25 || matched < 2.3 * rarest)) return "none";
     return reasons.has(first) && score.get(first)! >= 1.3 * (score.get(second) ?? 0) ? "high" : "medium";
   }
 
@@ -394,7 +408,9 @@ export async function buildIssueGuide(input: {
       endLine,
       focusLine,
       symbolName: symbol?.name,
-      reasons: reasons.get(path) ?? ["Its text matches the wording of the issue"],
+      reasons: reasons.get(path) ?? [
+        usesIn(path).length > 0 ? `Uses ${usesIn(path).slice(0, 3).join(", ")}` : "Its text matches the wording of the issue"
+      ],
       snippet: lines.slice(startLine - 1, Math.min(endLine, startLine - 1 + SNIPPET_LINES)).join("\n")
     };
   }
@@ -405,7 +421,7 @@ function joinWindows(seen: string | undefined, next: string): string {
   if (!seen) return next;
   const words = next.split(" ");
   const overlap = words.slice(0, 3).join(" ");
-  return seen.endsWith(overlap) ? `${seen} ${words[3]}` : seen;
+  return words.length === 4 && seen.endsWith(overlap) ? `${seen} ${words[3]}` : seen;
 }
 
 function orderForReading(files: string[], edges: { source: string; target: string }[]): string[] {

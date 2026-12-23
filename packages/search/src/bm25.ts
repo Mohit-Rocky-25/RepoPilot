@@ -46,8 +46,17 @@ export class Bm25Index {
   }
 
   private idf(term: string): number {
-    const df = this.docFreqs.get(term) ?? 0;
+    const df = this.documentFrequency(term);
     return Math.log(1 + (this.termFreqs.size - df + 0.5) / (df + 0.5));
+  }
+
+  /** In how many documents a token appears. */
+  documentFrequency(token: string): number {
+    return this.docFreqs.get(token) ?? 0;
+  }
+
+  has(filePath: string, token: string): boolean {
+    return this.termFreqs.get(filePath)?.has(token) ?? false;
   }
 
   /** How much of a query's information one document covers; words found nowhere count as missing. */
