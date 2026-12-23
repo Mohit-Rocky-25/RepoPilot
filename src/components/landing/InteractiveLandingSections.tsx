@@ -375,13 +375,13 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
             <tbody className="divide-y divide-theme-border text-theme-text">
               <tr>
                 <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap">
-                  Full-Corpus Retrieval
+                  Finding the right file
                 </th>
                 <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
-                  R@5 98.1% · MRR 0.884
+                  93% in top 5 · 73% first
                 </td>
                 <td className="px-4 py-3 text-theme-text-muted">
-                  52 queries across 7 full repos (621 code files, 12,469 symbols)
+                  80 questions on 10 repos outside our tuning set. Keyword search alone: 88% · 50%
                 </td>
               </tr>
               <tr>
@@ -425,9 +425,9 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
         </div>
 
         <p className="text-[11.5px] text-theme-text-muted leading-relaxed">
-          Measured via <code className="font-mono text-[11px]">npm run benchmark</code> against live
-          commit-pinned tarballs (not mini fixtures). Does not measure live LLM prose quality or
-          browser WebGL FPS.
+          Measured with <code className="font-mono text-[11px]">npm run eval:unseen</code> and{" "}
+          <code className="font-mono text-[11px]">npm run benchmark</code> on archives pinned to a commit.
+          These do not measure the quality of AI-written answers.
         </p>
       </MotionSectionReveal>
 
@@ -467,8 +467,8 @@ export const BenchmarksAndLimitsSection: React.FC = () => (
                 Full type-aware semantics (vs LSP / IDE compilers)
               </dt>
               <dd className="text-theme-text-secondary mt-0.5">
-                Uses Tree-sitter WASM (TS/JS/Python) and lexical symbol heuristics (Go/Rust/Java),
-                not a full compiler or language server.
+                Uses Tree-sitter syntax trees and import statements, not a compiler or language
+                server, so it does not resolve types.
               </dd>
             </div>
           </dl>

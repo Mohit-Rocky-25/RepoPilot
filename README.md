@@ -1,6 +1,6 @@
 # RepoPilot
 
-**Read-only codebase explorer, Tree-sitter WASM symbol indexer, 2D/3D architecture visualizer, and citation-verified debugging workbench.**
+**Find where things live in an unfamiliar codebase: full-text and symbol search, an import map, and answers that cite real lines.**
 
 [![CI](https://github.com/Mohit-Rocky-25/RepoPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Mohit-Rocky-25/RepoPilot/actions/workflows/ci.yml)
 [![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict-0270B8.svg)](tsconfig.json)
@@ -15,7 +15,7 @@
 
 RepoPilot lets developers inspect unfamiliar public GitHub repositories or local folders directly in the browser without cloning, mandatory API keys, or persistent server databases.
 
-- **Deterministic core (zero AI required):** Directory browsing, Tree-sitter WASM AST indexing (TypeScript/TSX, JavaScript, Python) with lexical fallback (Go, Rust, Java, Kotlin, C#), production-weighted lexical + symbol retrieval, manifest-based architecture graphs, stack-trace parsing, and in-memory unified diff verification all work offline with zero API spend.
+- **Deterministic core (zero AI required):** Directory browsing, Tree-sitter symbols (TypeScript, JavaScript, Python, Go, Rust, Java, Kotlin, C++), symbol plus BM25 full-text retrieval, import graphs for TypeScript, JavaScript, Python, Go and Rust, stack-trace parsing, and in-memory unified diff verification all work offline with zero API spend.
 - **Commit-SHA pinned references:** GitHub imports resolve branches to an immutable commit SHA so explorer paths, `/architecture?owner=&repo=&sha=` deep links, stack frames, and answer coordinates (`path:start-end#symbol`) stay reproducible. Citations are verified to exist in the pinned commit; invalid citations are stripped and relevance is flagged, not guaranteed.
 - **Optional AI modes:** Pair deterministic retrieval with **Local Ollama**, a browser-isolated **Bring-Your-Own API key** (`sessionStorage` only), or an optional hosted free tier when `HOSTED_AI_API_KEY` is configured on the deployment host.
 - **Strict read-only safety:** Untrusted repository code is never executed. Candidate patches are checked purely in memory and clearly labeled for human review.
@@ -28,9 +28,9 @@ RepoPilot lets developers inspect unfamiliar public GitHub repositories or local
 | :--- | :--- | :--- |
 | **Landing & Quick Import** | `/` | Editorial `Newsreader` + `Inter` + `JetBrains Mono` workbench intro, live repo URL import, local folder trigger, quick-try chips (`vercel/swr`, `pallets/flask`, `gin-gonic/gin`), interactive 3-tab preview, and measured full-repo benchmark table |
 | **Code Explorer** | `/explore` | Dual-pane file tree, syntax-highlighted `<CodeViewer>` with line anchors, AST symbol jump chips, local folder picker (File System Access API / `webkitdirectory`), deep links carrying `?owner=&repo=&sha=` into `/architecture`, `/assistant`, and `/debugging` |
-| **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders interactive 2D dependency graph (default), Three.js WebGL 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
-| **Search & Symbols** | `/search` | Multi-modal symbol, path, and exact-text search with language filters (`Ctrl+K` / `/`) |
-| **Code Assistant** | `/assistant` | Grounded Q&A workbench with 4,000-token bounded context, XML-delimited `<untrusted_repo_content>` isolation, 3-pass citation validation, and offline pre-recorded sample mode (`?mode=sample`) |
+| **Architecture & 3D Map** | `/architecture` | Accepts direct `?owner=&repo=&sha=` links (`<Suspense>`), auto-runs `/api/architecture`, renders interactive 2D dependency graph (default), a canvas-drawn 3D view, DOMParser-sanitized Mermaid diagrams, manifest briefs, and health checks |
+| **Search & Symbols** | `/search` | Symbol, path and full-text search over every indexed file, with language filters (`Ctrl+K` / `/`) |
+| **Code Assistant** | `/assistant` | Grounded Q&A workbench with 4,000-token bounded context, XML-delimited `<untrusted_repo_content>` isolation, 3-pass citation validation, and a live demo on `vercel/swr` (`?mode=sample`) |
 | **Debugging & Patches** | `/debugging`, `/patches` | Multi-language stack-trace parser (Node/V8 + ANSI + `node:internal`, Python bottom-up chained tracebacks, Go module panics, Rust, Java/JPMS, C#/.NET), open GitHub issue triage drawer, hypothesis ranking, in-memory diff verification (`diff` `fuzzFactor` 0/1), and PR Markdown export |
 | **Workplace & History** | `/workplace`, `/history` | Optional IndexedDB workspace snapshots and recent repo history gated by a non-blocking privacy preferences banner (`rp_cookie_consent`) |
 | **Auth & Settings** | `/login`, `/settings`, `/settings/ai` | Stateless Auth.js v5 GitHub & Google OAuth, rate-limit inspector, Ollama diagnostic probe, theme switcher (Light / Dark / System), and BYO AI provider config |
@@ -41,11 +41,11 @@ RepoPilot lets developers inspect unfamiliar public GitHub repositories or local
 
 ```mermaid
 flowchart LR
-  User["Browser UI (Next.js 14 App Router)"] --> Import["/api/github/import"]
+  User["Browser UI (Next.js 15 App Router)"] --> Import["/api/github/import"]
   Import --> Cache{"Principal-scoped SHA Cache"}
   Cache -- "HIT (sha provided)" --> GenRL["Rate Limit: general (30/min fallback)"]
   Cache -- "MISS (uncached)" --> IngestRL["Rate Limit: ingest (5/min fallback)"]
-  IngestRL --> Tarball["SSRF Guard & extractTarballSafely (25 MB / 1,500 files)"]
+  IngestRL --> Tarball["SSRF Guard & extractTarballSafely (25 MB / 1,500 files, source first)"]
   GenRL --> Engine["Client & Domain Packages (packages/*)"]
   Tarball --> Engine
   Engine --> WASM["Tree-sitter WASM + Lexical Fallback"]
@@ -128,27 +128,37 @@ npm run security:scan  # Secret scan
 npm run theme:check    # Hardcoded hex scan + WCAG contrast tests (30 tests)
 npm run typecheck      # Strict TypeScript check
 npm run lint           # Next.js ESLint
-npm test               # Vitest suites (53 files, 371 tests)
+npm test               # Vitest suites 
 npm run eval           # Fixture eval harness (6 repos, 52 questions)
+npm run eval:unseen    # Retrieval on 10 repositories outside the tuning set
+npm run samples:check  # Home page sample still matches GitHub
 npm run benchmark      # Full-repo live tarball + adversarial suites
-npm run build          # Next.js production build (32 pages)
-npm run test:e2e       # Playwright Desktop Chrome & iPhone 14 (92 tests)
+npm run build          # Next.js production build
+npm run test:e2e       # Playwright Desktop Chrome & iPhone 14
 ```
 
-### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-22)
+### Retrieval on unseen repositories (`npm run eval:unseen`)
 
-Evaluates **7 full corpora** (**947** total files, **621** code files, **12,469** symbols — 6 live commit-pinned `codeload.github.com` tarballs + `Mohit-Rocky-25/RepoPilot` dogfood) with zero fabricated citations. Full report: [`docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md`](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md).
+80 questions about 10 repositories that were not used to tune ranking, run through the same loading and retrieval code as the live assistant. Questions and commits: [`eval/unseen.json`](eval/unseen.json).
 
-| Subsystem | Before Fixes (Full Repos) | After Fixes (Full Repos) | Notes |
-| :--- | :---: | :---: | :--- |
-| **Full-Corpus Retrieval (52 queries)** | R@1 `28.8%` · R@3 `61.5%` · R@5 `75.0%` · MRR `0.480` | **R@1 `80.8%` · R@3 `94.2%` · R@5 `98.1%` · MRR `0.884`** | Down-ranked test/example/bench files, matched stems, added query stopwords, deduped exact symbols |
-| **`vercel/swr` (`266` code files, `3,203` syms)** | R@5 `22.2%` · MRR `0.188` | **R@5 `100.0%` · MRR `0.717`** | `1,146 ms` index (`232.1 files/s`), `4.8 ms` arch graph |
-| **`pallets/flask` (`80` code files, `1,622` syms)** | R@5 `88.9%` · MRR `0.384` | **R@5 `100.0%` · MRR `0.833`** | `460 ms` index (`174.0 files/s`), `5.4 ms` arch graph |
-| **`gin-gonic/gin` (`98` code files, `1,458` syms)** | R@5 `66.7%` · MRR `0.344` | **R@5 `88.9%` · MRR `0.833`** | `840 ms` index (`116.7 files/s`), `3.4 ms` arch graph |
-| **Symbol Ranking Top-3** | `94.2%` | **`96.2%`** | Across queries with `expectedSymbol` |
-| **Adversarial Citation Validator (`20` claims)** | P `100%` · Rej `100%` · Weak `100%` | **P `100%` · R `100%` · Rej `100%` · Weak `100%`** | 8 valid, 4 weak-support, 8 hallucinated/traversal/OOB |
-| **Stack Trace & Hypothesis (`10` traces)** | Frames `70.0%` · Culprit R@1 `87.5%` (`7/8`) | **Frames `100.0%` · Culprit R@1 `100.0%` (`8/8`)** | Added `node:` + JPMS `java.base/` parsing & Python bottom-up ranking |
-| **Adversarial Diff Verifier (`17` cases)** | `15/16` (`93.8%`) | **`17/17` (`100%`)** | Includes safe `HUNK_MISMATCH` on changed signatures + shifted line offsets |
+| System | Right file first | Right file in top 5 |
+| :--- | :---: | :---: |
+| **RepoPilot** | **73%** | **93%** |
+| Keyword search only (BM25) | 50% | 88% |
+
+"Where is X defined?" questions reach 100% in the top 5; "How does it do Y?" questions reach 85%. CI fails if the overall figure drops below 85%.
+
+### Live Full-Repository Benchmarks (`npm run benchmark`, 2026-12-23)
+
+Evaluates **7 full corpora** (**946** total files, **621** code files, **12,660** symbols — 6 live commit-pinned `codeload.github.com` tarballs + `Mohit-Rocky-25/RepoPilot` dogfood) with zero fabricated citations. Full report: [`docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md`](docs/benchmarks/REAL_WORLD_BENCHMARK_REPORT.md).
+
+| Check | Result | Scope |
+| :--- | :---: | :--- |
+| Retrieval on the tuning set | R@1 `78.9%` · R@5 `94.2%` · MRR `0.865` | 52 questions, 7 repositories. Ranking was tuned on these, so use the unseen figures above to judge quality |
+| Symbol in top 3 | `96.2%` | Questions with an expected symbol |
+| Citation validator | `20/20` | 8 valid, 4 weak, 8 invented or hostile claims |
+| Stack trace parsing | Frames `100%` · culprit first `8/8` | 10 traces in 6 languages |
+| Diff verifier | `17/17` | Clean, shifted, mismatched and invalid patches |
 
 > Legacy mini-fixture harness (`npm run eval` -> [`docs/eval-results.md`](docs/eval-results.md)) is retained for quick offline regression checks (fixed denominator bug `51/51 = 100%` and strict scoring `98/104 = 94.2%`), while `npm run benchmark` is the primary real-world measurement suite.
 
@@ -156,7 +166,7 @@ Evaluates **7 full corpora** (**947** total files, **621** code files, **12,469*
 
 ## 7. Comparison vs. Alternatives
 
-| Dimension | RepoPilot | DeepWiki | Aider | Sourcegraph Cody |
+| Dimension | RepoPilot | DeepWiki | Aider | Sourcegraph Cody (Enterprise only) |
 | :--- | :--- | :--- | :--- | :--- |
 | **Primary Workflow** | Read-only browser AST explorer, 2D/3D maps, verified debugging | AI-generated repository documentation wiki | Terminal paired coding agent | IDE enterprise code assistant & search |
 | **Setup & Onboarding** | Zero setup for public repos | Cloud repo ingestion | `pip install`, local clone, API key | IDE extension & server/account setup |
@@ -170,7 +180,7 @@ Evaluates **7 full corpora** (**947** total files, **621** code files, **12,469*
 ### Summary of Where RepoPilot Loses
 1. **No Autonomous Code Editing:** Intentionally read-only; use **Aider** or **Cody** when you want an agent writing directly to disk.
 2. **No Compiler Type-Checker:** Uses Tree-sitter WASM (TS/JS/Python) and lexical heuristics (Go/Rust/Java/Kotlin/C#) rather than full LSIF/SCIP language servers.
-3. **Single-Repository Cap:** Capped at `25 MB` tarballs / `1,500` files / `100 KB` per source file (`64 KB` stack traces).
+3. **Single-Repository Cap:** Capped at `25 MB` tarballs / `1,500` files / `512 KB` per source file. Over the cap, source files are kept before tests, docs and translations (`64 KB` stack traces).
 4. **Known Operational & Benchmark Gaps:** Without Upstash Redis env vars, uncached imports share a strict `5/min` per-instance fallback limit; without `HOSTED_AI_API_KEY`, Hosted Free AI reports `configured: false`. Benchmarks do not include OTel spans or live LLM prose grading. Single remaining full-repo retrieval miss: `gin-8` (`recovery.go` legitimately outscores `gin.go` for `"DefaultEngine recovery setup"`).
 
 ---
@@ -196,7 +206,7 @@ ollama run qwen2.5-coder:1.5b  # 8 GB RAM
 ```text
 RepoPilot/
 ├── src/
-│   ├── app/              # Next.js 14 App Router pages & API route handlers
+│   ├── app/              # Next.js 15 App Router pages & API route handlers
 │   ├── components/       # Explorer, Architecture, Assistant, Debugging, UI primitives
 │   ├── context/          # RepositoryContext, AuthContext, WorkspaceContext
 │   ├── lib/              # Rate limiter, OAuth waterfall, diff verifier, engine client

@@ -37,7 +37,7 @@ const MAP_NODES: MapNode[] = [
   { path: "src/index/config.ts", label: "config", role: "Configuration", x: 215, y: 240, colorVar: "var(--node-config)" },
   { path: "src/index/serialize.ts", label: "serialize", role: "Public helper", x: 215, y: 150, colorVar: "var(--node-ui)" },
   { path: "src/_internal/index.ts", label: "_internal", role: "Internal exports", x: 345, y: 205, colorVar: "var(--node-core)" },
-  { path: "src/_internal/utils/serialize.ts", label: "utils/serial…", role: "Key serializer", x: 440, y: 105, colorVar: "var(--node-ui)" },
+  { path: "src/_internal/utils/serialize.ts", label: "key hashing", role: "Key serializer", x: 440, y: 105, colorVar: "var(--node-ui)" },
   { path: "src/_internal/utils/web-preset.ts", label: "web-preset", role: "Browser events", x: 440, y: 255, colorVar: "var(--node-ui)" }
 ];
 
