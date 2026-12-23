@@ -91,6 +91,9 @@ jobs:
       - name: Check Go to Definition on Four Projects (>= 88% right)
         run: npm run eval:navigation -- quick
 
+      - name: Check the Suggested Tests on 15 Past Commits (Top 5 >= 80%)
+        run: npm run eval:impact -- quick
+
       - name: Check Home Page Samples Against GitHub
         run: npm run samples:check
 

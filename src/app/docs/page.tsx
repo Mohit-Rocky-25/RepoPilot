@@ -105,7 +105,7 @@ export default function DocsPage() {
             <div className="space-y-0.5">
               <span className="font-semibold text-theme-text block">2. Code Explorer &amp; AST Viewer</span>
               <span className="text-xs text-theme-text-muted leading-relaxed block">
-                Directory tree and code with line numbers. Select a name to see where it is defined and used, or Ctrl/⌘ + click it to go to the definition. JavaScript, TypeScript, Python and Go follow imports; other languages match by name. Includes a Markdown audit export.
+                Directory tree and code with line numbers. Select a name to see where it is defined and used, or Ctrl/⌘ + click it to go to the definition. JavaScript, TypeScript, Python and Go follow imports; other languages match by name. &ldquo;What depends on this file?&rdquo; lists its users and the tests to run; &ldquo;Where to start&rdquo; suggests a reading order.
               </span>
             </div>
             <Badge variant="success" size="sm" className="shrink-0 w-fit">FOSS / LIVE</Badge>

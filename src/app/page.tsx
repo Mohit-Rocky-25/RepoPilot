@@ -8,7 +8,7 @@ import { useRepository } from "@/context/RepositoryContext";
 import { Button } from "@/components/ui/Button";
 import { RepoPilotLogo } from "@/components/ui/RepoPilotLogo";
 import { clientFetch } from "@/lib/api";
-import { parseIssueUrl } from "@/lib/issueUrl";
+import { parseIssueUrl, parsePullUrl } from "@/lib/issueUrl";
 import { openCookieSettingsModal } from "@/lib/cookieConsent";
 import { APP_VERSION_LABEL } from "@/lib/version";
 import { LandingMotionRoot, MotionSectionReveal } from "@/components/landing/MotionPrimitives";
@@ -42,6 +42,12 @@ export default function HomePage() {
     const issue = parseIssueUrl(repoUrl);
     if (issue) {
       router.push(`/issues?issue=${encodeURIComponent(`${issue.owner}/${issue.repo}#${issue.number}`)}`);
+      return;
+    }
+
+    const pull = parsePullUrl(repoUrl);
+    if (pull) {
+      router.push(`/pulls?pull=${encodeURIComponent(`${pull.owner}/${pull.repo}#${pull.number}`)}`);
       return;
     }
 

@@ -21,12 +21,14 @@ import {
   Share2,
   Check,
   CornerLeftUp,
-  FolderOpen
+  FolderOpen,
+  Route
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRepository } from "@/context/RepositoryContext";
 import { FileTree } from "@/components/explorer/FileTree";
 import { SymbolPanel, type SymbolPanelState } from "@/components/explorer/SymbolPanel";
+import { InsightPanel, type InsightPanelState } from "@/components/explorer/InsightPanel";
 import type { NameClick } from "@/components/ui/CodeViewer";
 
 const CodeViewer = dynamic(
@@ -53,7 +55,7 @@ import { SaveSnapshotModal } from "@/components/modals/SaveSnapshotModal";
 import { generateMarkdownReport, downloadMarkdownReport } from "@/lib/reportGenerator";
 import { getIndexFromIndexedDB, saveIndexToIndexedDB } from "@/lib/browserIndexCache";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { findSymbol, positionOf, type SymbolPosition } from "@/lib/findSymbol";
+import { findImpact, findReadingPath, findSymbol, positionOf, type SymbolPosition } from "@/lib/findSymbol";
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -99,6 +101,7 @@ function ExploreContent() {
   const [dirSearchQuery, setDirSearchQuery] = useState("");
   const [showAllSymbols, setShowAllSymbols] = useState(false);
   const [symbolPanel, setSymbolPanel] = useState<SymbolPanelState | null>(null);
+  const [insightPanel, setInsightPanel] = useState<InsightPanelState | null>(null);
   const [highlightRange, setHighlightRange] = useState<[number, number] | undefined>(
     initialLine ? [initialLine, initialLine] : undefined
   );
@@ -368,7 +371,7 @@ function ExploreContent() {
     void loadFile(file, line);
   };
 
-  const openPlace = (place: { filePath: string; line: number }) => {
+  const openPlace = (place: { filePath: string; line?: number }) => {
     const file = files.find((f) => f.path === place.filePath);
     if (file) handleFileSelect(file, place.line);
   };
@@ -381,6 +384,7 @@ function ExploreContent() {
   const lookUp = async (name: string, position: SymbolPosition, jump = false) => {
     if (!currentRepo) return;
     const lookup = ++lookupCount.current;
+    setInsightPanel(null);
     setSymbolPanel({ name, status: "loading" });
     try {
       const result = await findSymbol(currentRepo, position, localContents);
@@ -407,11 +411,34 @@ function ExploreContent() {
   useEffect(() => {
     lookupCount.current++;
     setSymbolPanel(null);
+    setInsightPanel(null);
   }, [currentRepo?.fullName]);
 
-  const closeSymbolPanel = () => {
+  const closePanel = () => {
     lookupCount.current++;
     setSymbolPanel(null);
+    setInsightPanel(null);
+  };
+
+  const showInsight = async (kind: InsightPanelState["kind"]) => {
+    if (!currentRepo) return;
+    const file = kind === "impact" ? selectedFile?.path : undefined;
+    const lookup = ++lookupCount.current;
+    setSymbolPanel(null);
+    setInsightPanel({ kind, file, status: "loading" });
+    if (selectedFile) setViewMode("code");
+    try {
+      const done: InsightPanelState = file
+        ? { kind, file, status: "done", impact: await findImpact(currentRepo, file, localContents) }
+        : { kind, status: "done", path: await findReadingPath(currentRepo, localContents) };
+      if (lookup !== lookupCount.current) return;
+      setInsightPanel(done);
+      const first = done.status === "done" ? done.path?.steps[0] : undefined;
+      if (first) openPlaceRef.current({ filePath: first.filePath });
+    } catch (err) {
+      if (lookup !== lookupCount.current) return;
+      setInsightPanel({ kind, file, status: "error", message: err instanceof Error ? err.message : "The repository could not be read." });
+    }
   };
 
   const handleDirectorySelect = (dirPath: string) => {
@@ -711,7 +738,7 @@ function ExploreContent() {
 
   return (
     // On a phone the panel covers the lower half, so the page needs that much more to scroll
-    <div className={`space-y-3 ${symbolPanel ? "max-md:pb-[45dvh]" : ""}`}>
+    <div className={`space-y-3 ${symbolPanel || insightPanel ? "max-md:pb-[45dvh]" : ""}`}>
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2.5 border-b border-theme-border gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -755,6 +782,15 @@ function ExploreContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Route className="w-3.5 h-3.5 text-theme-blue" />}
+            onClick={() => void showInsight("path")}
+          >
+            Where to start
+          </Button>
+
           <Button
             variant="ghost"
             size="sm"
@@ -1440,11 +1476,20 @@ function ExploreContent() {
                 </div>
               )}
 
-              {selectedFile && !symbolPanel && CODE_FILE.test(selectedFile.path) && (
-                <p className="text-xs text-theme-text-muted px-1 shrink-0">
-                  Select a name in the code to see where it is defined and used.
-                  <span className="hidden md:inline"> Ctrl or ⌘ + click goes to the definition.</span>
-                </p>
+              {selectedFile && !symbolPanel && !insightPanel && CODE_FILE.test(selectedFile.path) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 shrink-0">
+                  <p className="text-xs text-theme-text-muted">
+                    Select a name in the code to see where it is defined and used.
+                    <span className="hidden md:inline"> Ctrl or ⌘ + click goes to the definition.</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void showInsight("impact")}
+                    className="min-h-[40px] md:min-h-0 text-xs font-medium text-theme-blue-text hover:underline cursor-pointer"
+                  >
+                    What depends on this file?
+                  </button>
+                </div>
               )}
 
               {/* Main Code View Box */}
@@ -1513,7 +1558,15 @@ function ExploreContent() {
                   )}
                 </div>
                 {symbolPanel && (
-                  <SymbolPanel state={symbolPanel} currentFile={selectedFile?.path} onOpen={openPlace} onClose={closeSymbolPanel} />
+                  <SymbolPanel state={symbolPanel} currentFile={selectedFile?.path} onOpen={openPlace} onClose={closePanel} />
+                )}
+                {insightPanel && (
+                  <InsightPanel
+                    state={insightPanel}
+                    currentFile={selectedFile?.path}
+                    onOpen={(filePath) => openPlace({ filePath })}
+                    onClose={closePanel}
+                  />
                 )}
               </div>
             </div>

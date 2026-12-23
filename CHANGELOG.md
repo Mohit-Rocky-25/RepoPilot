@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Added
+- "What depends on this file?" in the explorer: the files that use it, the names they take, and the tests to run first.
+- "Where to start" in the explorer: up to seven files that explain most of a project, in order, each with a reason.
+- Read a pull request: paste a link to see what each changed file affects, which changes have no test alongside them, and which tests to run.
+- `npm run eval:impact` checks the suggested tests on 270 past commits; CI runs 15 of them.
 - Start an issue: paste a GitHub issue and get the files it is most likely about, with exact lines, reasons, a reading order and related tests. The home page accepts issue links too.
 - Folder map: folders and files as boxes with real import counts, grouped by how much other code depends on them. The 3D view is still there.
 - Select a name in the code to see where it is defined and used, or Ctrl/⌘ + click to go to the definition. It follows imports in JavaScript, TypeScript, Python and Go, and says when it can only match the name. Local folders are searched in the browser.
@@ -15,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `npm run eval:issues` tests the issue guide on 300 fixed bug reports; CI runs a short version.
 
 ### Changed
+- When a repository has more than 1,500 files, real tests are kept before test data, docs and playgrounds.
 - Workplace and Saved Workspaces are one page, Saved. Patch review is a step inside Debug. Old addresses redirect.
 - Opening a file gives it its own address, so Back returns to the file and line before it, and a shared link includes the line.
 - The file tree and the code scroll inside the page instead of stretching it.

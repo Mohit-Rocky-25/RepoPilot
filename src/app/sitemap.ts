@@ -42,6 +42,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.8
     },
     {
+      url: `${siteUrl}/pulls`,
+      lastModified: now,
+      changeFrequency: "weekly" as const,
+      priority: 0.8
+    },
+    {
       url: `${siteUrl}/search`,
       lastModified: now,
       changeFrequency: "weekly" as const,
@@ -55,12 +61,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${siteUrl}/settings`,
-      lastModified: now,
-      changeFrequency: "monthly" as const,
-      priority: 0.5
-    },
-    {
-      url: `${siteUrl}/settings/ai`,
       lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.5
