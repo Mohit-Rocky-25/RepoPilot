@@ -124,7 +124,9 @@ describe("TypeScript and JavaScript", () => {
 
   it("says where a package's name was imported", async () => {
     const f = { "a.ts": 'import { z } from "zod";\n\nz.string();\n' };
-    expect(await look(f, "a.ts", "z", 2)).toMatchObject({ scope: "external", from: "zod", importedAt: { filePath: "a.ts", line: 1 } });
+    const found = await look(f, "a.ts", "z", 2);
+    expect(found).toMatchObject({ scope: "external", from: "zod", importedAt: { filePath: "a.ts", line: 1 } });
+    expect(at(found!.uses)).toEqual(["a.ts:3"]);
   });
 
   it("reads interfaces whose generic call signatures start a line without semicolons", async () => {

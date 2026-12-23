@@ -79,6 +79,12 @@ export async function lookupSymbol(request: LookupRequest): Promise<SymbolLookup
 
   if (resolution.state === "external") {
     const { from, importedAt } = resolution;
+    // The package itself is not here, but this file's own uses of it are
+    for (const o of importedAt ? model.occurrences : []) {
+      if (o.name !== importedAt!.name || o.role !== "plain" || o.index === importedAt!.index) continue;
+      const r = await resolver.resolve(filePath, o);
+      if (r.state === "external" && r.importedAt === importedAt) result.uses.push(place(contents, filePath, o.line, o.column));
+    }
     return {
       ...result,
       scope: "external",

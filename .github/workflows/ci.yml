@@ -88,6 +88,9 @@ jobs:
       - name: Check the Issue Guide on 13 Fixed Bug Reports (Top 5 >= 85%)
         run: npm run eval:issues -- quick
 
+      - name: Check Go to Definition on Four Projects (>= 88% right)
+        run: npm run eval:navigation -- quick
+
       - name: Check Home Page Samples Against GitHub
         run: npm run samples:check
 
