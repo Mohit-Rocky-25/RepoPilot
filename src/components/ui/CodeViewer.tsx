@@ -11,7 +11,8 @@ export interface CodeViewerProps {
   highlightLines?: [number, number];
   onLineClick?: (line: number) => void;
   maxHeight?: string;
-  autoScroll?: boolean;
+  /** "container" scrolls the code only and never moves the page. */
+  autoScroll?: boolean | "container";
 }
 
 const TOKEN_REGEX =
@@ -138,6 +139,12 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
     const rowEl = containerRef.current?.querySelector<HTMLElement>(
       `[data-code-line="${targetLine}"]`
     );
+    if (rowEl && autoScroll === "container") {
+      const box = containerRef.current!;
+      const offset = rowEl.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      box.scrollTo({ top: box.scrollTop + offset - 40, behavior: "smooth" });
+      return;
+    }
     if (rowEl && typeof rowEl.scrollIntoView === "function") {
       rowEl.scrollIntoView({ behavior: "smooth", block: "center" });
       setFlashHighlight(true);

@@ -55,6 +55,7 @@ import {
   clearAssistantHistory,
   type StoredAssistantMessage
 } from "@/lib/assistantHistory";
+import { DEMO_REPO } from "@/lib/demoRepo";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { downloadTextFile } from "@/lib/download";
 
@@ -91,157 +92,9 @@ interface QAItem {
     filesDropped: number;
   };
   refused?: boolean;
-  isSampleAnalysis?: boolean;
-  sampleBadge?: string;
 }
 
-const SAMPLE_SWR_REPO: RepositoryReference = {
-  owner: "vercel",
-  repo: "swr",
-  fullName: "vercel/swr",
-  url: "https://github.com/vercel/swr",
-  defaultBranch: "main",
-  selectedRevision: "5d80486fa0d15e2193b2169ebbb0829cb250bf59"
-};
-
-const SAMPLE_FILE_PREVIEWS: Record<string, { startLine: number; lines: string[] }> = {
-  "src/core/use-swr.ts": {
-    startLine: 118,
-    lines: [
-      "export const useSWRHandler = <Data = any, Error = any>(",
-      "  _key: Key,",
-      "  fetcher: Fetcher<Data> | null,",
-      "  config: FullConfiguration & SWRConfiguration<Data, Error>",
-      ") => {",
-      "  const { cache, compare, fallbackData, suspense } = config",
-      "  const [key, fnArg] = serialize(_key)",
-      "  const [{ data, error, isValidating }, setState] = useStateWithDeps(",
-      "    useCallback(() => {",
-      "      const cached = cache.get(key)",
-      "      return { data: cached?.data ?? fallbackData, error: cached?.error, isValidating: false }",
-      "    }, [cache, key, fallbackData])",
-      "  )",
-      "  const revalidate = useCallback(async (revalidateOpts?: RevalidatorOptions) => {",
-      "    if (!key || !fetcher) return false",
-      "    return softRevalidate()",
-      "  }, [key, fetcher])",
-      "  return { data, error, mutate: boundMutate, isValidating, isLoading }",
-      "}"
-    ]
-  },
-  "src/core/serialize.ts": {
-    startLine: 10,
-    lines: [
-      "export const serialize = (key: Key): [string, Arguments] => {",
-      "  if (isFunction(key)) {",
-      "    try {",
-      "      key = key()",
-      "    } catch (err) {",
-      "      key = ''",
-      "    }",
-      "  }",
-      "  const args = key",
-      "  key = typeof key === 'string' ? key : (Array.isArray(key) ? stableHash(key) : '')",
-      "  return [key, args]",
-      "}"
-    ]
-  },
-  "src/core/cache.ts": {
-    startLine: 1,
-    lines: [
-      "export const initCache = <Data = any>(",
-      "  provider: Cache<Data>,",
-      "  options?: Partial<ProviderConfiguration>",
-      ") => {",
-      "  const subscriptions: Record<string, Revalidator[]> = {}",
-      "  const subscribe = (key: string, callback: Revalidator) => {",
-      "    subscriptions[key] = subscriptions[key] || []",
-      "    subscriptions[key].push(callback)",
-      "    return () => { subscriptions[key] = subscriptions[key].filter(cb => cb !== callback) }",
-      "  }",
-      "  return [provider, subscribe] as const",
-      "}"
-    ]
-  }
-};
-
-function buildOfflineSampleQA(questionText: string): QAItem {
-  return {
-    id: "qa-sample-" + Date.now(),
-    question: questionText,
-    answer:
-      "In `vercel/swr` (pinned commit `5d80486`), the core hook lifecycle is orchestrated in [src/core/use-swr.ts:118-136#useSWRHandler].\n\n" +
-      "1. **Key Serialization:** `serialize(_key)` in [src/core/serialize.ts:10-21#serialize] normalizes string, array, and functional keys into a stable cache key.\n" +
-      "2. **Cache & Subscriptions:** `initCache` in [src/core/cache.ts:1-12#initCache] tracks active key subscribers and broadcasts revalidation events.\n\n" +
-      "> **Offline Sample Mode:** Grounded from embedded pinned commit `5d80486` with zero GitHub token and zero Ollama required.",
-    citations: [
-      {
-        repoKey: "vercel/swr",
-        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
-        filePath: "src/core/use-swr.ts",
-        startLine: 118,
-        endLine: 136,
-        codeSnippet: "export const useSWRHandler = <Data = any, Error = any>("
-      },
-      {
-        repoKey: "vercel/swr",
-        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
-        filePath: "src/core/serialize.ts",
-        startLine: 10,
-        endLine: 21,
-        codeSnippet: "export const serialize = (key: Key): [string, Arguments] => {"
-      },
-      {
-        repoKey: "vercel/swr",
-        commitSha: "5d80486fa0d15e2193b2169ebbb0829cb250bf59",
-        filePath: "src/core/cache.ts",
-        startLine: 1,
-        endLine: 12,
-        codeSnippet: "export const initCache = <Data = any>("
-      }
-    ],
-    validatedCitations: [
-      {
-        filePath: "src/core/use-swr.ts",
-        startLine: 118,
-        endLine: 136,
-        symbolName: "useSWRHandler",
-        isValid: true,
-        verified: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[src/core/use-swr.ts:118-136#useSWRHandler]"
-      },
-      {
-        filePath: "src/core/serialize.ts",
-        startLine: 10,
-        endLine: 21,
-        symbolName: "serialize",
-        isValid: true,
-        verified: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[src/core/serialize.ts:10-21#serialize]"
-      },
-      {
-        filePath: "src/core/cache.ts",
-        startLine: 1,
-        endLine: 12,
-        symbolName: "initCache",
-        isValid: true,
-        verified: true,
-        supportStatus: "verified",
-        isWeakSupport: false,
-        rawTag: "[src/core/cache.ts:1-12#initCache]"
-      }
-    ],
-    modelUsed: "Offline Sample Engine (vercel/swr@5d80486)",
-    confidence: "High (Offline Sample)",
-    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    isSampleAnalysis: true,
-    sampleBadge: "100% Offline Sample"
-  };
-}
+const DEMO_QUESTION = "Where is the useSWR hook defined and how does it revalidate?";
 
 function serializeHistoryToMessages(items: QAItem[]): StoredAssistantMessage[] {
   const chronological = [...items].reverse();
@@ -286,9 +139,7 @@ function serializeHistoryToMessages(items: QAItem[]): StoredAssistantMessage[] {
       contextMeta: item.contextMeta,
       refused: item.refused,
       resolvedSha: item.resolvedSha,
-      shaFallback: item.shaFallback,
-      isSampleAnalysis: item.isSampleAnalysis,
-      sampleBadge: item.sampleBadge
+      shaFallback: item.shaFallback
     });
   });
   return messages;
@@ -351,9 +202,7 @@ function deserializeMessagesToHistory(messages: StoredAssistantMessage[], repoKe
         contextMeta: msg.contextMeta as QAItem["contextMeta"],
         refused: Boolean(msg.refused),
         resolvedSha: typeof msg.resolvedSha === "string" ? msg.resolvedSha : undefined,
-        shaFallback: Boolean(msg.shaFallback),
-        isSampleAnalysis: Boolean(msg.isSampleAnalysis),
-        sampleBadge: typeof msg.sampleBadge === "string" ? msg.sampleBadge : undefined
+        shaFallback: Boolean(msg.shaFallback)
       });
       lastUserQuestion = "";
     }
@@ -441,7 +290,7 @@ export default function AssistantPage() {
   const autoAskedQueryRef = useRef<string | null>(null);
 
   // Isolate Sample Mode so it never overwrites the user's real active repo or recentRepos
-  const effectiveRepo = isSampleMode ? SAMPLE_SWR_REPO : currentRepo;
+  const effectiveRepo = isSampleMode ? DEMO_REPO : currentRepo;
 
   // Live provider states
   const [hostedCap, setHostedCap] = useState<HostedCapabilityState>({
@@ -521,16 +370,6 @@ export default function AssistantPage() {
 
       if (sample) {
         setIsSampleMode(true);
-        setHistory((prev) =>
-          prev.length === 0
-            ? [
-                buildOfflineSampleQA(
-                  queryQ?.trim() ||
-                    "Where is the main application entry point and how does initialization work?"
-                )
-              ]
-            : prev
-        );
       }
     } catch {}
   }, []);
@@ -1065,7 +904,7 @@ export default function AssistantPage() {
           }
         }
 
-        // Path B: Hosted Free AI, BYO Key, Sample Analysis, or Offline Deterministic Engine
+        // Path B: Hosted Free AI, BYO Key, or Offline Deterministic Engine
         const res = await clientFetch("/api/ai/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1082,7 +921,6 @@ export default function AssistantPage() {
             contextTokenBudget,
             learningMode,
             conversationHistory: recentHistory,
-            isSampleAnalysis: isSampleMode,
             ...localPayload
           })
         });
@@ -1109,9 +947,7 @@ export default function AssistantPage() {
           contextSummary: data.contextSummary,
           contextMeta: data.contextMeta,
           refused: data.refused,
-          learningMode,
-          isSampleAnalysis: Boolean(data.isSampleAnalysis || isSampleMode),
-          sampleBadge: data.sampleBadge || (isSampleMode ? "Pre-recorded example" : undefined)
+          learningMode
         };
 
         setHistory((prev) => [newItem, ...prev]);
@@ -1119,9 +955,6 @@ export default function AssistantPage() {
       } catch (err: unknown) {
         if (err instanceof Error && err.name === "AbortError") {
           setError("Request was cancelled.");
-        } else if (isSampleMode) {
-          setHistory((prev) => [buildOfflineSampleQA(qText.trim()), ...prev]);
-          setQuestion("");
         } else {
           setError(err instanceof Error ? err.message : "Failed to process question.");
         }
@@ -1147,36 +980,21 @@ export default function AssistantPage() {
     ]
   );
 
-  // Auto-run ?q= once when arriving from Debugging / BugQuerySolver with a real repo (not sample)
+  // Auto-run ?q= once when arriving from another page, or a starter question for the demo repo
   useEffect(() => {
-    if (isSampleMode || !effectiveRepo) return;
+    if (!effectiveRepo) return;
     try {
       const urlParams = new URLSearchParams(window.location.search);
-      const q = urlParams.get("q")?.trim();
-      if (q && autoAskedQueryRef.current !== q) {
-        autoAskedQueryRef.current = q;
+      const q = urlParams.get("q")?.trim() || (isSampleMode ? DEMO_QUESTION : "");
+      const key = `${effectiveRepo.fullName}:${q}`;
+      if (q && autoAskedQueryRef.current !== key) {
+        autoAskedQueryRef.current = key;
         void handleAsk(q);
       }
     } catch {}
   }, [effectiveRepo, isSampleMode, handleAsk]);
 
   const handleOpenCitationPreview = async (cit: SourceReference) => {
-    // Gate embedded sample previews strictly to Sample Mode on vercel/swr
-    if (isSampleMode && effectiveRepo?.fullName === "vercel/swr") {
-      const embedded = SAMPLE_FILE_PREVIEWS[cit.filePath];
-      if (embedded) {
-        setPreviewCitation({
-          filePath: cit.filePath,
-          startLine: cit.startLine,
-          endLine: cit.endLine,
-          lines: embedded.lines,
-          baseLine: embedded.startLine,
-          loading: false
-        });
-        return;
-      }
-    }
-
     // For local repositories, read straight from in-memory files[] instead of calling /api/github/file?owner=local
     if (effectiveRepo?.isLocal) {
       const localFile = files.find((f) => f.path === cit.filePath);
@@ -1332,15 +1150,8 @@ export default function AssistantPage() {
     setIsSampleMode(next);
     setError(null);
     if (next) {
-      setHistory((prev) =>
-        prev.length === 0
-          ? [
-              buildOfflineSampleQA(
-                "Where is the main application entry point and how does initialization work?"
-              )
-            ]
-          : prev
-      );
+      autoAskedQueryRef.current = null;
+      setHistory([]);
     } else if (currentRepo) {
       const stored = loadAssistantHistory(currentRepo.fullName, currentRepo.selectedRevision);
       setHistory(stored.length > 0 ? deserializeMessagesToHistory(stored, currentRepo.fullName) : []);
@@ -1359,7 +1170,7 @@ export default function AssistantPage() {
         <div>
           <h1 className="text-base font-semibold text-theme-text">No Active Repository</h1>
           <p className="text-xs text-theme-text-muted mt-1 leading-relaxed">
-            Import any public GitHub repository, open a local folder, or try the pre-recorded sample to explore code,
+            Import any public GitHub repository, open a local folder, or try vercel/swr to explore code,
             trace symbols, and ask questions grounded in real lines.
           </p>
         </div>
@@ -1376,7 +1187,7 @@ export default function AssistantPage() {
             onClick={handleToggleSampleMode}
             className="border-theme-yellow/30 text-theme-warning-text hover:bg-theme-warning-surface"
           >
-            Sample Analysis (Pre-recorded)
+            Try vercel/swr
           </Button>
           <Button variant="primary" size="md" onClick={() => setIsImportModalOpen(true)}>
             Import Repository
@@ -1479,7 +1290,7 @@ export default function AssistantPage() {
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 text-theme-warning-text shrink-0" />
-            <span>{isSampleMode ? "Sample Active" : "Sample"}</span>
+            <span>{isSampleMode ? "Demo active" : "Try a demo"}</span>
           </button>
 
           <Link
@@ -1534,15 +1345,15 @@ export default function AssistantPage() {
       {isSampleMode && (
         <div className="p-3 rounded-xl bg-theme-warning-surface border border-theme-yellow/30 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-theme-warning-text">
           <span>
-            <strong>Sample Mode Active:</strong> Showing pre-recorded citations for{" "}
-            <code>vercel/swr</code> (SHA <code>5d80486</code>). Your active repository is untouched.
+            <strong>Demo:</strong> live answers from <code>vercel/swr</code> at{" "}
+            <code>{DEMO_REPO.selectedRevision.slice(0, 7)}</code>. Your active repository is untouched.
           </span>
           <button
             type="button"
             onClick={handleToggleSampleMode}
             className="text-[11px] hover:underline cursor-pointer font-semibold"
           >
-            {currentRepo ? "Return to Live Repository" : "Exit Sample Mode"}
+            {currentRepo ? "Return to my repository" : "Exit demo"}
           </button>
         </div>
       )}
@@ -1732,11 +1543,6 @@ export default function AssistantPage() {
                   {item.learningMode && (
                     <Badge variant="neutral" size="sm">
                       {item.learningMode}
-                    </Badge>
-                  )}
-                  {(item.isSampleAnalysis || item.sampleBadge) && (
-                    <Badge variant="warning" size="sm" className="font-mono">
-                      Pre-recorded example
                     </Badge>
                   )}
                   {item.shaFallback && (

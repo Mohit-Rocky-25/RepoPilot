@@ -312,11 +312,6 @@ export default function HomePage() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/examples" className="hover:text-theme-text transition-colors">
-                    Examples
-                  </Link>
-                </li>
-                <li>
                   <Link href="/settings" className="hover:text-theme-text transition-colors">
                     Settings
                   </Link>

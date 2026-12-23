@@ -37,6 +37,7 @@ import {
   type DebugCaseItem,
   type DebugCaseStatus
 } from "@/lib/debugWorkbench";
+import { DEMO_REPO } from "@/lib/demoRepo";
 import {
   IssueTriageView,
   type IssueStateFilter,
@@ -56,17 +57,6 @@ const MAX_SNIPPET_FILES = 6;
 const FULL_FILE_INLINE_THRESHOLD = 28_000;
 const MAX_SINGLE_SNIPPET_CHARS = 96_000;
 const MAX_CANDIDATE_PATHS = 300;
-
-const SAMPLE_SWR_REPO: RepositoryReference = {
-  owner: "vercel",
-  repo: "swr",
-  fullName: "vercel/swr",
-  url: "https://github.com/vercel/swr",
-  defaultBranch: "main",
-  selectedRevision: "main",
-  visibility: "public",
-  isLocal: false
-};
 
 const CRITICAL_KEYWORDS = [
   "crash",
@@ -487,8 +477,8 @@ export default function DebuggingPage() {
   const effectiveInvestigatorRepo = analysisTargetRepo || currentRepo;
   const isSampleInvestigatorTarget = Boolean(
     analysisTargetRepo &&
-      analysisTargetRepo.fullName === SAMPLE_SWR_REPO.fullName &&
-      (!currentRepo || currentRepo.fullName !== SAMPLE_SWR_REPO.fullName)
+      analysisTargetRepo.fullName === DEMO_REPO.fullName &&
+      (!currentRepo || currentRepo.fullName !== DEMO_REPO.fullName)
   );
   const effectiveInvestigatorFiles = useMemo(() => {
     if (!effectiveInvestigatorRepo) return [];
@@ -534,8 +524,8 @@ export default function DebuggingPage() {
   }, []);
 
   const samplePresets = useMemo(
-    () => buildSampleTraces(effectiveInvestigatorRepo?.fullName || "", effectiveInvestigatorFiles),
-    [effectiveInvestigatorRepo?.fullName, effectiveInvestigatorFiles]
+    () => buildSampleTraces(effectiveInvestigatorFiles),
+    [effectiveInvestigatorFiles]
   );
 
   const trackedIssueNumbers = useMemo(() => {
@@ -591,18 +581,7 @@ export default function DebuggingPage() {
       setRateLimitHit(false);
 
       try {
-        if (useSample) {
-          const items = await triageIssues(SAMPLE_SWR_REPO.url, undefined, {
-            sampleMode: true
-          });
-          if (reqId !== triageReqIdRef.current) return;
-          setIssues(items);
-          setIssuePage(1);
-          setHasMoreIssues(false);
-          return;
-        }
-
-        const repo = currentRepo!;
+        const repo = useSample ? DEMO_REPO : currentRepo!;
         if (targetState === "open" && targetPage === 1 && !append) {
           const items = await triageIssues(repo.url, undefined, {
             forceRefresh
@@ -734,12 +713,12 @@ export default function DebuggingPage() {
     setInvestigating(true);
 
     try {
-      const targetRepo = isSampleTriage ? SAMPLE_SWR_REPO : currentRepo;
+      const targetRepo = isSampleTriage ? DEMO_REPO : currentRepo;
       if (!targetRepo) {
         throw new Error("No repository selected for issue investigation.");
       }
 
-      if (!isSampleTriage && !pythonEngineOnline && !targetRepo.isLocal) {
+      if (!pythonEngineOnline && !targetRepo.isLocal) {
         const parsed = parseGitHubOwnerRepo(targetRepo.url);
         if (!parsed) throw new Error("Invalid GitHub repository URL.");
         const res = await clientFetch(
@@ -884,7 +863,6 @@ export default function DebuggingPage() {
         targetRepo.isLocal && isRealLocalOsPath(targetRepo.url) ? targetRepo.url : undefined;
       const report = await investigateIssue(targetRepo.url, issue.number, {
         localRepoPath: realLocalPath,
-        sampleMode: isSampleTriage,
         cachedIssue: issue
       });
       if (reqId !== investReqIdRef.current) return;
@@ -1016,10 +994,10 @@ export default function DebuggingPage() {
   const handleInvestigateIssueTraceback = (issue: IssueTriageItem, tb: string) => {
     const nextTitle = `#${issue.number}: ${issue.title}`;
     const nextDesc = issue.body_preview || "";
-    const targetRepo = isSampleTriage ? SAMPLE_SWR_REPO : currentRepo;
+    const targetRepo = isSampleTriage ? DEMO_REPO : currentRepo;
     if (!targetRepo) return;
 
-    setAnalysisTargetRepo(isSampleTriage ? SAMPLE_SWR_REPO : null);
+    setAnalysisTargetRepo(isSampleTriage ? DEMO_REPO : null);
     setTitle(nextTitle);
     setDescription(nextDesc);
     setStackTrace(tb);

@@ -154,13 +154,6 @@ export const ShellLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   </Link>
                 ))}
                 <Link
-                  href="/examples"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center px-3 min-h-[44px] rounded-lg text-sm font-medium text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-alt transition-colors"
-                >
-                  Examples
-                </Link>
-                <Link
                   href="/settings"
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center px-3 min-h-[44px] rounded-lg text-sm font-medium text-theme-text-muted hover:text-theme-text hover:bg-theme-surface-alt transition-colors"

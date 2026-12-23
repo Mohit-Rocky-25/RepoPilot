@@ -14,7 +14,6 @@ import {
   Bot,
   BookOpen,
   Activity,
-  Compass,
   Home
 } from "lucide-react";
 import { FourDots } from "@/components/ui/signature/FourDots";
@@ -51,7 +50,6 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Resources",
     items: [
-      { name: "Examples", href: "/examples", icon: <Compass className="w-4 h-4" /> },
       { name: "Local AI (Ollama)", href: "/settings/ai", icon: <Activity className="w-4 h-4" /> },
       { name: "Settings & Token", href: "/settings", icon: <Settings className="w-4 h-4" /> },
       { name: "Documentation", href: "/docs", icon: <BookOpen className="w-4 h-4" /> }

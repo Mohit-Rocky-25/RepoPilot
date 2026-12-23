@@ -23,6 +23,9 @@
     "docs:pdf": "node scripts/generate_readme_pdf.js",
     "eval": "npx tsx eval/run.ts",
     "benchmark": "npx tsx scripts/benchmark.ts",
+    "eval:unseen": "npx tsx scripts/eval_unseen.ts",
+    "samples": "npx tsx scripts/generate_samples.ts",
+    "samples:check": "npx tsx scripts/generate_samples.ts --check",
     "security:scan": "node scripts/secret_scan.js",
     "theme:check": "node scripts/theme_check.js"
   },

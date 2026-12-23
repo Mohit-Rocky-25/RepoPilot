@@ -1,0 +1,126 @@
+{
+  "repo": "vercel/swr",
+  "sha": "8148ef012fd5b317d1e8ec2da4b2ca0673f63c0f",
+  "excerpt": {
+    "path": "src/_internal/utils/web-preset.ts",
+    "code": "import type { ProviderConfiguration } from '../types'\nimport { isWindowDefined, isDocumentDefined } from './helper'\nimport { isUndefined, noop } from './shared'\n\n/**\n * Due to the bug https://bugs.chromium.org/p/chromium/issues/detail?id=678075,\n * it's not reliable to detect if the browser is currently online or offline\n * based on `navigator.onLine`.\n * As a workaround, we always assume it's online on the first load, and change\n * the status upon `online` or `offline` events.\n */\nlet online = true\nconst isOnline = () => online\n\n// For node and React Native, `add/removeEventListener` doesn't exist on window.\nconst [onWindowEvent, offWindowEvent] =\n  isWindowDefined && window.addEventListener\n    ? [\n        window.addEventListener.bind(window),\n        window.removeEventListener.bind(window)\n      ]\n    : [noop, noop]\n\nconst isVisible = () => {\n  const visibilityState = isDocumentDefined && document.visibilityState\n  return isUndefined(visibilityState) || visibilityState !== 'hidden'\n}\n\nconst initFocus = (callback: () => void) => {\n  // focus revalidate\n  if (isDocumentDefined) {\n    document.addEventListener('visibilitychange', callback)\n  }\n  onWindowEvent('focus', callback)\n  return () => {\n    if (isDocumentDefined) {\n      document.removeEventListener('visibilitychange', callback)\n    }\n    offWindowEvent('focus', callback)\n  }\n}\n\nconst initReconnect = (callback: () => void) => {\n  // revalidate on reconnected\n  const onOnline = () => {\n    online = true\n    callback()\n  }\n  // nothing to revalidate, just update the status\n  const onOffline = () => {\n    online = false\n  }\n  onWindowEvent('online', onOnline)\n  onWindowEvent('offline', onOffline)\n  return () => {\n    offWindowEvent('online', onOnline)\n    offWindowEvent('offline', onOffline)\n  }\n}\n\nexport const preset = {\n  isOnline,\n  isVisible\n} as const\n\nexport const defaultConfigOptions: ProviderConfiguration = {\n  initFocus,\n  initReconnect\n}"
+  },
+  "symbols": [
+    {
+      "name": "isVisible",
+      "startLine": 24,
+      "endLine": 27,
+      "preview": "const isVisible = () => {"
+    },
+    {
+      "name": "initFocus",
+      "startLine": 29,
+      "endLine": 41,
+      "preview": "const initFocus = (callback: () => void) => {"
+    },
+    {
+      "name": "initReconnect",
+      "startLine": 43,
+      "endLine": 59,
+      "preview": "const initReconnect = (callback: () => void) => {"
+    }
+  ],
+  "imports": [
+    {
+      "source": "src/index/index.ts",
+      "target": "src/index/use-swr.ts"
+    },
+    {
+      "source": "src/index/index.ts",
+      "target": "src/index/serialize.ts"
+    },
+    {
+      "source": "src/index/index.ts",
+      "target": "src/_internal/index.ts"
+    },
+    {
+      "source": "src/index/use-swr.ts",
+      "target": "src/_internal/index.ts"
+    },
+    {
+      "source": "src/index/use-swr.ts",
+      "target": "src/index/serialize.ts"
+    },
+    {
+      "source": "src/index/config.ts",
+      "target": "src/_internal/index.ts"
+    },
+    {
+      "source": "src/index/serialize.ts",
+      "target": "src/_internal/index.ts"
+    },
+    {
+      "source": "src/index/serialize.ts",
+      "target": "src/_internal/utils/serialize.ts"
+    },
+    {
+      "source": "src/_internal/index.ts",
+      "target": "src/_internal/utils/serialize.ts"
+    },
+    {
+      "source": "src/_internal/index.ts",
+      "target": "src/_internal/utils/web-preset.ts"
+    }
+  ],
+  "citations": [
+    {
+      "path": "src/_internal/utils/web-preset.ts",
+      "startLine": 29,
+      "endLine": 41,
+      "symbol": "initFocus",
+      "exists": true
+    },
+    {
+      "path": "src/_internal/utils/serialize.ts",
+      "startLine": 6,
+      "endLine": 29,
+      "symbol": "serialize",
+      "exists": true
+    },
+    {
+      "path": "src/core/legacy-cache.ts",
+      "startLine": 4,
+      "endLine": 4,
+      "symbol": null,
+      "exists": false
+    }
+  ],
+  "trace": {
+    "error": "TypeError: callback is not a function",
+    "frames": [
+      {
+        "fn": "onOnline",
+        "location": "src/_internal/utils/web-preset.ts:47",
+        "vendor": false
+      },
+      {
+        "fn": "initReconnect",
+        "location": "src/_internal/utils/web-preset.ts:53",
+        "vendor": false
+      },
+      {
+        "fn": "commitHookEffectListMount",
+        "location": "node_modules/react-dom/cjs/react-dom.development.js:23150",
+        "vendor": true
+      },
+      {
+        "fn": "processTicksAndRejections",
+        "location": "node:internal/process/task_queues:95",
+        "vendor": true
+      }
+    ]
+  },
+  "diff": [
+    "@@ -45,4 +45,4 @@",
+    "   const onOnline = () => {",
+    "     online = true",
+    "-    callback()",
+    "+    if (typeof callback === 'function') callback()",
+    "   }"
+  ]
+}
