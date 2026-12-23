@@ -357,13 +357,16 @@ export async function buildIssueGuide(input: {
     add(symbol.filePath, "chunkText", hit.score / topChunk);
   }
 
-  const rareEnough = Math.max(2, index.plainText.size * 0.15);
-  const usedNames = signals.codeNames.filter((name) => {
-    const token = name.toLowerCase();
-    const df = index.files.documentFrequency(token);
-    return df > 0 && df <= rareEnough && !REPORT_WORDS.has(token) && !projectNames.has(token);
-  });
-  const usesIn = (path: string) => usedNames.filter((name) => index.files.has(path, name.toLowerCase()));
+  /** Code names from the issue that at most this share of the source files contains. */
+  const usedNames = (share: number) =>
+    signals.codeNames.filter((name) => {
+      const token = name.toLowerCase();
+      const df = index.files.documentFrequency(token);
+      return df > 0 && df <= Math.max(2, index.plainText.size * share) && !REPORT_WORDS.has(token) && !projectNames.has(token);
+    });
+  const rareNames = usedNames(0.15);
+  const tellingNames = usedNames(0.6);
+  const usesIn = (path: string, names: string[]) => names.filter((name) => index.files.has(path, name.toLowerCase()));
 
   const ranked = Array.from(score).sort((a, b) => b[1] - a[1]).map(([path]) => path);
   return finish();
@@ -388,7 +391,7 @@ export async function buildIssueGuide(input: {
     const { matched, total, rarest } = index.files.overlap(query, first);
     const share = matched / Math.max(total, Number.EPSILON);
     const pointed = signals.frames.length > 0 || signals.paths.length > 0 || messagePoints.size > 0;
-    if (!pointed && definedHere.size === 0 && usesIn(first).length === 0 && (share < 0.25 || matched < 2.3 * rarest)) return "none";
+    if (!pointed && definedHere.size === 0 && usesIn(first, rareNames).length === 0 && (share < 0.25 || matched < 2.3 * rarest)) return "none";
     return reasons.has(first) && score.get(first)! >= 1.3 * (score.get(second) ?? 0) ? "high" : "medium";
   }
 
@@ -409,7 +412,7 @@ export async function buildIssueGuide(input: {
       focusLine,
       symbolName: symbol?.name,
       reasons: reasons.get(path) ?? [
-        usesIn(path).length > 0 ? `Uses ${usesIn(path).slice(0, 3).join(", ")}` : "Its text matches the wording of the issue"
+        usesIn(path, tellingNames).length > 0 ? `Uses ${usesIn(path, tellingNames).slice(0, 3).join(", ")}` : "Its text matches the wording of the issue"
       ],
       snippet: lines.slice(startLine - 1, Math.min(endLine, startLine - 1 + SNIPPET_LINES)).join("\n")
     };

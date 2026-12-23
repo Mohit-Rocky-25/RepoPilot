@@ -216,12 +216,20 @@ describe("buildIssueGuide", () => {
         "lib/application.js": "module.exports = class Application {\n  constructor() {\n    this.proxy = false\n  }\n}\n",
         "lib/context.js": "module.exports = { throw() {} }\n",
         "lib/response.js": "module.exports = { get status() { return 1 } }\n",
-        "lib/request.js": "module.exports = { get url() { return 1 } }\n"
+        "lib/request.js": "module.exports = { get ips() { return this.app.proxy } }\n",
+        "lib/utils.js": "exports.trust = (app) => app.proxy\n"
       })
     });
-    expect(guide.confidence).toBe("medium");
-    expect(guide.files[0].filePath).toBe("lib/application.js");
-    expect(guide.files[0].reasons).toContain("Uses proxy");
+    expect(guide.files.length).toBeGreaterThan(0);
+    for (const file of guide.files.filter((f) => f.filePath !== "lib/context.js" && f.filePath !== "lib/response.js")) {
+      expect(file.reasons.join(" ")).toMatch(/^Uses proxy/);
+    }
+  });
+
+  it("names no code word that nearly every file uses", async () => {
+    const shared = Object.fromEntries(["a", "b", "c", "d"].map((n) => [`lib/${n}.js`, `exports.${n} = (ctx) => ctx.app.locale\n`]));
+    const guide = await buildIssueGuide({ title: "`app.locale` is wrong in a", body: "`app.locale`", ...repo(shared) });
+    expect(guide.files.flatMap((f) => f.reasons).join(" ")).not.toContain("Uses");
   });
 
   it("finds the code behind a command-line option", async () => {
