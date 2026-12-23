@@ -56,13 +56,11 @@ const GRAMMAR_FILES = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  experimental: {
-    // Server routes parse with Tree-sitter; load it from node_modules and ship its grammars
-    serverComponentsExternalPackages: ["web-tree-sitter"],
-    outputFileTracingIncludes: {
-      "/api/search": GRAMMAR_FILES,
-      "/api/ai/ask": GRAMMAR_FILES
-    }
+  // Server routes parse with Tree-sitter; load it from node_modules and ship its grammars
+  serverExternalPackages: ["web-tree-sitter"],
+  outputFileTracingIncludes: {
+    "/api/search": GRAMMAR_FILES,
+    "/api/ai/ask": GRAMMAR_FILES
   },
   async headers() {
     return [
