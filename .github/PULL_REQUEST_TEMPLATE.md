@@ -1,18 +1,16 @@
-### Summary of Changes
-Provide a brief summary of what this pull request introduces or fixes.
+### What and why
 
-### Related Issue
-Closes #(issue number)
+What was wrong or missing, and what this changes.
 
-### Quality & Verification Checklist
-- [ ] `npm run typecheck` passes with 0 TypeScript errors.
-- [ ] `npm test` passes with all Vitest unit and integration tests green.
-- [ ] `npm run build` succeeds without warnings.
-- [ ] No fake or synthetic data added; verified against real repository inputs.
-- [ ] Adheres to the established dark design system (obsidian canvas, 1px crisp borders, restrained lavender accent).
-- [ ] Security boundaries respected (no automated execution of untrusted code).
+Closes #
 
-### Testing Steps
-1. Navigate to ...
-2. Perform action ...
-3. Verify output ...
+### How I checked it
+
+Commands you ran, and what you saw. Add before and after screenshots if a page changed.
+
+### Checklist
+
+- [ ] `npm run lint`, `npm run typecheck` and `npm test` pass
+- [ ] There is a test that fails without this change, or a reason why not
+- [ ] Any number in the docs comes from a command I ran
+- [ ] No repository code is run, and no key is logged or stored
