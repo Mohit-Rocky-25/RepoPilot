@@ -2,19 +2,7 @@ import NextAuth from "next-auth";
 import type { Provider } from "next-auth/providers";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-
-const configuredAuthSecret =
-  process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim() || undefined;
-const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
-
-// Never ship a hardcoded secret in production runtime.
-// Leave undefined during build phase (so next build does not crash) and in production when unset
-// so Auth.js fails closed instead of signing JWTs with a publicly known fallback secret.
-const resolvedAuthSecret =
-  configuredAuthSecret ||
-  (process.env.NODE_ENV === "production" || isBuildPhase
-    ? undefined
-    : "repopilot-local-dev-only-secret");
+import { authSecret } from "@/lib/authSecret";
 
 const googleClientId = (process.env.AUTH_GOOGLE_ID || process.env.GOOGLE_CLIENT_ID || "").trim();
 const googleClientSecret = (
@@ -57,7 +45,7 @@ if (githubClientId && githubClientSecret) {
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  secret: resolvedAuthSecret,
+  secret: authSecret(),
   trustHost: true,
   session: {
     strategy: "jwt"
