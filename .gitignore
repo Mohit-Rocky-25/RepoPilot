@@ -35,6 +35,7 @@ Thumbs.db
 # Python Engine
 .venv/
 python-engine/.venv/
+python-engine/benchmarks/report.md
 __pycache__/
 *.pyc
 .pytest_cache/

@@ -7,7 +7,7 @@ Measures:
 3. Indexing Latency & Peak Memory Ceiling (RepoPilot + 500-file synthetic polyglot repo)
 4. Failure-Mode Resilience (SSRF, 429 rate limit, >1MB binary, bad syntax, offline Ollama)
 
-Writes measured results to `<repo_root>/BENCHMARK_REPORT.md`.
+Writes measured results to `python-engine/benchmarks/report.md`, which git ignores.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from repopilot.workspace_ingestor import MAX_BINARY_BYTES, ingest_workspace
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PYTHON_SRC = REPO_ROOT / "python-engine" / "src" / "repopilot"
-REPORT_PATH = REPO_ROOT / "BENCHMARK_REPORT.md"
+REPORT_PATH = Path(__file__).resolve().parent / "report.md"
 
 CITATION_RE = re.compile(r"\[([^:\]\s]+):(\d+)(?:-(\d+))?\]")
 
