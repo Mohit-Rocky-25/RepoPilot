@@ -1,7 +1,6 @@
 # GitHub App OAuth Architecture & Security Design
 
-**Status:** Scaffolded & Behind Feature Flag (`ENABLE_GITHUB_APP_OAUTH=false`)  
-**Design Level:** Senior Security Engineering Specification  
+**Status:** Optional, behind a feature flag (`ENABLE_GITHUB_APP_OAUTH=false`)  
 **Principle:** Zero Server-Side Persistence & Least-Privilege Ingestion  
 
 ---

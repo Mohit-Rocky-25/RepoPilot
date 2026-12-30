@@ -1,7 +1,7 @@
 # ADR 002: Precision Developer Tool Design System
 
 ## Status
-Accepted
+Superseded by the light-first design in [DESIGN.md](../../DESIGN.md). The zero-fabricated-data policy below still applies.
 
 ## Context
 Developer productivity tools often fall into two visual failure modes:
