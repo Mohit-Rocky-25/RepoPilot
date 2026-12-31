@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseGitHubUrl, gitHubCache, globalRepoCache, GitHubClient } from "../../packages/github/src";
 
 describe("GitHub Module - URL Validator", () => {
@@ -25,8 +25,14 @@ describe("GitHub Module - URL Validator", () => {
 
 describe("GitHub Module - Rate-Limit & In-Memory Cache", () => {
   beforeEach(() => {
+    // A token in the shell makes the client use a private cache scope and call GitHub
+    vi.stubEnv("GITHUB_TOKEN", "");
     gitHubCache.clear();
     globalRepoCache.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("stores and retrieves cached items with TTL", () => {
