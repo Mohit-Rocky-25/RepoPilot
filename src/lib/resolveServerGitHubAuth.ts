@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { authSecret } from "@/lib/authSecret";
 import { GitHubClient, hashPrincipalScope } from "@repopilot/github";
 import { buildGitHubAuthHeader } from "./githubTreeAuth";
 
@@ -68,9 +69,8 @@ export async function resolveServerGitHubAuth(req: NextRequest): Promise<Resolve
   let sessionGithubToken: string | undefined;
   let sessionUserName: string | undefined;
   try {
-    const secret = process.env.AUTH_SECRET || "repopilot-dev-fallback-secret-change-in-production";
-    const secureCookie = isSecureRequest(req);
-    const jwt = await getToken({ req, secret, secureCookie });
+    const secret = authSecret();
+    const jwt = secret ? await getToken({ req, secret, secureCookie: isSecureRequest(req) }) : null;
     if (typeof jwt?.githubAccessToken === "string" && jwt.githubAccessToken.trim()) {
       sessionGithubToken = jwt.githubAccessToken.trim();
       sessionUserName = typeof jwt?.name === "string" ? jwt.name : undefined;
