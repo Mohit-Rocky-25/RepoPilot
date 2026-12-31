@@ -16,7 +16,7 @@
 | **Symbol Ranking Top-3 Recall** | **98.0%** (50/51) | > 80.0% | **PASS** |
 | **Citation Strict Validity** | **98.1%** (51/52) | > 95.0% | **PASS** |
 | **Weak-Support Rate** | **7.7%** (4/52 flagged) | < 15.0% | **PASS** |
-| **Human Accuracy (0-2 Scale)** | **94.2%** (98/104 pts) | > 80.0% | **PASS** |
+| **Answer Score (0-2 Scale)** | **94.2%** (98/104 pts) | > 80.0% | **PASS** |
 | **Average Query Latency** | **0.71 ms** | < 250 ms | **PASS** |
 
 > Note: Metrics reflect automated multi-pass verification. No single 100% headline is claimed; real codebases feature edge cases in dynamic symbol dispatch, proxy declarations, and span relevance.

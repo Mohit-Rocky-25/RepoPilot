@@ -1,5 +1,8 @@
 # ADR 001: Zero-Budget Architecture and Local Compute Strategy
 
+## Status
+Accepted. One part changed later: search runs on an in-memory BM25 index. SQLite FTS5 is used only by the frozen Python engine.
+
 ## Context
 RepoPilot is designed for CSE students, open-source contributors, and software engineers to explore, understand, and debug codebases without incurred API costs. The creator has an operating budget of ₹0.
 

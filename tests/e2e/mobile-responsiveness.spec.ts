@@ -311,7 +311,7 @@ test.describe("Phase 6: Mobile Responsiveness & Automated Proof", () => {
   // ==========================================
   test("Generate mobile responsive screenshot contact sheet", async ({ page }) => {
     test.setTimeout(120_000);
-    const screenshotDir = path.join(process.cwd(), "docs", "mobile-audit", "screenshots");
+    const screenshotDir = path.join(process.cwd(), "test-results", "mobile-screenshots");
     if (!fs.existsSync(screenshotDir)) {
       fs.mkdirSync(screenshotDir, { recursive: true });
     }

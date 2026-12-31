@@ -1,8 +1,6 @@
-# RepoPilot — Production Deployment Guide
+# Deployment
 
-This guide covers everything needed to deploy **RepoPilot** to production for end-users.
-
-RepoPilot is built with Next.js 14 App Router and is designed for zero-configuration, zero-cost deployment across serverless platforms, container clusters, or self-hosted virtual machines.
+How to host your own copy of RepoPilot. It is a standard Next.js 15 app with no database.
 
 ---
 
@@ -21,27 +19,26 @@ RepoPilot is built with Next.js 14 App Router and is designed for zero-configura
 
 > **License & Usage Notice**: The Vercel Hobby plan is strictly for personal, non-commercial use. For commercial applications, team deployments, or repositories requiring execution times beyond serverless limits, see the alternatives below (Docker, Railway, or Self-Hosted Node.js).
 
-Because RepoPilot is a standard Next.js 14 application, it deploys seamlessly to Vercel without custom build scripts.
+No custom build scripts are needed.
 
 ### Steps:
 1. Go to [https://vercel.com/new](https://vercel.com/new).
 2. Log in with your GitHub account.
-3. Import your repository: **`Mohit-Rocky-25/RepoPilot`**.
+3. Import your fork of the repository.
 4. Configure Project:
    - **Framework Preset**: Next.js (automatically detected)
    - **Root Directory**: `./`
    - **Build Command**: `npm run build`
    - **Output Directory**: `.next`
 5. *(Optional)* Add Environment Variables:
-   - `GITHUB_TOKEN`: Your GitHub Personal Access Token (classic with `public_repo` read access). This provides 5,000 requests/hour for all users of your deployment.
+   - `GITHUB_TOKEN`: A fine-grained GitHub token with read-only access to public repositories. This provides 5,000 requests/hour for all users of your deployment.
 6. Click **Deploy**.
-7. **Official Live Production URL:** [https://repo-pilot-git.vercel.app](https://repo-pilot-git.vercel.app)
 
 ---
 
 ## Option 2: Docker Container Deployment
 
-RepoPilot includes an optimized multi-stage `Dockerfile` based on `node:20-alpine`.
+The repository includes a multi-stage `Dockerfile`.
 
 ### Build & Run Locally:
 ```bash
@@ -57,8 +54,6 @@ docker run -d -p 3000:3000 \
 
 ### Docker Compose Example (`docker-compose.yml`):
 ```yaml
-version: '3.8'
-
 services:
   repopilot:
     build: .
@@ -73,7 +68,7 @@ services:
 
 Run with:
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 ---
@@ -82,9 +77,9 @@ docker-compose up -d
 
 For deployment on your own VPS (DigitalOcean, Hetzner, AWS EC2, Linode):
 
-### 1. Install Node.js 20 & Git:
+### 1. Install Node.js 24 and Git:
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs git
 sudo npm install -g pm2
 ```
@@ -132,19 +127,20 @@ sudo certbot --nginx -d repopilot.yourdomain.com
 
 ## Environment Variables Reference
 
-All environment variables are **optional**. RepoPilot operates out-of-the-box with default ₹0 zero-budget settings.
+None of these are needed to browse public repositories. [`.env.example`](.env.example) lists the rest, including sign-in and rate limits.
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
 | `PORT` | HTTP port the server listens on | `3000` |
 | `GITHUB_TOKEN` | Server-wide GitHub token (raises rate limit to 5,000 req/hr) | `undefined` (60 req/hr) |
 | `OLLAMA_BASE_URL` | Endpoint for optional local AI inference | `http://localhost:11434` |
-| `NEXT_PUBLIC_APP_URL` | Base public URL of the application | `http://localhost:3000` |
+| `NEXT_PUBLIC_SITE_URL` | Public address, used in metadata and the sitemap | `https://repo-pilot-git.vercel.app` |
+| `AUTH_SECRET` | Encrypts the sign-in cookie. **Set this in production** | none |
 | `NODE_ENV` | Runtime environment mode | `production` |
 
 ---
 
-## Production Security & Rate-Limit Checklist
+## Before you share your copy
 
 Before opening your deployed RepoPilot instance to users:
 
@@ -152,8 +148,8 @@ Before opening your deployed RepoPilot instance to users:
    - Without a server `GITHUB_TOKEN`, all unauthenticated users share GitHub's 60 req/hr IP limit.
    - Supplying an optional `GITHUB_TOKEN` in the host environment expands the limit to **5,000 requests per hour**.
    - Individual users can also paste their own Personal Access Token under `/settings` in their browser; RepoPilot automatically routes their requests with their individual quota.
-2. **SSRF & Sandbox Protections**:
+2. **Untrusted code**:
    - RepoPilot strictly blocks non-GitHub URLs, localhost addresses, and internal network ranges.
-   - Arbitrary code execution is strictly disabled. Untrusted repository scripts will never run on your server.
-3. **Local AI Resilience**:
-   - If the server has no local Ollama instance running, the platform operates in offline deterministic mode without errors or downtime.
+   - Code from a repository is never run on your server.
+3. **No local model**:
+   - If the server has no local Ollama instance running, answers are built without a model.

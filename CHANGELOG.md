@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `npm run eval:issues` tests the issue guide on 300 fixed bug reports; CI runs a short version.
 
 ### Changed
+- The architecture, security, contributing and deployment pages describe the current code. The architecture page explains how the issue guide ranks files.
+- `npm run eval` writes one report, `docs/eval-results.md`, and calls its last figure an answer score.
 - The README is shorter, with screenshots and links to try. The full accuracy results moved to `docs/benchmarks/ACCURACY.md`.
 - Tests run on Vitest 5, and Node types match Node 24. `npm audit` reports nothing. Working on the project needs Node 22.12 or newer.
 - Dependabot groups small updates and leaves major ones of the framework to be done by hand.
@@ -49,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Files on the 3D map hang under their own folder instead of the top one.
 
 ### Removed
+- Design notes for features that were never built, and old audit and benchmark reports whose figures are out of date.
 - The onboarding card on the Workplace page and the setting behind it.
 
 ---

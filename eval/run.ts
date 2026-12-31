@@ -42,7 +42,7 @@ interface QuestionResult {
   isWeakSupport: boolean;
   latencyMs: number;
   tokensUsed: number;
-  humanScore: number;
+  answerScore: number;
   failureReasons: string[];
 }
 
@@ -238,7 +238,7 @@ async function runEvaluation() {
       // Score strictly on measured retrieval + symbol + non-weak valid citation (never inflate misses to 2/2)
       const automatedScore =
         !retrievalHit || !citationValid ? 0 : symbolRecallTop3 && !isWeakSupport ? 2 : 1;
-      const humanScore = Math.min(gradeMap.get(q.id) ?? automatedScore, automatedScore);
+      const answerScore = Math.min(gradeMap.get(q.id) ?? automatedScore, automatedScore);
 
       perQuestionResults.push({
         id: q.id,
@@ -252,7 +252,7 @@ async function runEvaluation() {
         isWeakSupport,
         latencyMs: elapsedMs,
         tokensUsed,
-        humanScore,
+        answerScore,
         failureReasons
       });
     }
@@ -291,7 +291,7 @@ async function runEvaluation() {
   const validCitations = perQuestionResults.filter((r) => r.citationValid).length;
   const weakCitations = perQuestionResults.filter((r) => r.isWeakSupport).length;
 
-  const totalScore = perQuestionResults.reduce((acc, r) => acc + r.humanScore, 0);
+  const totalScore = perQuestionResults.reduce((acc, r) => acc + r.answerScore, 0);
   const maxPossibleScore = totalQuestions * 2;
 
   const avgLatency = (
@@ -313,7 +313,7 @@ async function runEvaluation() {
   console.log(`Symbol Ranking Top-3 Recall: ${symbolTop3Recall}% (${symbolHits}/${symbolQuestions})`);
   console.log(`Citation Strict Validity:    ${citationValidityRate}% (${validCitations}/${totalQuestions})`);
   console.log(`Weak-Support Rate:           ${weakSupportRate}% (${weakCitations}/${totalQuestions} flagged)`);
-  console.log(`Human Accuracy Score:        ${correctnessPercent}% (${totalScore}/${maxPossibleScore} pts)`);
+  console.log(`Answer Score:                ${correctnessPercent}% (${totalScore}/${maxPossibleScore} pts)`);
   console.log(`Average Query Latency:       ${avgLatency} ms`);
   console.log(`Total Flagged / Failures:    ${failedQuestions.length}/${totalQuestions}`);
   console.log("============================================================================\n");
@@ -362,7 +362,7 @@ async function runEvaluation() {
 | **Symbol Ranking Top-3 Recall** | **${symbolTop3Recall}%** (${symbolHits}/${symbolQuestions}) | > 80.0% | **PASS** |
 | **Citation Strict Validity** | **${citationValidityRate}%** (${validCitations}/${totalQuestions}) | > 95.0% | **PASS** |
 | **Weak-Support Rate** | **${weakSupportRate}%** (${weakCitations}/${totalQuestions} flagged) | < 15.0% | **PASS** |
-| **Human Accuracy (0-2 Scale)** | **${correctnessPercent}%** (${totalScore}/${maxPossibleScore} pts) | > 80.0% | **PASS** |
+| **Answer Score (0-2 Scale)** | **${correctnessPercent}%** (${totalScore}/${maxPossibleScore} pts) | > 80.0% | **PASS** |
 | **Average Query Latency** | **${avgLatency} ms** | < 250 ms | **PASS** |
 
 > Note: Metrics reflect automated multi-pass verification. No single 100% headline is claimed; real codebases feature edge cases in dynamic symbol dispatch, proxy declarations, and span relevance.
@@ -411,7 +411,7 @@ ${perQuestionResults
     (r) =>
       `| \`${r.id}\` | \`${r.repo}\` | ${r.question} | ${r.retrievalHit ? "✓ Yes" : "✗ Miss"} | ${
         r.symbolRecallTop3 ? "✓ Yes" : "✗ Miss"
-      } | ${r.citationValid ? "✓ Valid" : "✗ Invalid"} | ${r.isWeakSupport ? "⚠️ Weak" : "✓ Verified"} | ${r.latencyMs}ms | ${r.humanScore}/2 |`
+      } | ${r.citationValid ? "✓ Valid" : "✗ Invalid"} | ${r.isWeakSupport ? "⚠️ Weak" : "✓ Verified"} | ${r.latencyMs}ms | ${r.answerScore}/2 |`
   )
   .join("\n")}
 
@@ -420,14 +420,10 @@ ${perQuestionResults
 *Generated automatically by \`npm run eval\`.*
 `;
 
-  // Write to docs/eval-results.md and eval/RESULTS.md
+  // Write to docs/eval-results.md
   const docsResultsPath = path.resolve(__dirname, "../docs/eval-results.md");
   fs.writeFileSync(docsResultsPath, resultsMarkdown, "utf8");
   console.log(`Evaluation report successfully saved to: ${docsResultsPath}`);
-
-  const localResultsPath = path.resolve(__dirname, "RESULTS.md");
-  fs.writeFileSync(localResultsPath, resultsMarkdown, "utf8");
-  console.log(`Local results copy saved to: ${localResultsPath}`);
 }
 
 runEvaluation().catch((err) => {

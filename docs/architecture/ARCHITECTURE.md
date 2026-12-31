@@ -1,114 +1,98 @@
-# RepoPilot — System Architecture & Technical Specifications
+# Architecture
 
-## 1. Executive Summary & Objectives
+How RepoPilot is put together, and why. For how well it works, see [accuracy](../benchmarks/ACCURACY.md).
 
-**RepoPilot** is an open-source codebase intelligence and developer productivity platform. Engineered for software engineers, open-source contributors, and researchers investigating unfamiliar repositories, RepoPilot provides an evidence-grounded workflow from repository ingestion to architectural mapping, code search, runtime error investigation, and pull request draft generation.
+## The rules it follows
 
-### Core Problems Addressed:
-1. **Comprehending Unfamiliar Repositories**: Pinpoints framework entry points, active modules, configuration schemas, and package dependencies without requiring days of manual reading.
-2. **Deterministic Code Navigation**: Provides fast file tree browsing, exact line number referencing, and AST-extracted symbol definitions (functions, classes, interfaces) across TypeScript, JavaScript, Python, Go, and Rust.
-3. **Traceable Architecture Visualization**: Renders interactive 3D spatial maps and 2D planar fallbacks of modules and relationships derived from repository manifests and directory hierarchies.
-4. **Evidence-Grounded Local AI**: Supports private, zero-cost conversational code intelligence via local Ollama models with verified source file citations, falling back to deterministic search when offline.
-5. **Runtime Error Investigation**: Correlates runtime stack traces directly with source files, formulates ranked root-cause hypotheses, and drafts candidate minimal unified diffs.
-6. **Reproducible PR Preparation**: Generates structured Markdown pull request drafts with verified regression test procedures for human review.
+1. **Pin everything to a commit.** A branch is resolved to a commit SHA first, so a line number means the same thing tomorrow.
+2. **Never run repository code.** Files are read and parsed. Nothing is installed, built or executed.
+3. **Show the evidence.** Each result says why it was picked, and says so when it is not sure.
+4. **Work without AI.** A model can only change how an answer is worded. It does not choose the files.
 
----
+## From a GitHub address to an answer
 
-## 2. Hard Constraints & Operating Model
-
-| Dimension | Policy | Technical Implementation |
-| :--- | :--- | :--- |
-| **Infrastructure Spend** | **₹0 / $0** | No required paid APIs, hosted vector databases, or recurring cloud compute bills. |
-| **Repository Ingestion** | Public GitHub REST | Calls `/repos/{owner}/{repo}/git/trees/{sha}?recursive=1` with response header rate-limit tracking. |
-| **Commit Pinning** | Immutable Revisions | Resolves default branch HEAD to an immutable commit SHA so citations remain permanently valid. |
-| **Search Engine** | Deterministic Local | Client-side ranked search with symbol boosts, path scoring, and language filters without vector hallucination. |
-| **Optional Inference** | Local Open-Weights | Connects to local Ollama (`http://localhost:11434`) running models such as `qwen2.5-coder:1.5b`. Fully operational offline. |
-| **Execution Sandbox** | Safe Boundaries | Untrusted code is never executed automatically. Proposed patches are provided as unified diffs for human review. |
-
----
-
-## 3. Visual Design System & Surface Hierarchy
-
-RepoPilot implements a high-density, dark-themed developer workspace:
-- **Canvas Base**: `#010102` deep obsidian black.
-- **Surface Elevation**:
-  - Surface 1: `#0F1011` (Primary application containers, cards, and sidebar)
-  - Surface 2: `#141516` (Input fields, nested lists, secondary panels)
-  - Surface 3: `#18191A` (Hover states, active card items)
-  - Surface 4: `#191A1B` (Interactive controls, highlighted rows)
-- **Border System**: 1px crisp dividers (`#23252A` subtle, `#34343A` default component borders, `#3E3E44` hover/active borders).
-- **Single Brand Accent**: Restrained lavender-blue (`#5E6AD2`, hover `#828FFF`, active `#4D58B4`) reserved for primary actions, active navigation states, and focus rings.
-- **Typography**: Clean sans-serif UI typography with tight letter spacing paired with monospace typography for commit SHAs, line numbers, file paths, and code snippets.
-
----
-
-## 4. System Architecture & Directory Structure
-
-```
-RepoPilot/
-├── src/
-│   ├── app/                         # Next.js 14 App Router
-│   │   ├── layout.tsx               # Root layout with RepositoryProvider & font configuration
-│   │   ├── page.tsx                 # Landing page with pipeline overview & workflow demo
-│   │   ├── architecture/page.tsx    # 3D Spatial Map & Architecture Evidence Brief
-│   │   ├── explore/page.tsx         # Dual-pane directory tree & code viewer
-│   │   ├── search/page.tsx          # Deterministic ranked symbol & text search
-│   │   ├── assistant/page.tsx       # Evidence-grounded code assistant with verified citations
-│   │   ├── debugging/page.tsx       # Stack trace parser & root-cause hypothesis analyzer
-│   │   ├── debugging/patch/page.tsx # Candidate patch review & PR draft export
-│   │   ├── issues/page.tsx          # Issue guide: files, lines and reasons for one GitHub issue
-│   │   ├── settings/page.tsx        # Token quotas & execution safety policies
-│   │   ├── settings/ai/page.tsx     # Local Ollama diagnostics & model configuration
-│   │   ├── docs/page.tsx            # Documentation, feature matrix & honest limitations
-│   │   └── api/                     # API Route Handlers
-│   │       ├── ai/ask/route.ts      # Bounded context prompt builder & citation verifier
-│   │       ├── ai/status/route.ts   # Local Ollama daemon health & model probe
-│   │       ├── architecture/route.ts# Framework & entry point detection engine
-│   │       ├── debugging/analyze/   # Stack frame correlation & hypothesis generation
-│   │       ├── github/file/route.ts # File content retrieval with size bounds
-│   │       ├── github/import/       # Public repo ingestion & commit SHA resolver
-│   │       └── search/route.ts      # Multi-modal ranked search endpoint
-│   ├── components/
-│   │   ├── architecture/            # ArchitectureMap3D (WebGL / Three.js)
-│   │   ├── explorer/                # FileTree navigation
-│   │   ├── layout/                  # ShellLayout, Sidebar, Header
-│   │   ├── modals/                  # ImportModal, SearchModal (Command Palette)
-│   │   └── ui/                      # Button, Card, Badge, Input, CodeViewer
-│   ├── context/                     # RepositoryContext (State persistence across routes)
-│   └── styles/                      # globals.css (Design tokens, dark scrollbars)
-├── packages/                        # Domain Engines (Modular Monolith)
-│   ├── core/                        # Strict Zod schemas & TypeScript domain contracts
-│   ├── github/                      # Rate-limit-aware GitHub REST client & SSRF validator
-│   ├── indexer/                     # Deterministic symbol extractor (TS, JS, Py, Go, Rust)
-│   ├── search/                      # Ranked text & symbol search engine
-│   ├── analysis/                    # Framework, entry point, & directory role detector
-│   ├── ai/                          # Bounded Ollama client & citation validation engine
-│   ├── debugging/                   # Stack trace parser & candidate diff generator
-│   └── execution/                   # Sandbox safety policies & manual reproduction steps
-├── docs/                            # Architecture documentation & decision records
-└── tests/                           # Vitest unit & integration test suites
+```mermaid
+flowchart TD
+  U["owner/repo, issue or pull request"] --> V["Validate the names"]
+  V --> S["Resolve the branch to a commit SHA"]
+  S --> T["Download the archive and unpack it in memory"]
+  T --> F["Keep source first, up to 1,500 files"]
+  F --> P["Parse with Tree-sitter: symbols and imports"]
+  P --> Q["BM25 index over whole files and over single definitions"]
+  P --> G["Import graph and name resolver"]
+  Q --> R1["Search, answers, issue guide"]
+  G --> R2["Map, change impact, reading order"]
+  R1 --> O["Website and MCP server"]
+  R2 --> O
 ```
 
----
+A folder on your computer follows the same path, but it is read and parsed in the browser.
 
-## 5. Security Architecture & Threat Model
+## Where things live
 
-1. **SSRF Boundary Enforcement**:
-   - Every imported URL is validated against strict regex: `https://github.com/([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-]+)`.
-   - Private IPv4/IPv6 ranges, loopback addresses (`127.0.0.1`, `localhost`), and cloud metadata IP addresses (`169.254.169.254`) are rejected before initiating network requests.
-2. **Directory Traversal Mitigation**:
-   - Internal file path lookups are validated against null bytes, directory navigation sequences (`..`), and absolute path indicators.
-3. **Zero Automated Code Execution**:
-   - Third-party repository code is treated as untrusted. RepoPilot never runs `npm install`, build scripts, or test runners automatically on the server.
-   - All bug patches are formulated as unified diffs and verified locally by the developer.
-4. **Client-Side Secret Isolation**:
-   - Personal Access Tokens (PATs) configured for GitHub rate limit expansion remain exclusively inside browser `LocalStorage`. They are never stored in a server database or transmitted to third parties.
+| Folder | Job |
+| :--- | :--- |
+| `packages/core` | Shared types and Zod schemas |
+| `packages/github` | Address checks, safe downloads, archive reader, choice of files, caches |
+| `packages/indexer` | Symbols from Tree-sitter grammars |
+| `packages/search` | Splitting identifiers into words, BM25 index, ranked search |
+| `packages/navigation` | What a name refers to: definitions, uses and file dependencies |
+| `packages/analysis` | Import resolution, folder map, frameworks and entry points |
+| `packages/debugging` | Stack trace parser, likely causes, patch check |
+| `packages/ai` | Prompts, model providers and the citation check |
+| `packages/execution` | The read-only policy |
+| `src/lib` | Features built on the packages, listed below |
+| `src/app` | Pages and API routes (Next.js App Router) |
+| `python-engine` | An earlier engine. It is tested in CI but gets no new features |
 
----
+| Feature | Start reading at |
+| :--- | :--- |
+| Issue guide | `src/lib/issueGuide.ts` |
+| Change impact and suggested tests | `src/lib/changeImpact.ts` |
+| Where to start | `src/lib/readingPath.ts` |
+| Pull request reader | `src/lib/pullRequestReader.ts` |
+| Code for an answer | `src/lib/codeContextRetriever.ts` |
+| MCP tools | `src/lib/mcpTools.ts` |
 
-## 6. Verification & Quality Gates
+## How the issue guide ranks files
 
-The codebase enforces three automated verification gates:
-1. **Type Safety**: `npm run typecheck` (`tsc --noEmit`) validates all components, hooks, and domain packages against TypeScript strict mode.
-2. **Unit & Integration Testing**: `npm test` (`vitest run`) executes 27 unit tests across all 10 domain engines.
-3. **Production Build**: `npm run build` verifies that all 20 Next.js routes compile and statically prerender cleanly.
+`buildIssueGuide` gives every source file a score from six kinds of evidence. Within each kind, points run from 0 to 1. Tests, docs and generated files are left out of the ranking.
+
+| Evidence | Weight | Example |
+| :--- | :---: | :--- |
+| A stack trace passes through the file | 1 | Earlier frames in the list count more |
+| The issue names the file | 1 | `src/requests/auth.py` |
+| The file defines a name from the issue | 1 | `HTTPDigestAuth`. A name in the title counts double |
+| The file contains quoted text from the issue | 1 | Part of an error message |
+| The whole file matches the wording (BM25) | 0.5 | |
+| One definition in it matches the wording (BM25) | 2 | A single function that covers the topic |
+
+**When it gives up.** With no trace, path, quoted text or known name, and few matching words, the guide returns nothing. A list of random files would waste the reader's time.
+
+**When it says one file stands out.** The first file needs a stated reason and a score at least 1.3 times the second.
+
+The weights were set on 63 bug reports and then tested on 237 others from different repositories. See [the results](../benchmarks/ACCURACY.md#issue-guide-on-fixed-issues-npm-run-evalissues).
+
+## Caching and limits
+
+There is no database. Unpacked repositories stay in the memory of a server process, and are downloaded again when it restarts. A cached copy that needed a private token is never shared with other visitors.
+
+| Limit | Value |
+| :--- | :--- |
+| Archive | 60 MB compressed |
+| Files kept | 1,500, source before tests and docs |
+| One file | 512 KB of text |
+
+Request limits are shared between servers when Upstash Redis is set up. Otherwise each server counts for itself, with lower limits.
+
+## Known weak spots
+
+- It reads syntax, not types. In code that relies on inferred types, a language server is more exact.
+- Rust, Java, Kotlin and C++ names are matched by spelling only.
+- Tests that are not marked as tests are missed. Pylint is the clearest case.
+
+## Decisions
+
+- [001: Zero budget, local first](../decisions/001-zero-budget-architecture.md)
+- [002: First design system](../decisions/002-precision-developer-design-system.md) (superseded)
+- [GitHub App sign-in](../OAUTH_DESIGN.md) (optional, off by default)
